@@ -9,9 +9,11 @@ wireframes and the prototypes.
 Code brought it up to date on 2026-12-01, with the decisions made since, and on 2026-12-02,
 after the proofread of "How DeployDesk is tested". The same day it added "How DeployDesk is
 built" to the site map, with the person's approval. On 2026-12-03, after that page's proofread,
-it rewrote the page's row in the site map, with the person's approval.
+it rewrote the page's row in the site map, with the person's approval. On 2026-12-04 it added
+"Limits and cost" to the site map, with the person's approval. On 2026-12-05, after that page's
+statement check, it rewrote three phrases in the page's row, with the person's approval.
 
-- Approved by the person on: 2026-12-03. First approved on 2026-11-11.
+- Approved by the person on: 2026-12-05. First approved on 2026-11-11.
 
 ## What the site is for
 
@@ -162,6 +164,7 @@ The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 | Fixtures | The sample account records: subscriptions, invoices, the ticket template and the records that make a look-up fail |
 | How DeployDesk is tested | How DeployDesk's answers are checked: why they are tested, the frozen 53 eval questions and their answer keys, the reference run, and what none of these checks can show. In a few sentences each, with a link, it says that the prompt loop's retest uses the same questions, and tells the one tradeoff. Each figure names its date and its report, by the name of the report's file without its ending, and its answer model when one was used. The reports are in the private repository, so the page names them and doesn't link to them |
 | How DeployDesk is built | One diagram of the parts inside the web service, each with the technologies it uses, and a note on how the code is checked. For an engineer who will go on to read the code. The menu leads to it |
+| Limits and cost | For a visitor who asks what one question costs, and what stops a runaway run. It shows the limits on one question, from `site/data/limits.json`: the time allowed, the wait and the retries for each model call, the searches, look-ups and drafts allowed, and the repairs for each draft. Each limit shows its setting and its default, or that the code sets it. For each recorded question, it counts the model calls by purpose, and gives the run's time and cost from the recording's own events and prices. Each line of prices names the model and the date of the recording. For answer review's time and cost on the question sets, it links to "Review, if switched on". The menu leads to it, unless a seventh link puts the menu on three rows on a phone. Then the home page's player, "Review, if switched on" and "How DeployDesk is built" link to it |
 | Live mode | Entering a code, choosing a question, typing a question, the answer review switch, the allowance left, and live mode switched off |
 
 ### How a visitor moves around

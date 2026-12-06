@@ -9,7 +9,7 @@
 import {block, chunkLink as linkToChunk, data, facts, labelled, marked, recordFacts, recordLink, words} from "./parts.js";
 import {appendText} from "./text.js";
 import {costOf, pricesFor, runCost, searchParts} from "./run.js";
-import {WORDS, count, dollars, keyWords, ordinal, sayTheSame, timeTaken} from "./words.js";
+import {WORDS, count, dollars, keyWords, ordinal, runTimeTaken, sayTheSame, timeTaken} from "./words.js";
 
 /**
  * Makes a quotation of recorded words. A long one shows its first lines, with a button that
@@ -56,7 +56,8 @@ export function fitQuotes(root) {
  * - `answerText`: the answer's words, and whether it is a handoff or a decline;
  * - `answerSources`: the blocks that list the answer's sources;
  * - `runFacts`: the blocks that go under the player: the question's answer key, if it has
- *   one, marked data-answer-key, and the facts of the run, marked data-this-recording.
+ *   one, marked data-answer-key, and the facts of the run, marked data-this-recording. The
+ *   facts end with a link to the page "Limits and cost", marked data-cost-page.
  *
  * Throws an Error when the recording names a chunk that policies.json doesn't hold.
  */
@@ -314,7 +315,7 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     ...header.review_on ? [[WORDS.runReviewModel, header.review_model]] : [],
     [WORDS.runPrompt, header.prompt_version],
     [WORDS.runData, header.data_version],
-    [WORDS.runTook, timeTaken(visits.reduce((sum, visit) => sum + visit.tookMs, 0)), "data-run-time"],
+    [WORDS.runTook, runTimeTaken(visits.reduce((sum, visit) => sum + visit.tookMs, 0)), "data-run-time"],
     [WORDS.runCost, total === null ? WORDS.costUnknown : dollars(total), "data-run-cost"],
   ]);
   const answerText = [
@@ -329,9 +330,11 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     words("p", `${WORDS.recordsRead} ${count(read.length)}`),
     read.length && block("ul", "chunks", read.map(link => block("li", "", link))),
   ];
+  const costPage = marked(words("a", WORDS.costPage), "data-cost-page");
+  costPage.href = "/cost/";
   const below = [
     answerKey && marked(block("div", "stack gap-s-2", keyBlocks(answerKey)), "data-answer-key"),
-    marked(block("div", "stack gap-s-2", words("h2", WORDS.thisRun), runFacts), "data-this-recording"),
+    marked(block("div", "stack gap-s-2", words("h2", WORDS.thisRun), runFacts, block("p", "", costPage)), "data-this-recording"),
   ];
 
   const tags = visits.map(tagOf);

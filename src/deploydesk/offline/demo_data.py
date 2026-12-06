@@ -77,13 +77,17 @@ class AnswerKeys(RootModel[list[AnswerKey]]):
 
 
 class DemoManifest(BaseModel, extra="forbid"):
-    """Count the exported policies and chunks and identify the files used in the newest run."""
+    """Hold the data version, policy and chunk counts, and the newest recording's commit and date.
+
+    `recordings` lists every recording's id, sorted: its file's name without the .json ending.
+    """
 
     data_version: str
     policy_documents: int
     chunks: int
     commit: str
     date: date
+    recordings: list[str]
 
 
 class Limit(BaseModel, extra="forbid"):
@@ -120,6 +124,7 @@ def export_demo_data(
     """Write five site files to output_dir from the recordings, data, questions and code defaults.
 
     Return the manifest, the number of recordings checked and the file names in write order.
+    The manifest lists the checked recordings' sorted ids without the .json ending.
     Raise DemoDataError for invalid inputs or OSError for a file error. Check every input
     before writing any output.
     """
@@ -140,6 +145,7 @@ def export_demo_data(
         chunks=len(chunk_ids),
         commit=newest.commit,
         date=newest.run_at.date(),
+        recordings=sorted(name.removesuffix(".json") for name in recordings),
     )
     files: dict[str, BaseModel] = {
         "policies.json": policies,

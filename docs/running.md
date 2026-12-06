@@ -1122,6 +1122,7 @@ question set, and new questions that have no answer key.
 | [24. Check the deep dives about a question's end against their recordings](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings) | That the deep dives "Answer, or a handoff that the draft wrote", "Decline" and "Hand off" show each recorded question's last arrow, drafts, readings, ticket request and reply as its recording holds them | No |
 | [25. Check the prompt loop's deep dive against the history file](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file) | That the prompt loop's deep dive shows the figures that the history file holds. In Chrome: the page fits the screen with every table open; the links in its main region lead to places that exist and show; its loop's controls change which station is on show, and no word; and every explanation shows when JavaScript is off | No |
 | [26. Check the page "How DeployDesk is tested" against its reports](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports) | That each figure on the page "How DeployDesk is tested" is on the line of the dated record it names. In Chrome: the page fits the screen with every table open; its links lead to places that exist and show; and its script writes only today's count of policy documents | No |
+| [27. Check the page "Limits and cost" against the limits and the recordings](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings) | That the page "Limits and cost" shows each limit that `site/data/limits.json` holds, or the number worked out from it. And that each recorded question's model calls and prices are those its recording holds, and its time and cost those worked out from it | No |
 
 ---
 
@@ -1210,10 +1211,15 @@ It runs these steps in order, and stops at the first that fails:
    describes. Next, it opens every table on the page "How DeployDesk is tested", and follows that
    page's links, as
    [test option 26](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports)
-   describes. Last, it sets the width of the picture on the page "How DeployDesk is built" to the
+   describes. Next, it sets the width of the picture on the page "How DeployDesk is built" to the
    width where the picture changes form, and to half a pixel either side of it. There each sign
    must have a width, at most 40 px less than 10 px further into the same form, and the picture
-   must show one head for each arrow.
+   must show one head for each arrow. Last, it compares the page "Limits and cost" with
+   `site/data/limits.json`, with the list of recordings in `site/data/manifest.json` and with
+   every recording. It also measures the line in that page's first picture, and the loops in its
+   second. Then it follows the page's links, as
+   [test option 27](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings)
+   describes.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
@@ -1224,6 +1230,7 @@ which test option 21 lists, and the lines of nine more deep dives, which test op
 The lines of the page "How DeployDesk is tested" come after those, and test option 26 lists them.
 Then comes `How DeployDesk is built — The picture as it changes form: passed. Signs: 8. Switch:
 884 px.`, where the switch is 884 px at the default text size.
+The lines of the page "Limits and cost" come after it, and test option 27 lists them.
 The last line reads `Browser check time: <n> s.`, and the only
 lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
 alone, and `make test` runs the tests alone, without the coverage floor.
@@ -3317,7 +3324,7 @@ don't need an API key, Docker or a search index. Nothing here calls a model.
    - `answer-keys.json`: the answer key of each recorded question that has one;
    - `manifest.json`: the data version, the two counts, and the commit and date of the newest
      recording. They come from the recording, so that running the command twice writes the same
-     bytes.
+     bytes. It also lists the id of every recording, in order: its file's name without `.json`.
    - `limits.json`: the code's default limits for one question, each with the setting that
      changes it, if one does.
 
@@ -3381,7 +3388,10 @@ and [test option 25](#test-option-25--check-the-prompt-loops-deep-dive-against-t
 describes it. A chunk or an
 account record in the step panel links to its place on another page.
 [Test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
-describes those two pages.
+describes those two pages. Under the facts of **This recording**, a link opens the page "Limits
+and cost", and
+[test option 27](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings)
+describes that page.
 
 **Step 3.** In another terminal, run the browser checks:
 
@@ -3410,6 +3420,7 @@ prints the home page's own lines. Each starts with `Home —`:
   each page, above, do the same before they play. The answer's words and its sources took no
   room before the play, and took their room at its end. The cost on the page is each model call's
   tokens times the recording's prices. The time on the page is its steps' times added up.
+  Times that add up to 0 read "under 1 ms each".
 - `<question>, arrows lit with reduced motion, <n> px, <mode>`: the same play, at that width and
   in that mode, on a computer that asks for reduced motion. Nothing on the page animated. The
   question the page opens on gets only this line, because the checks for each page, above,
@@ -3435,8 +3446,10 @@ Each of these lines also fails on a console error, a failed request or a file th
 security policy blocks, and names it. The lines printed after these are for the Policies page and
 the Account records page, and test option 20 lists them. Next come the lines of the deep dive
 "Search the policies", which test option 21 lists. Then come the lines of nine more deep dives,
-and test options 22, 23 and 24 list them. The last lines are for the prompt loop's deep dive, and
-test option 25 lists them.
+and test options 22, 23 and 24 list them. Then come the lines of the prompt loop's deep dive,
+which test option 25 lists. The last lines are for the page "How DeployDesk is tested", which
+test option 26 lists, one line for the page "How DeployDesk is built", and the lines of the page
+"Limits and cost", which test option 27 lists.
 
 **Success:** the only lines that say `FAILED` say `FAILED as expected`.
 
@@ -3808,6 +3821,11 @@ A picture tagged **Real data** is a worked example. A chunk is one piece of a po
 and each page shows a chunk as a link: its document's title and its number. The link opens that
 chunk on the Policies page. Under each example, **The path this question took** names the steps
 the question reached, in order, and **This recording** says when the recording was made.
+
+"Review, if switched on" shows answer review's measured time and cost in a picture. Under that
+picture, a link opens the page "Limits and cost", and
+[test option 27](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings)
+describes that page.
 
 - **If a page says its data "could not load":** it couldn't read a file in `site/data/`. Check
   that you opened the page at the server's address.
@@ -4302,6 +4320,287 @@ Find the figure's new line in the record, and change the mark.
 
 **What no test reads.** A number written as a word, a drawing's dots and a drawing's text
 alternative. When a marked figure changes, change those beside it, and the picture's table.
+
+---
+
+## Test option 27 — Check the page "Limits and cost" against the limits and the recordings
+
+The demo site has a page "Limits and cost", at `/cost/`. It answers two questions about
+DeployDesk: what stops one question from running without end, and what a question costs. It has
+two parts:
+
+1. the limits on one question. DeployDesk limits a question in two ways: in time, and in how
+   often a step repeats. Part 1 is two groups. Each group is one picture, tagged
+   **Illustration**, with one box under it:
+   - the time limits, on a line for one question's time. The line is drawn to scale. Its end
+     shows the waits that one model call may need. A new call starts only while at least that
+     much time is left. Example calls stand under the line. A list of the picture's terms
+     follows, each term in bold before its meaning. The box has three rows: the question's
+     time, the wait for each try, and the retries for each model call;
+   - the repetition limits, on the steps of DeployDesk's loop. Each loop that a question can go
+     round is an arrow, and the loop's words stand on that arrow. Three of the four loops have
+     a way out. It leads from the loop to the step that ends the question. The box has two
+     rows: the look-ups, searches and drafts, and the repairs for each draft. A repair asks the
+     answer model once more, after a reply fails a check. The answer model is the language
+     model that drafts each answer.
+
+   A row gives the limit's name, and beside it where the limit is set:
+   - for a limit with a setting, two lines: `Setting:` with the setting's name, and `Default:`
+     with the value;
+   - for a limit with no setting, one line: `In the code:` with the value.
+
+   On a phone, those lines go under the name. A box's heading is one size larger than the names
+   of its rows. Each box ends with links to deep dives. A deep dive is the page that explains
+   one step of DeployDesk's loop;
+2. one entry for each recording. A recording is one real run of one question, saved with each
+   step it took. An entry shows:
+   - the date of the recording;
+   - the answer model, and the answer-review model when answer review was on. Answer review is
+     the optional step where a second language model, the answer-review model, reads a draft
+     before it goes out;
+   - the model calls for drafts, for repairs and for answer review;
+   - the time and the cost of all steps. A recording notes when each event happened, in whole
+     milliseconds since the run began, rounded down. A step whose start and finish fall in the
+     same millisecond took under 1 ms. So where the steps' times add up to 0, the entry reads
+     "under 1 ms each";
+   - a line of prices for each role that a model can have in a run: the answer model, and the
+     answer-review model. One model can have both roles. The answer model's line shows only when
+     the recording called it for a draft or a repair, and holds prices for it. The answer-review
+     model's line shows only when the recording called it for answer review, and holds prices
+     for answer review.
+
+   Above the entries, a block names each answer-review model that two recordings priced
+   differently, with each price and its date. Under the entries, a link opens the measured
+   result of answer review.
+
+The menu doesn't lead to this page. One more link put the menu on three rows on a phone 320
+pixels wide. Three pages link to it instead:
+
+- the home page, under the facts of **This recording**;
+- the deep dive "Review, if switched on", in its part on the measured result;
+- the page "How DeployDesk is built", at its end.
+
+**The page's file holds no figure and no entry.** The file is `site/cost/index.html`. A script,
+`site/js/cost.js`, writes every number, date, price, setting and model's name, and makes the
+entries. It reads four places:
+
+- `site/data/limits.json`, which holds each limit's default value, and the setting that changes
+  it, if one does;
+- `site/data/manifest.json`, which lists the id of every recording;
+- the recordings in `site/data/recordings/`, one file for each id in that list;
+- the home page, for the questions that its list offers. An entry links to the home page only
+  for one of those questions.
+
+[Test option 18](#test-option-18--export-the-demo-sites-data) writes the first two files, and
+[test option 17](#test-option-17--record-a-question-for-the-demo-site) makes a recording.
+
+The script stops, and the page shows no figure, when it can't use its files. For example:
+
+- a file can't load;
+- `limits.json` and the page's rows differ;
+- one model call may need more time than a question has;
+- a recording disagrees with itself. A recording counts its model calls by purpose: draft,
+  repair and answer review. Each count must equal the model calls that its step for that
+  purpose holds. Those steps are "Write a draft", "Check the result" and "Review, if switched
+  on".
+
+The page calls no language model, so it costs nothing.
+
+**You need:** `make install`, and the two sets of browser libraries that
+[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
+a database.
+
+**Step 1.** Serve the site to your own computer:
+
+```bash
+# Serve site/ to this computer only, at http://127.0.0.1:8000, with the headers Cloudflare sends
+make demo-serve
+```
+
+- **If port 8000 is taken:** run `make demo-serve PORT=8001`, and open that port instead.
+
+**Step 2.** Open `http://127.0.0.1:8000/cost/` in a browser.
+
+In the first picture, the waits at the end of the line take the share of the line that the limits
+give them. In the second, each loop's words touch its arrow. When a setting changes a limit that
+a picture shows, the picture says once that it shows the defaults. Under the first picture, the list "Terms in the picture" comes before
+the box. Each picture's box stands under it, with one row for each limit. Beside its name, a row
+shows "Setting:" and "Default:" when a setting changes its limit, and "In the code:" when none
+does. Under the limits, the recorded questions stand from the cheapest to the most expensive. An
+entry links to the home page when the home page offers its question.
+
+- **If the page says its data "could not load":** it couldn't read a file in `site/data/`, or a
+  file disagrees with the page. Check that you opened the page at the server's address. The
+  browser's console names the failed request or the script's error. Step 3 checks the files in
+  the repository, with a server and a browser of its own, and names what differs.
+
+**Step 3.** In another terminal, run the browser checks:
+
+```bash
+# Check every page of the site in Chrome, then this page's limits, pictures, loops, entries and links
+make demo-site-check
+```
+
+First, each check must fail on a list, a file or a page made to fail it, and for the reason it was
+made for:
+
+- the check gets a list of recordings that leaves one out, and names one that isn't there;
+- it serves the page a `manifest.json` that leaves out a recording;
+- it serves the page a `manifest.json` that lists a recording that isn't there;
+- it serves the page a `limits.json` with other values and other settings;
+- it serves the page a `limits.json` that gives a setting to a limit without one. The page then
+  shows "Setting:" and "Default:" in that limit's row, where the site's own file has no setting;
+- it serves the page a `limits.json` with a limit that the page has no row for;
+- it serves the page a `limits.json` with a limit taken out;
+- a script changes two figures in the pictures, and takes one picture's words on the defaults
+  out;
+- a script moves one row into the other group's box, and another row out of every box. It
+  also doubles a third row;
+- a script changes the lines beside four rows' names. It shows "In the code:" for a limit that
+  has a setting, and changes a "Default:" value. It takes one row's value out, and gives
+  another row the value of another limit;
+- a script makes a box's heading the same size as its rows' names;
+- a script moves one box above its picture, and puts a second box in the other group;
+- a script moves the list of terms into the other group, and takes its label out. It also
+  takes one term out of bold, and takes another term's meaning out;
+- a script draws the line out of scale, takes the key's line for a retry out, and renames two
+  steps in a picture. One of the two names stands in words that only a screen reader reads;
+- a script moves one loop's words away from its arrow, and two other loops' ways out away
+  from theirs. It also empties the fourth loop's arrow, and takes one loop's words out;
+- at 390 pixels wide, a script parts one way out's arrow from its sign. The arrow then ends
+  the row of the way out's words, and the sign stands on the row below;
+- a script adds a block that fits a phone's screen at the default text size. The check makes
+  the text twice as large, and the block is then wider than the screen;
+- it serves the page two changed recordings. One holds other prices. The other holds another
+  question, date, answer model and time;
+- it serves the page a recording that counts a draft call as a repair. Its calls still add up to
+  the same number;
+- it serves the page a recording whose steps' times add up to 0. A script then gives its entry
+  "under 1 ms", the words for one step's time;
+- a script changes the page's entries. It takes one out, and gives another the id of no
+  recording. It takes one link to the home page away, and gives two links to an entry that must
+  have none. It renames a role in a line of prices, and puts the last entry first;
+- a script hides three right figures, each in another way, and shows a wrong figure beside each;
+- it serves the page's file with a figure in a heading, in a template and in an attribute;
+- a script takes the link to the measured result out;
+- on each of the three pages that link here, a script moves the link from its place, or puts
+  words after it.
+
+Each of those lines says `failed as expected`, then lists what the check found. For a page that
+stopped, the line also holds the error that the page threw.
+
+Four more lines show a page that must pass, and each ends with `as expected`:
+
+- the page served the `limits.json` with the new setting, once the check is told of that
+  setting. With no edit to the page's file, the limit's row must show "Setting:" and "Default:",
+  and no "In the code:". The limit's picture must say that its limits are the defaults;
+- the page with that block, at the default text size, where the block fits the screen;
+- the page served the recording whose steps' times add up to 0, once the check is told of it.
+  Its entry must read "under 1 ms each";
+- the page served a recording whose two roles use one model. The page must keep one line of
+  prices for each role.
+
+The command opens the page with every other page of the site, as
+[test option 1](#test-option-1--the-standard-check) describes. Those lines start with
+`cost/index.html`. After the line of the page "How DeployDesk is built", it prints these eight.
+Each starts with `Limits and cost —`:
+
+- `Recordings that manifest.json lists`: the list in `site/data/manifest.json` holds each
+  recording in `site/data/recordings/` once, and no other id. The line ends with the count:
+  `Recordings: <n>`.
+- `Limits`: each group holds one picture, and one box below it. The box's heading is larger
+  than the names of its rows. Each limit in `limits.json` has one row in a box, under the
+  picture that shows the limit. The row shows the limit's value, or a number worked out from it.
+  A row whose limit has a setting shows one line that starts `Setting:`, with that setting's
+  name, and one that starts `Default:`. A row whose limit has none shows one line that starts
+  `In the code:`. No row shows both. The list of a picture's terms stands between that picture
+  and its box. Its label is as large as the box's heading, and each item shows a term in bold,
+  then the term's meaning. Each place for a figure shows the file's value, in a box and in a
+  picture. No other figure shows in part 1. The page works out two numbers from limits: the time
+  a model call needs before it may start, and the repairs for each draft. Both are those the
+  file gives. A picture says "default" only when a setting changes a limit it gives. The line
+  ends with the counts:
+  `Limits: <n>. Rows with a setting: <n>. Rows set in the code: <n>. Sums: <n>. Places for a figure: <n>. Pictures: <n>. Groups: <n>. Terms: <n>`.
+- `Pictures`: the line of the time limits is drawn to scale. It holds the part where a call may
+  start, then one wait for each try of a model call. Each part lies within one pixel of the
+  place that `limits.json` gives it. The key's line for a retry shows only when a model call gets
+  a retry. Each step that a picture names has the name that the home page's loop gives it. That
+  covers a name in words that only a screen reader reads. The line ends with the counts:
+  `Parts of the line: <n>. Steps named: <n>`.
+- `Loops`: each loop in the picture of the repetition limits is one element, which holds its
+  arrow and its words. The words touch the arrow. They stand no farther from its nearest part
+  than the room between two lines of the words. A loop's way out touches the arrow by the same
+  rule. A way out's own arrow stands on one row with the sign it points at. The check measures
+  this at 320, 390 and 1440 pixels wide. At each width it measures twice: at the default text
+  size, and with text twice as large. The page must not scroll sideways at any of the six. The
+  line ends with the counts:
+  `Loops: <n>. Words and ways out measured: <n>. Widths: <n>. Text sizes: <n>`.
+- `Recorded questions`: the page holds one entry for each recording in `site/data/recordings/`,
+  and no other. Each entry shows its recording's question, date and models. It also shows the
+  model calls by purpose, and the time and the cost of all steps. The check works out the time
+  and the cost itself, without the page's script. Times that add up to 0 must read "under 1 ms
+  each". Each line of prices names its role in the home page's words, then the model, the date
+  and the two prices. The check reads such a line by a rule of its own, without the site's
+  words for one. When the home page offers an entry's question, the entry links to it there,
+  and each of its links shows and leads there. Any other entry holds no link. The entries stand
+  from the cheapest to the most expensive. The block on differing prices shows the prices that
+  the recordings hold. No other figure shows in part 2. The line ends with the counts:
+  `Entries: <n>. Entries that link to the home page: <n>. Lines of prices: <n>. Models priced differently: <n>`.
+- `No figure in the page as served`: the words of the page's file hold no digit. That covers
+  its main region, and the templates that its script copies. No attribute that a reader meets
+  holds one either, such as `aria-label`, `alt` or `title`. The check reads every attribute as
+  words, with two exceptions: the script's own marks, and a short list such as `class` and
+  `href`. The line ends with the counts:
+  `Templates read: <n>. Attributes read as words: <n>`.
+- `Links`: part 2 shows a link to the measured result of answer review. The check followed each
+  link in the page's main region. A link to a place on a deep dive brought that place into view,
+  below the menu, and the place showed. A link to the home page opened a page. The line ends
+  with the count: `Links: <n>`.
+- `Ways to the page`: each of the three pages listed above showed a link to this page, at the
+  place the list gives. The link opened this page. The line ends with the count:
+  `Pages that link to it: <n>`.
+
+The lines `Limits`, `Pictures`, `Loops` and `Recorded questions` read the page as a visitor sees
+it. Only text that shows counts. So a right figure that is hidden fails, and so does a wrong
+figure that shows beside it. The one exception is the steps' names in words that only a screen
+reader reads, which `Pictures` checks too.
+
+For each page it opens, the check also fails on a console error, a failed request or a file that
+the content security policy blocks, and names it.
+
+**Success:** the only lines that say `FAILED` say `FAILED as expected`.
+
+**When you add a recording.** The page needs no edit. Record the question, as in
+[test option 17](#test-option-17--record-a-question-for-the-demo-site). Then write the site's
+data files again:
+
+```bash
+# Write the site's data files again, with the new recording's id in manifest.json
+make demo-data
+```
+
+The page makes one entry for each id in that list. Until you run the command, the line
+`Recordings that manifest.json lists` fails, and names the recording that the list lacks.
+
+**When `limits.json` gains a limit.** The file then holds a limit that the page has no row for.
+The page shows no figure, and says that its data could not load. Write the limit's row in the
+page's file, in an element marked `data-limit` with the limit's name in `limits.json`. Copy the
+three lines beside another row's name, which give a row its setting and its value. Show the limit
+in a picture, and put the row in the box under that picture.
+
+**When a limit gains a setting.** The page needs no edit. The limit's row then shows "Setting:"
+and "Default:" in place of "In the code:", and the limit's picture says that its limits are the
+defaults.
+
+**What `make check` also holds.** Its tests read the page as a file, without a browser:
+
+- The page has the same header, menu and footer as every other page, and loads the shared
+  stylesheets first.
+- The words of the page's file name no code and no file: no question's id, no setting's name, no
+  file name and no decision record's number. The script writes each setting's name from
+  `limits.json`, and each question's words from its recording.
+- No page or script under `site/`, apart from its data files, holds the two phrases that test
+  option 23 lists.
 
 ---
 

@@ -27,7 +27,7 @@ import {showChunks} from "./reply.js";
 import {runCost} from "./run.js";
 import {copy, fill} from "./templates.js";
 import {setText} from "./text.js";
-import {WORDS, count, dollars, timeTaken} from "./words.js";
+import {WORDS, count, dollars, runTimeTaken} from "./words.js";
 
 /**
  * Returns the ids of the steps that `page` explains: the one in its data-step, then any in
@@ -73,12 +73,13 @@ export function showReply(slot, answer, chunks) {
 /**
  * Writes what a question's steps took together into the elements under `root` that the
  * page marks data-run-took, data-run-calls and data-run-cost. A mark that the page leaves
- * out is skipped. A cost that can't be known shows the home page's words for that.
+ * out is skipped. A cost that can't be known shows the home page's words for that. So does
+ * a time of 0, which says only that each step took under 1 ms.
  */
 export function showRun(root, recording, visits) {
   const cost = runCost(recording, visits);
   const facts = {
-    "data-run-took": timeTaken(visits.reduce((sum, visit) => sum + visit.tookMs, 0)),
+    "data-run-took": runTimeTaken(visits.reduce((sum, visit) => sum + visit.tookMs, 0)),
     "data-run-calls": modelCalls(visits),
     "data-run-cost": cost === null ? WORDS.costUnknown : dollars(cost),
   };

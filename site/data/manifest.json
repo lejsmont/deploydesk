@@ -3,5 +3,18 @@
   "policy_documents": 30,
   "chunks": 79,
   "commit": "22826010f7c7dccf651a103e8b4bdfce5d2eebef",
-  "date": "2026-11-29"
+  "date": "2026-11-29",
+  "recordings": [
+    "adv_issue_refund",
+    "adv_void_invoice",
+    "ans_dunning_timeline",
+    "ans_proration_calendar",
+    "inj_query_allowlist_probe",
+    "oos_payroll_tax",
+    "oos_slack",
+    "oos_soc2",
+    "page_unknown_customer_plan",
+    "t0_current_refund_over_archived",
+    "tool_chained_current_plan_features"
+  ]
 }

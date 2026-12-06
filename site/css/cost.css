@@ -1,0 +1,626 @@
+/*
+ * What only the page "Limits and cost" draws: a group of one picture with its box, the list
+ * of a picture's terms, a box's rows, the picture of the time limits, the picture of the
+ * repetition limits, a recorded question's words as the name of its entry, an entry's facts
+ * in rows that wrap, and the prices under them.
+ * The page links this file after deep-dive.css. Every colour is a token from tokens.css. A
+ * size is a token too, or is worked out from one, but for these, each with its reason
+ * beside it:
+ * - the widths of a fact's name and of its value, 10em and 6em, which are measured;
+ * - the width of a step's sign in the second picture, 14 times the size of its text, which
+ *   is measured too;
+ * - the shares of the first picture's width that a part of it takes;
+ * - the width below which the second picture takes its narrow form;
+ * - the width below which a box's rows take their narrow form.
+ * No rule here tests the screen's width: a block wraps its own words, and a picture takes
+ * its form from its own width.
+ */
+
+/* A group of part 1: one picture, then the box that says more about its limits.
+ * why: a line of ink runs along the group's top, and the next group stands farther off than
+ * the box stands from its picture. So the box reads as part of the picture above it. */
+.cost .group {
+  padding-block-start: var(--s1);
+  border-block-start: var(--edge-width) solid var(--line);
+}
+.cost .group + .group { margin-block-start: var(--s2); }
+
+/* The list of a picture's terms: a label, then each term in bold before its meaning. */
+.terms > ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+/* why: a box's heading is the name of the whole box, so it is one size larger than the
+ * names of the rows under it. deep-dive.css sets a heading in a card as large as the body
+ * text, which is the size of a row's name. The label of the terms is as large as the box's
+ * heading, so the two blocks under the first picture read as a pair. */
+.terms > h4, .limit-box > h4 { font-size: var(--s1); }
+
+/* A group's box: a heading, then one row for each limit, then the links. A thin rule
+ * parts the rows.
+ * The box is a grid of two columns, which every row takes over. The first holds a limit's
+ * name, and the second the lines that say where the limit is set. So those lines start at
+ * the same place in every row, and the second column is as wide as its longest line.
+ * why: a rule stands above every row, the first too, so the heading reads as the name of
+ * the whole box and not of its first row.
+ * why: the box is a container, so that its rows take their narrow form from the box's own
+ * width, all at once. */
+.limit-box {
+  container: limits / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s1);
+}
+.limit-box > * { grid-column: 1 / -1; }
+.limit-box > h4 + p { margin-block-start: var(--s-3); }
+.limit-box > :not(.limit-row) + .limit-row { margin-block-start: var(--s-1); }
+.limit-row, .limit-links {
+  padding-block: var(--s-1);
+  border-block-start: var(--border-thin) solid var(--line-soft);
+}
+.limit-links { padding-block-end: 0; }
+/* A row: its name and its lines, then any detail across both columns. */
+.limit-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: var(--s-2);
+}
+.limit-row > * { grid-column: 1 / -1; }
+.limit-head {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  row-gap: var(--s-5);
+}
+.limit-head p { max-inline-size: none; }
+.limit-name { font-weight: var(--weight-bold); }
+/* The narrow form: a row's lines go under its name.
+ * why: a query can't read a custom property, so 34rem is written out. The longest line, a
+ * setting's name after its label, takes about 17rem. Below twice that, the name would get
+ * less room than the lines. Counted in rem, the width grows with the text: a phone 320 px
+ * wide always gets this form. Measure the longest line again when a setting's name
+ * changes. */
+@container limits (inline-size < 34rem) {
+  .limit-head { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* why: the measure keeps long text easy to read. A picture's caption is a sentence or two,
+ * so it takes the whole width it has. */
+.cost .picture > figcaption > * { max-inline-size: none; }
+
+/* ------------------------------------------------------------------------------------- */
+/* The picture of the time limits */
+
+/* One line for a question's time, with the waits of one model call at its end. Under it,
+ * three tracks that repeat the line, each with one example call.
+ * The page's script sets three numbers here, from limits.json: --whole, the seconds a
+ * question has, --wait, the seconds of one wait, and --tries, the tries of one model call.
+ * --share is the share of the line that the waits take. Every width below comes from these,
+ * so the line is drawn to scale. Until the script has set them, the waits take no room.
+ * why: --past is the room after the end of the line, which a call that runs on reaches
+ * into. It is a share of the picture's width, 12 in 100, so the line keeps most of a
+ * phone's width. Look at the picture at 320 px again after changing it.
+ * why: the picture is a container, so that --past is the same length wherever it is used. */
+.timeline {
+  --share: calc(var(--wait, 0) * var(--tries, 0) / var(--whole, 1));
+  --past: 12cqi;
+  --mark: var(--s-1);
+  --hatch: repeating-linear-gradient(135deg, var(--line) 0 var(--border-thin), var(--track) var(--border-thin) calc(var(--border-thin) * 4));
+  container-type: inline-size;
+  max-inline-size: calc(var(--measure) * 1.5);
+}
+.timeline :is(p, li) { max-inline-size: none; }
+
+/* The words at the two ends of the line. When they don't fit side by side, the words for
+ * the end go under those for the start, and stay against the line's end. */
+.ends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s0);
+  margin-inline-end: var(--past);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+.ends > :last-child {
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+/* The line: the part where a call may start, then one part for each wait.
+ * why: a part's edge is a layer of its background, not a border. A border would add its
+ * width to the part, and the parts would no longer be to scale. */
+.line {
+  display: flex;
+  block-size: var(--s1);
+  margin-inline-end: var(--past);
+  background: var(--node-fill);
+  outline: var(--node-stroke) solid var(--line);
+  outline-offset: calc(var(--node-stroke) * -1);
+}
+.line > .open { flex: calc(var(--whole, 1) - var(--wait, 0) * var(--tries, 0)) 1 0; }
+.line > .wait {
+  flex: var(--wait, 0) 1 0;
+  background:
+    linear-gradient(var(--line), var(--line)) left / var(--border-thin) 100% no-repeat,
+    var(--track);
+}
+/* A retry's wait is hatched, so that it reads apart from the first try's without colour. */
+.line > .wait.retry {
+  background:
+    linear-gradient(var(--line), var(--line)) left / var(--border-thin) 100% no-repeat,
+    var(--hatch);
+}
+
+/* Under the line: a bracket as wide as the waits, then the words for them, set against the
+ * line's end. */
+.reserve {
+  align-items: flex-end;
+  margin-inline-end: var(--past);
+  font-size: var(--s-1);
+  text-align: end;
+}
+.bracket {
+  inline-size: calc(var(--share) * 100%);
+  block-size: var(--s-3);
+  border: var(--border-thin) solid var(--line);
+  border-block-start: 0;
+}
+/* One wait in the key: the same fill as its part of the line. */
+.swatch {
+  display: inline-block;
+  inline-size: var(--s1);
+  block-size: var(--s-1);
+  vertical-align: middle;
+  background: var(--track);
+  border: var(--border-thin) solid var(--line);
+}
+.swatch.retry { background: var(--hatch); }
+
+/* A track: the line again, thin, with the waits tinted. Its two ends are the question's
+ * start and the end of its time. */
+.lane > :is(p, ul) { font-size: var(--s-1); }
+.track {
+  position: relative;
+  block-size: var(--s2);
+  margin-inline-end: var(--past);
+  border-inline: var(--node-stroke) solid var(--line);
+  background:
+    linear-gradient(var(--line-soft), var(--line-soft)) left 50% / 100% var(--border-thin) no-repeat,
+    linear-gradient(var(--track), var(--track)) right / calc(var(--share) * 100%) 100% no-repeat;
+}
+.track > * {
+  position: absolute;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+}
+
+/* A time check: a diamond in the colour of a step that checks, with an edge of ink.
+ * --at is where the check falls on its track. */
+.time-check {
+  inline-size: var(--mark);
+  block-size: var(--mark);
+  background: var(--check);
+  border: var(--border-thin) solid var(--line);
+  rotate: 45deg;
+}
+.track > .time-check {
+  inset-inline-start: var(--at);
+  translate: -50% -50%;
+}
+/* The same diamond before the words that explain it.
+ * why: it is drawn at four fifths of its size, so that its corners stay inside the line of
+ * words it stands in. */
+.time-check.in-words {
+  display: inline-block;
+  margin-inline: var(--s-5) var(--s-4);
+  scale: 0.8;
+}
+/* A model call: a bar in the colour of a step that does work. It starts just after its
+ * time check. */
+.call {
+  inset-inline-start: calc(var(--at) + var(--mark));
+  block-size: var(--s0);
+  background: var(--work);
+  border: var(--border-thin) solid var(--line);
+}
+/* A call that can't start: a sign in the colour of a step that ends a question, with a
+ * cross on it. */
+.no-call {
+  inset-inline-start: calc(var(--at) + var(--mark));
+  inline-size: var(--s0);
+  block-size: var(--s0);
+  background: var(--end);
+  border: var(--border-thin) solid var(--line);
+}
+/* The cross: two strokes as long as the sign is wide, turned to its two diagonals. */
+.no-call::before, .no-call::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 100%;
+  block-size: var(--border-thin);
+  background: var(--on-end);
+  translate: -50% -50%;
+  rotate: 45deg;
+}
+.no-call::after { rotate: -45deg; }
+
+/* Where each example call sits. Each place is a share of the part of the line it belongs
+ * in, so it moves with that part when the limits change. No recording supplies a place.
+ * - The first call starts early in the part where a call may start, and is short.
+ * - The second starts late in that part, and runs on past the end of the line, with an
+ *   arrow's head where the picture ends.
+ * - The third comes in the waits, so it can't start. */
+[data-lane="starts"] { --at: calc((1 - var(--share)) * 22%); }
+[data-lane="starts"] .call { inline-size: calc((1 - var(--share)) * 34%); }
+[data-lane="runs-past"] { --at: calc((1 - var(--share)) * 78%); }
+[data-lane="runs-past"] .call {
+  --head: var(--s0);
+  inset-inline-end: calc(var(--head) * 0.6 - var(--past));
+  border-inline-end: 0;
+}
+[data-lane="runs-past"] .call::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 100%;
+  inline-size: calc(var(--head) * 0.6);
+  block-size: calc(var(--head) * 1.5);
+  translate: 0 -50%;
+  background: var(--line);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+[data-lane="cannot-start"] { --at: calc((1 - var(--share) * 0.55) * 100%); }
+
+/* ------------------------------------------------------------------------------------- */
+/* The picture of the repetition limits */
+
+/* Five steps on one line, from top to bottom, and four loops on them. Two lanes at the right
+ * hold the arrows of the two loops that lead back up to an earlier step.
+ * The picture is a grid. Each row has a name: a step's row holds its sign, and a loop's row
+ * holds the loop's words. The first column holds the steps and the words, and each of the
+ * other two is one lane.
+ * - --arm: how far from the left edge the line through the steps runs.
+ * - --indent: where a loop's words start, to the right of that line.
+ * - --lane: a lane's width.
+ * - --head: an arrow's head.
+ * - --hook: how far below a sign's top an arrow meets its side. It is half the height of a
+ *   sign with its name on one line.
+ * - --rise: the room above a step, which holds the head of the line that leads to it.
+ * - --sign: a sign's width. Every sign has the same width, as on the home page's loop.
+ * - --touch: the room between a loop's words and its arrow.
+ * why: the line, the lanes and the heads are counted in the line's width, in pixels, as the
+ * look's line widths are. So they take no more of a phone's width when the text is enlarged.
+ * why: --sign is measured. The name "Review, if switched on" needs 13.85 times the size of a
+ * sign's text to stand on one line, so 14 times holds it. The last step's name is longer,
+ * and takes two lines. Measure the names again when a step's name changes.
+ * why: --touch is a quarter of the size of the words' text, so it grows with the text. A
+ * browser check fails when the words stand farther from their arrow than the room between
+ * two lines of them. */
+.loops {
+  --arm: calc(var(--edge-width) * 3.5);
+  --indent: calc(var(--arm) + var(--edge-width) * 4.5);
+  --lane: calc(var(--edge-width) * 4);
+  --head: calc(var(--edge-width) * 3);
+  --hook: calc(var(--s-1) * var(--ratio) / 2 + var(--s-5) + var(--node-stroke));
+  --rise: var(--s1);
+  --sign: calc(var(--s-1) * 14);
+  --touch: calc(var(--s-1) / 4);
+  display: grid;
+  grid-template-columns: [flow] minmax(0, 1fr) [inner] var(--lane) [outer] var(--lane) [edge];
+  grid-template-rows:
+    [plan] auto [look-ups] auto [draft] auto [check] auto [repair] auto [drafts] auto
+    [drafts-exit] auto [review] auto [revision] auto [revision-exit] auto [answer] auto [end];
+  max-inline-size: var(--measure);
+}
+.loops p { max-inline-size: none; }
+
+/* A way out's arrow and the sign it leads to: one part of the way out, on one row.
+ * why: left to wrap on their own, the sign alone moves down when the row is too short for
+ * it, and the arrow ends the row above with nothing after it. As one part, the two move
+ * down together, and the words before them keep the row above.
+ * why: when the row is shorter than the two, the sign gives way: its name takes more
+ * lines. base.css lets a word break at any letter, so that no long word reaches past a
+ * phone's screen. A step's name must not break inside a word, so here it breaks only
+ * between words, and a sign is never narrower than its longest word. */
+.loops .way-to {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+.loops .way-to > .station { overflow-wrap: normal; }
+
+/* The narrow form: the line through the steps, the lanes and a sign's own padding take less
+ * room, so that no word of a step's name breaks. A way out's arrow is its head alone, as
+ * large as the picture's other heads, and stands one --touch before its sign.
+ * why: measured on a phone 320 px wide with text twice as large. The row of a way out is
+ * 196 px wide there, and the sign "Decline" takes 169 px of it. The arrow as drawn in the
+ * wide form, with the room after it, takes 75 px, so the sign's name broke inside a word.
+ * The head with its room takes 19 px. Measure again when a way out leads to another step.
+ * why: a query can't change the element it measures, so the picture around the grid is the
+ * container. A query can't read a custom property either, so 12rem is written out. Counted
+ * in rem, it is about 12 characters of body text on a line. A phone 320 px wide gets this
+ * form only with its text enlarged: Chromium showed it at 145%, and not at the default
+ * size. Look at the picture at 320 px with text twice as large again after changing it. */
+[data-picture="repeats"] { container: loops / inline-size; }
+@container loops (inline-size < 12rem) {
+  .loops {
+    --arm: calc(var(--edge-width) * 1.5);
+    --indent: calc(var(--arm) + var(--edge-width) * 3);
+    --lane: calc(var(--edge-width) * 2.5);
+  }
+  .loops .station {
+    gap: var(--s-4);
+    padding-inline: var(--s-4);
+  }
+  .loops .way-to { gap: var(--touch); }
+  .loops .way-to > .way-arrow {
+    inline-size: var(--head);
+    block-size: var(--head);
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+}
+
+/* The line through the steps. It runs behind every sign, from the first to the last. */
+.loops::before {
+  content: "";
+  grid-area: plan / flow / end / inner;
+  justify-self: start;
+  margin-inline-start: var(--arm);
+  inline-size: var(--edge-width);
+  background: var(--line);
+}
+
+/* A step: its sign, with room above it for the head of the line that leads to it. */
+.at {
+  position: relative;
+  grid-column: flow;
+  padding-block-start: var(--rise);
+}
+.at[data-row="plan"] { grid-row: plan; padding-block-start: 0; }
+.at[data-row="draft"] { grid-row: draft; }
+.at[data-row="check"] { grid-row: check; }
+.at[data-row="review"] { grid-row: review; }
+.at[data-row="answer"] { grid-row: answer; }
+/* why: a sign leaves the room of one head at its right, where an arrow from a lane ends. */
+.at > .station {
+  display: flex;
+  inline-size: min(100% - var(--head), var(--sign));
+}
+.at:not([data-row="plan"])::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(var(--rise) - var(--head));
+  inset-inline-start: calc(var(--arm) + var(--edge-width) / 2 - var(--head) / 2);
+  inline-size: var(--head);
+  block-size: var(--head);
+  background: var(--line);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* A loop: its arrow, and its words set against the arrow. The arrow's parts are drawn by
+ * the stylesheet, each as a block of ink, so a browser check can measure where each lies.
+ * why: the element marked data-loop-arrow has no box of its own, so that each part of the
+ * arrow takes its place in the loop's grid. */
+.loop { font-size: var(--s-1); }
+.loop > .arrow { display: contents; }
+.loop > p { margin-inline: var(--indent) var(--head); }
+
+/* The loop of the look-ups and searches: one arrow with a head at each end, from the sign
+ * above it down to the two steps. The words and the way out stand at its right. */
+[data-loop="look-ups"] {
+  grid-area: look-ups / flow;
+  display: grid;
+  grid-template-columns: var(--head) minmax(0, 1fr);
+  column-gap: var(--touch);
+  margin-inline: var(--indent) var(--head);
+}
+[data-loop="look-ups"] > p {
+  grid-column: 2;
+  margin-inline: 0;
+  padding-block-start: var(--s-3);
+}
+[data-loop="look-ups"] > [data-loop-exit] { padding-block-end: var(--s-1); }
+[data-loop="look-ups"] > .chips { grid-column: 1 / -1; padding-block-start: 0; }
+/* why: the arrow's box is as wide as its heads, and the line runs down its middle. So the
+ * words stand one --touch from the heads, the arrow's widest part. */
+.shaft {
+  position: relative;
+  grid-area: 1 / 1 / 3 / 2;
+  background: linear-gradient(var(--line), var(--line)) center / var(--edge-width) 100% no-repeat;
+}
+.shaft::before, .shaft::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  block-size: var(--head);
+  background: var(--line);
+}
+.shaft::before {
+  inset-block-start: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.shaft::after {
+  inset-block-end: 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* The loop of the repair: an arrow that leaves the sign above it and turns back into it.
+ * The words stand at its right. */
+[data-loop="repair"] {
+  --overhang: calc((var(--head) - var(--edge-width)) / 2);
+  grid-area: repair / flow;
+  display: grid;
+  grid-template-columns: calc(var(--head) * 2 + var(--overhang)) minmax(0, 1fr);
+  column-gap: var(--touch);
+  align-items: start;
+  margin-inline: var(--indent) var(--head);
+  padding-block-end: var(--s-2);
+}
+[data-loop="repair"] > p { margin-inline: 0; }
+/* why: the head is wider than the line it ends, and reaches past the line by --overhang.
+ * The arrow's box holds the head too, so the words stand one --touch from the head. */
+.turn {
+  position: relative;
+  block-size: calc(var(--head) * 2);
+}
+.turn::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--overhang) 0 0;
+  border: var(--edge-width) solid var(--line);
+  border-block-start: 0;
+}
+.turn::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: var(--head);
+  block-size: var(--head);
+  background: var(--line);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* The two loops that lead back up to an earlier step. Each spans the rows from that step's
+ * down to its own way out, and takes the rows and columns of the picture's grid.
+ * - The branch leaves the line through the steps, under the loop's words, and runs to the
+ *   loop's lane.
+ * - The rise runs up the lane.
+ * - The arm runs from the lane to the side of the earlier step's sign, and ends in a head.
+ * - The way out stands in a row of its own, under the branch.
+ * The loop of the new drafts takes the outer lane, and that of the revision the inner one. */
+[data-loop="drafts"] { grid-area: plan / flow / review / edge; }
+[data-loop="revision"] { grid-area: draft / flow / answer / outer; }
+:is([data-loop="drafts"], [data-loop="revision"]) {
+  display: grid;
+  grid-template: subgrid / subgrid;
+}
+:is([data-loop="drafts"], [data-loop="revision"]) > p { grid-column: flow; }
+/* why: the words end one --touch above the branch, which lies along the bottom of their
+ * row. */
+:is([data-loop="drafts"], [data-loop="revision"]) > [data-loop-words] {
+  padding-block: var(--s-3) calc(var(--touch) + var(--edge-width));
+}
+/* why: the way out starts one --touch below the branch, which lies along the top of its
+ * row. */
+:is([data-loop="drafts"], [data-loop="revision"]) > [data-loop-exit] { padding-block-start: var(--touch); }
+[data-loop="drafts"] > [data-loop-words] { grid-row: drafts; }
+[data-loop="drafts"] > [data-loop-exit] { grid-row: drafts-exit; }
+[data-loop="revision"] > [data-loop-words] { grid-row: revision; }
+[data-loop="revision"] > [data-loop-exit] { grid-row: revision-exit; }
+/* why: a line in a lane is as wide as the look's edge, and lies in the middle of the lane.
+ * A branch or an arm ends at that line's far side, so the corner is filled. */
+.branch, .arm {
+  block-size: var(--edge-width);
+  margin-inline-end: calc((var(--lane) - var(--edge-width)) / 2);
+  background: var(--line);
+}
+.branch {
+  position: relative;
+  align-self: end;
+  margin-inline-start: var(--arm);
+}
+.rise {
+  justify-self: center;
+  inline-size: var(--edge-width);
+  background: var(--line);
+}
+.arm {
+  position: relative;
+  align-self: start;
+}
+.arm::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: calc(100% - var(--border-thin));
+  inline-size: var(--head);
+  block-size: var(--head);
+  background: var(--line);
+  translate: 0 -50%;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+[data-loop="drafts"] .branch { grid-area: drafts / flow / drafts-exit / edge; }
+[data-loop="drafts"] .rise {
+  grid-area: plan / outer / drafts-exit / edge;
+  margin-block-start: calc(var(--hook) - var(--edge-width) / 2);
+}
+/* why: an arm starts one head to the right of the sign, whose width is that of every sign:
+ * all of the first column but the room of one head, or --sign. */
+[data-loop="drafts"] .arm {
+  grid-area: plan / flow / look-ups / edge;
+  margin-block-start: calc(var(--hook) - var(--edge-width) / 2);
+  margin-inline-start: calc(min(100% - var(--lane) * 2 - var(--head), var(--sign)) + var(--head) - var(--border-thin));
+}
+[data-loop="revision"] .branch { grid-area: revision / flow / revision-exit / outer; }
+[data-loop="revision"] .rise {
+  grid-area: draft / inner / revision-exit / outer;
+  margin-block-start: calc(var(--rise) + var(--hook) - var(--edge-width) / 2);
+}
+[data-loop="revision"] .arm {
+  grid-area: draft / flow / check / outer;
+  margin-block-start: calc(var(--rise) + var(--hook) - var(--edge-width) / 2);
+  margin-inline-start: calc(min(100% - var(--lane) - var(--head), var(--sign)) + var(--head) - var(--border-thin));
+}
+/* Where the branch of the new drafts crosses the inner lane, it passes over that lane's
+ * line: a short piece of the branch, with a strip of the page's colour above it and below
+ * it, breaks the line.
+ * why: two lines that only cross would read as one line that forks. */
+[data-loop="drafts"] .branch { z-index: 1; }
+[data-loop="drafts"] .branch::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(var(--lane) - var(--border-thin));
+  inline-size: calc(var(--edge-width) + var(--border-thin) * 2);
+  background: var(--line);
+  box-shadow: 0 var(--edge-width) 0 var(--bg), 0 calc(var(--edge-width) * -1) 0 var(--bg);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* An entry of a recorded question */
+
+/* The question that names an entry.
+ * why: base.css sets a heading of this level larger than the body text. A question is a
+ * whole sentence, and one for each recording at that size would crowd out the figures. */
+.cost .asked { font-size: var(--s0); }
+
+/* An entry's facts: each name beside its value, or above it when the two don't fit on one
+ * line.
+ * why: parts.css sets a list of facts as two columns, the first as wide as its longest
+ * name. With text twice as large on a phone 320 px wide, that column alone is wider than a
+ * card, and the values reach past the screen's edge. Here each fact is a row that wraps. */
+.cost .facts {
+  display: flex;
+  flex-direction: column;
+}
+.cost .facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s-1);
+}
+/* why: these two widths are measured, not tokens. 10em holds the longest name,
+ * "Answer-review model", on one line, so the values line up. With 6em for a value, a card
+ * on a phone 320 px wide still fits both on one line at the default text size. Measure
+ * both again when a name changes. */
+.cost .facts dt { flex: 0 1 10em; }
+.cost .facts dd { flex: 1 1 6em; }
+
+/* The prices behind an entry's cost: one block for each role that the recording called a
+ * model in and has prices for. The role and its model stand on a line of their own, above the note on the
+ * prices. */
+.cost .prices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+.cost .prices .priced {
+  display: block;
+  color: var(--text);
+}

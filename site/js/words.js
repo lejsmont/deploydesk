@@ -60,6 +60,18 @@ export function timeTaken(ms) {
   return ms === 0 ? WORDS.underOneMs : WORDS.ms(ms);
 }
 
+/**
+ * Returns the time that all the steps of a run took together, as every page shows it:
+ * 9,314 gives "9,314 ms". A total of 0 gives "under 1 ms each".
+ * why: a recording notes when each event happened, in whole milliseconds since the run
+ * began, rounded down. A step whose start and finish fall in the same millisecond took
+ * under 1 ms. So a total of 0 says only that each step did. Together the steps may have
+ * taken more.
+ */
+export function runTimeTaken(ms) {
+  return ms === 0 ? WORDS.underOneMsEach : WORDS.ms(ms);
+}
+
 // ---------------------------------------------------------------------------------------
 // The loop's 11 steps, for a deep dive: each step's id in a recording, its kind and its
 // name. A deep dive draws the path that a recorded question took from this list. The kind
@@ -121,6 +133,7 @@ export const WORDS = {
   deepDive: "How does this step work?",
   took: "Took",
   underOneMs: "under 1 ms",
+  underOneMsEach: "under 1 ms each",
   ms: number => `${count(number)} ms`,
   modelCalls: "Model calls",
   tokens: "Tokens",
@@ -208,6 +221,10 @@ export const WORDS = {
   runData: "Data version",
   runTook: "All steps took",
   runCost: "All steps cost",
+  // The link under the facts of a run, to the page "Limits and cost".
+  // why: a seventh link put the menu on three rows on a phone 320 px wide, so the menu doesn't
+  // lead to that page.
+  costPage: "See the limits on one question, and what each recorded question cost",
 
   // When the page can't play.
   failed: "The recording could not load",

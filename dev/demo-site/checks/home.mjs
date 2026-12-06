@@ -127,8 +127,11 @@ function costText(recording) {
 
 /**
  * Return the time a recording's steps took in all, as the page shows it: each step's finish
- * less its start, added up. A total under 1 ms says so.
+ * less its start, added up. A total of 0 reads "under 1 ms each".
  * why: as with the cost, the check adds this up itself, without the page's code.
+ * why: a recording notes when each event happened, in whole milliseconds since the run
+ * began, rounded down. A step whose start and finish fall in the same millisecond took
+ * under 1 ms, so a total of 0 says only that each step did.
  */
 function timeText(recording) {
   let total = 0, started = 0;
@@ -136,7 +139,22 @@ function timeText(recording) {
     if (event.event === "step_started") started = event.at;
     if (event.event === "step_finished") total += event.at - started;
   }
-  return total === 0 ? WORDS.underOneMs : WORDS.ms(total);
+  return total === 0 ? WORDS.underOneMsEach : WORDS.ms(total);
+}
+
+/**
+ * Runs in the page before its scripts. The page then reads each recording with every event
+ * at the same millisecond, so its steps' times add up to 0.
+ */
+function stillRecordings() {
+  const fetchFile = window.fetch;
+  window.fetch = async (...request) => {
+    const response = await fetchFile(...request);
+    if (!new URL(String(request[0]), location.href).pathname.startsWith("/data/recordings/")) return response;
+    const held = await response.json();
+    for (const event of held.events) event.at = 0;
+    return new Response(JSON.stringify(held), {status: 200, headers: {"content-type": "application/json"}});
+  };
 }
 
 /**
@@ -752,6 +770,26 @@ export async function proveHome(browser, base, withPage, expectFailure) {
   }
   console.log("Arrows check, given another question's recording and an answer with the wrong room, failed as expected: "
     + mismatch.problems.join(" | "));
+  // why: a step's time is whole milliseconds, rounded down, so a total of 0 must say that
+  // each step took under 1 ms. No recording on the page is sure to total 0. So the page is
+  // served its recordings with every event at the same millisecond, and its total is given
+  // the words for one step's time. The check must say that the time differs.
+  const {problems: single} = await withPage(browser, `${base}/?question=${shortest.question.id}`, {}, withPolicy(async page => {
+    await page.evaluateOnNewDocument(stillRecordings);
+    await page.reload({waitUntil: "load"});
+    await ready(page);
+    const still = structuredClone(recordings.get(await page.$eval(PLAYER, player => player.dataset.recordingQuestion)));
+    for (const event of still.events) event.at = 0;
+    const shown = await page.$eval("[data-run-time]", element => element.textContent.trim());
+    if (shown !== WORDS.underOneMsEach) return {problems: [`Before the plant, the page showed ${shown} for steps whose times add up to 0`]};
+    await page.$eval("[data-run-time]", (element, words) => { element.textContent = words; }, WORDS.underOneMs);
+    return arrows(page, still);
+  }));
+  const singleStep = `Time on the page: ${WORDS.underOneMs}. The recording's steps took: ${WORDS.underOneMsEach}`;
+  if (!single.includes(singleStep)) {
+    throw new Error(`The arrows check passed on a total of 0 that shows "${WORDS.underOneMs}": ${single.join(" | ") || "no failures"}`);
+  }
+  console.log(`Arrows check, on a total of 0 that shows "${WORDS.underOneMs}", failed as expected: ${single.join(" | ")}`);
   // why: with reduced motion, a play must report no motion. That proves something only if
   // the same list names the page's animations when motion is on, as it was on this play.
   if (!ANIMATIONS.every(name => mismatch.motion.some(motion => motion.endsWith(` ${name}`)))) {

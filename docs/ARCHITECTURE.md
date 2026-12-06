@@ -928,10 +928,10 @@ Like the parity check, it runs in two places:
   `dev/demo-site/recording-runs.jsonl`, saved or not.
 - **Afterwards,** `make demo-data`, in `offline/demo_data.py`, writes the site's other data files
   from the repository's own files: the policies with their chunks, the fixtures, the recorded
-  questions' answer keys, and a manifest. It also writes the default limits for one question,
-  from the constants in `config.py` and `answer.py`, to `limits.json`. It stops unless every
-  recording has today's data version and names only chunks that exist. A test compares the files
-  with a fresh export.
+  questions' answer keys, and a manifest, which also lists every recording's id. It also writes
+  the default limits for one question, from the constants in `config.py` and `answer.py`, to
+  `limits.json`. It stops unless every recording has today's data version and names only chunks
+  that exist. A test compares the files with a fresh export.
 
 ```mermaid
 ---

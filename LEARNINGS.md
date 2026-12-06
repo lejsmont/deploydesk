@@ -4003,3 +4003,48 @@ has checked them at other text sizes.
 The file names the settings a person can change. The exporter reads the defaults directly
 so shell settings do not change the site's files. The check against a fresh export catches a
 change to a default that has yet to reach the site.
+
+## 2026-12-06 — "Limits and cost" is built, and the code faults the pages found are fixed before T17
+
+T16 built the page "Limits and cost" at `/cost/`. Its script writes every figure from the files in
+`site/data/`, so the page's own file holds none, and `dev/demo-site/checks/cost.mjs` holds the
+page to those files.
+
+**A page drawn from data shows what the code doesn't let a setting change.** Reviewing the page's
+two pictures found two faults in the loop's rules:
+- Three limits are rules in the code, not settings: the limit of 3 on look-ups, searches and
+  drafts, the one repair for each draft, and the one revision. The time limits are environment
+  variables.
+- After a failed repair, the new draft sends the first draft's prompt again
+  (`src/deploydesk/answer.py:952`), with no new evidence and no reason. ADR-0011 sent the draft
+  back for a second search. ADR-0057 took the search away and kept the new draft, because in 6
+  saved runs it passed 3 times and handed off once. Nothing compared it with a second repair,
+  which costs 1 model call where a new draft costs up to 2.
+
+On 2026-12-06 the person decided to fix these, and the other code faults that the deep dives
+found, as F1 to F11 before T17, instead of carrying them. No page then opens on behavior known to
+be wrong. F1 replaces the new draft with up to two repairs, each of which sends the whole prompt
+again with the check's reason.
+
+**A run's total of 0 ms means "under 1 ms each".** `step_events.py` stamps each event with the
+whole milliseconds since the run began, rounded down. A step whose start and finish share a
+millisecond shows 0, and took under 1 ms. A total of 0 says only that each step did, so the home
+page and "Limits and cost" read "under 1 ms each" (`runTimeTaken` in `site/js/words.js`). Every
+"1 ms" in a doc needs its row in `dev/review_tools/figures.tsv`: six missing rows failed
+`make check`.
+
+**The menu has room for six links.** A seventh put the menu on three rows on a phone 320 px wide.
+So the menu leaves the page out, and the home page, the deep dive "Review, if switched on" and
+"How DeployDesk is built" each link to it at their own place. The browser check holds all three.
+
+**A static site can't list a folder.** The manifest lists each recording's id, and the browser
+check holds that list to the files on disk.
+
+**A way out's arrow wrapped away from its sign.** At 390 px, the arrows of the repetition
+picture's ways out moved to rows of their own and pointed at nothing. Each arrow now wraps with
+its sign, and in the narrow form it is its head alone. The check measures each way out at 320,
+390 and 1440 px, at the default text size and with text twice as large.
+
+**Prices belong to a run.** Each recording keeps its own prices for each role. Two runs priced
+`claude-opus-5-5` differently: $4 and $20 per million tokens on 2026-11-24, and $5 and $25 on
+2026-11-29. The page shows both, with their dates, and doesn't guess why they differ.

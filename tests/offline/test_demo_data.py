@@ -180,6 +180,22 @@ def test_compare_demo_data_reports_extra_and_missing_files_outside_recordings(si
     assert compare_demo_data(site_copy) == ["extra/nested.json", "manifest.json"]
 
 
+def test_compare_demo_data_with_added_recording_reports_stale_manifest(
+    site_copy: Path, recording: DemoRecording,
+) -> None:
+    """An older recording with an existing answer key changes only the manifest's list."""
+
+    recordings = site_copy / "recordings"
+    recording.header.run_at -= timedelta(days=1)
+    _write_recording(recordings / "earlier-recording.json", recording)
+
+    assert compare_demo_data(site_copy) == ["manifest.json"]
+
+    export_demo_data(site_copy, recordings_dir=recordings)
+
+    assert compare_demo_data(site_copy) == []
+
+
 def test_export_demo_data_is_identical_across_runs(tmp_path: Path, recordings: Path) -> None:
     """Rebuilding into the same folder preserves every byte."""
 
@@ -476,6 +492,20 @@ def test_demo_data_answer_keys_match_only_recorded_questions(tmp_path: Path, rec
     ]
 
 
+def test_export_demo_data_with_recordings_lists_sorted_file_ids(tmp_path: Path, recording: DemoRecording) -> None:
+    """List ids taken from file names, even when the question ids agree."""
+
+    recordings = tmp_path / "recordings"
+    # why: The hyphen sorts before the dot, so the file names sort differently from the ids.
+    _write_recording(recordings / "sample-extra.json", recording)
+    _write_recording(recordings / "sample.json", recording)
+
+    export_demo_data(tmp_path, recordings_dir=recordings)
+
+    manifest = json.loads((tmp_path / "manifest.json").read_bytes())
+    assert manifest.get("recordings") == ["sample", "sample-extra"]
+
+
 def test_demo_data_manifest_uses_loader_counts_and_newest_recording(site_copy: Path) -> None:
     """Take the commit and date by run time, even if the latest file sorts first."""
 
@@ -493,6 +523,7 @@ def test_demo_data_manifest_uses_loader_counts_and_newest_recording(site_copy: P
     assert manifest.chunks == len(load_corpus_chunks())
     assert manifest.commit == newest.header.commit
     assert manifest.date == newest.header.run_at.date()
+    assert manifest.recordings == sorted(path.stem for path in recordings.glob("*.json"))
     assert _read_recording(recordings / "000-newest.json") == newest
 
 

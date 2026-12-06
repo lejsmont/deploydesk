@@ -1319,6 +1319,18 @@ fixes it, the page describes the code as it is, or leaves the case out.
   ([ADR-0057](../../docs/adr/0057-each-question-searches-once.md)). The review prompt doesn't say which verdict
   fits a correct handoff. A later ring changes the prompt or the rule. The recording for the
   deep dive "Decline" found it (T13, 2026-11-28).
+- **Three limits on one question are rules in the code, not settings.** `MAX_PLAN_STEPS`, 3,
+  limits look-ups and searches, and drafts. `MAX_PARSE_ATTEMPTS`, 2, allows one repair for each
+  draft (`src/deploydesk/answer.py:159-161`). Answer review asks for one revision at most: the
+  `first_look` test in `_review_node`. The time limits are environment variables, with their
+  defaults in `src/deploydesk/config.py`. These three become environment variables too. First
+  decide which of them share a setting, and the highest value each allows. The `# why:` comment
+  on `MAX_PLAN_STEPS` ties it to LangGraph's recursion limit. The same change names each setting
+  in `demo_data.py`, so the page "Limits and cost" shows it with no edit. The revision limit
+  also goes into `limits.json`, and the page then needs a row for it. The page's row counts
+  repairs, 1, but `MAX_PARSE_ATTEMPTS` counts replies, 2. If a setting counts replies, the row's
+  name and value change to count replies too. The page "Limits and cost" found them (T16,
+  2026-12-05).
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason

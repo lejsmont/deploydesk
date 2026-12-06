@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Limits and cost — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/deep-dive.css">
+    <link rel="stylesheet" href="/css/cost.css">
+    <script type="module" src="/js/cost.js"></script>
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/">Testing</a>
+        <a href="/built/">Built with</a>
+        <a href="/prompt-loop/">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <!-- The page's two parts, under its name. It is no deep dive: it explains no step of
+           the loop, so it takes the colour of a step that does work. It has no link
+           back to the question a visitor came from, as a deep dive has. The menu doesn't lead here: a seventh link put the menu on three rows
+           on a phone 320 px wide. The home page, "Review, if switched on" and "How
+           DeployDesk is built" each link here instead.
+           This file holds no figure, in its words or in an attribute that a reader meets.
+           The script writes every number, date, price, setting and model's name from
+           limits.json and the recordings, and every question's words.
+           It sets data-page-state on the element marked data-source-page: "ready" once it
+           has, or "failed" when the data
+           couldn't load or a recording disagrees with itself. A part that only the script
+           fills is marked needs-script, and a paragraph marked fallback stands in for it
+           when the browser runs no script.
+           Part 1: two groups, each marked data-group. A group is one picture, then one
+           box, marked data-limit-box, with a row for each of the picture's limits. The
+           first group also holds a list of its picture's terms, between the picture and
+           the box. The list is marked data-terms-of, with the picture's name. Its label
+           and the box's heading are one level below the picture's heading.
+           - data-limit-value takes a limit's value. It names the limit, by its name in
+             limits.json. Inside an element marked data-limit it may leave the name out.
+           - data-limit-sum takes a number worked out from limits: "call-allowance" is
+             the wait times one more than the retries, and "repairs" is one fewer than a
+             draft's model calls.
+           - data-by-default-for names one limit or more, and stays only when a setting
+             changes one of them.
+           - An element marked data-limit is a box's row for one limit: the limit's name,
+             marked data-limit-name, and beside it the lines that say where the limit is
+             set, then any detail. Every limit in limits.json needs one, or the script
+             stops. A row holds three such lines, each marked data-when-setting. The two
+             marked "true" give the setting's name and the default value. The one marked
+             "false" gives a value that only the code sets. The script keeps the lines
+             that fit the limit, and writes the setting's name into data-limit-setting.
+             So a limit that gains a setting in limits.json shows it with no edit here.
+             Each line's value is the limit's own, or the sum that the picture shows for
+             it.
+           - A browser check holds the word "default" to limits.json: in a row by its
+             lines, and in a picture as a whole.
+           Part 2: the list marked data-entries is empty here. The script adds one entry
+           for each recording that manifest.json lists. -->
+      <div class="stack gap-s4 cost" data-source-page>
+        <div class="hero stack gap-s0">
+          <h1 class="sign title-sign"><span class="face"><span class="body">Limits and cost</span></span></h1>
+        </div>
+
+        <section class="part stack gap-s3" id="limits" aria-labelledby="limits-title">
+          <h2 id="limits-title">The time and repetition limits in DeployDesk's agentic loop</h2>
+          <p class="lead">DeployDesk limits each question in two ways: in time, and in how often a step repeats.</p>
+          <p class="fallback">This part needs the page's script, which draws both pictures and writes each limit's value and its setting from the site's data.</p>
+
+          <div class="group stack gap-s1 needs-script" data-group="time">
+            <!-- The picture of the time limits: one line for a question's time, then three
+                 example calls, each on a track of its own that repeats the line.
+                 The script sets three numbers on the element marked data-timeline, from
+                 limits.json: the question's time, one wait, and the tries of one call. The
+                 stylesheet works out every width from them, so the line and the waits at
+                 its end are drawn to scale. The script adds one part to the line for each
+                 try, marked data-line-part="wait". Where a call sits on its track is set in
+                 the stylesheet, as a share of the part of the line it belongs in. No
+                 recording supplies it.
+                 A screen reader skips the shapes: the words beside them say what they
+                 show. -->
+            <figure class="picture stack gap-s0" data-picture="time">
+              <figcaption class="stack gap-s-3">
+                <p class="tag">Illustration</p>
+                <h3>The time limits: a model call starts only while enough time is left</h3>
+                <p>The line is drawn to scale<span data-by-default-for="request_deadline_seconds llm_timeout_seconds llm_max_retries">, and its times are the defaults</span>. Where each call sits is only an example.</p>
+              </figcaption>
+              <div class="timeline stack gap-s1" data-timeline>
+                <div class="stack gap-s-3">
+                  <p class="ends"><span>The question starts</span><span>Its time ends: <b data-limit-value="request_deadline_seconds"></b>&nbsp;s</span></p>
+                  <div class="line" aria-hidden="true" data-line><span class="open" data-line-part="open"></span></div>
+                  <div class="reserve stack gap-s-3">
+                    <span class="bracket" aria-hidden="true"></span>
+                    <p>A new call starts only while at least <b data-limit-sum="call-allowance"></b>&nbsp;s are left. Those last <b data-limit-sum="call-allowance"></b>&nbsp;s are the waits that one call may need:</p>
+                    <ul class="bare stack gap-s-4" role="list">
+                      <li><span class="swatch first" aria-hidden="true"></span> for its first try: <b data-limit-value="llm_timeout_seconds"></b>&nbsp;s</li>
+                      <li data-when-retries><span class="swatch retry" aria-hidden="true"></span> for each retry: <b data-limit-value="llm_timeout_seconds"></b>&nbsp;s</li>
+                    </ul>
+                  </div>
+                </div>
+                <ul class="lanes bare stack gap-s0" role="list">
+                  <li class="lane stack gap-s-3" data-lane="starts">
+                    <div class="track" aria-hidden="true"><span class="time-check"></span><span class="call"></span></div>
+                    <p><span class="time-check in-words" aria-hidden="true"></span>A time check comes before each model call. Here enough time is left, so the call starts.</p>
+                  </li>
+                  <li class="lane stack gap-s-3" data-lane="runs-past">
+                    <div class="track" aria-hidden="true"><span class="time-check"></span><span class="call"></span></div>
+                    <p>This call started in time. It can run past the end, because the clock doesn't stop a call that has started.</p>
+                  </li>
+                  <li class="lane stack gap-s-3" data-lane="cannot-start">
+                    <div class="track" aria-hidden="true"><span class="time-check"></span><span class="no-call"></span></div>
+                    <p>Here too little time is left, so the call can't start.</p>
+                    <ul>
+                      <li>A call to the answer model: DeployDesk declines.</li>
+                      <li>Answer review's call: the checked draft goes out without answer review.</li>
+                    </ul>
+                  </li>
+                </ul>
+              </div>
+            </figure>
+
+            <div class="terms stack gap-s-3" data-terms-of="time">
+              <h4>Terms in the picture</h4>
+              <ul>
+                <li><b>Wait</b>: the time a call waits while no part of the reply arrives.</li>
+                <li><b>Answer model</b>: the language model that drafts each answer.</li>
+                <li><b>Answer review</b>: an optional step, where a second language model, the answer-review model, reads a draft before it goes out.</li>
+                <li><b>Decline</b>: DeployDesk says it can't answer. A decline also hands the question off.</li>
+                <li><b>Handoff</b>: DeployDesk says that a billing specialist must answer, and why.</li>
+                <li><b>Billing specialist</b>: the person who answers a handed-off question.</li>
+              </ul>
+            </div>
+
+            <div class="box card limit-box" data-limit-box>
+              <h4>The time limits: settings and detail</h4>
+              <p>Each setting is an environment variable. When it isn't set, DeployDesk uses the default.</p>
+              <div class="limit-row" data-limit="request_deadline_seconds">
+                <div class="limit-head">
+                  <p class="limit-name" data-limit-name>The time for one question</p>
+                  <div class="limit-lines meter">
+                    <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
+                    <p data-when-setting="true">Default: <span data-limit-value></span>&nbsp;s</p>
+                    <p data-when-setting="false">In the code: <span data-limit-value></span>&nbsp;s</p>
+                  </div>
+                </div>
+              </div>
+              <div class="limit-row" data-limit="llm_timeout_seconds">
+                <div class="limit-head">
+                  <p class="limit-name" data-limit-name>The wait for each try</p>
+                  <div class="limit-lines meter">
+                    <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
+                    <p data-when-setting="true">Default: <span data-limit-value></span>&nbsp;s</p>
+                    <p data-when-setting="false">In the code: <span data-limit-value></span>&nbsp;s</p>
+                  </div>
+                </div>
+              </div>
+              <div class="limit-row" data-limit="llm_max_retries">
+                <div class="limit-head">
+                  <p class="limit-name" data-limit-name>Retries for each model call</p>
+                  <div class="limit-lines meter">
+                    <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
+                    <p data-when-setting="true">Default: <span data-limit-value></span></p>
+                    <p data-when-setting="false">In the code: <span data-limit-value></span></p>
+                  </div>
+                </div>
+                <p>When a model call fails, after any retries it made:</p>
+                <ul>
+                  <li>A call to the answer model: code hands the question off.</li>
+                  <li>Answer review's call: the same as when it can't start, above.</li>
+                </ul>
+              </div>
+              <ul class="limit-links">
+                <li><a href="/steps/decline/#works">The deep dive “Decline” shows when no time is left for a model call</a></li>
+                <li><a href="/steps/draft/#wrong">The deep dive “Write a draft” shows a model call that fails</a></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="group stack gap-s1 needs-script" data-group="repeats">
+            <!-- The picture of the repetition limits: five steps of the loop on one line,
+                 from top to bottom, and four loops on them. Each step is named as the home
+                 page's loop names it, and marked data-names-step with the step's id there.
+                 A browser check holds each name to the home page.
+                 Each loop is one element marked data-loop. It holds its arrow, marked
+                 data-loop-arrow, and its words, marked data-loop-words. Every loop but
+                 "repair" also holds a way out, marked data-loop-exit: the step that ends the
+                 question when the loop can't repeat. In a way out, one element holds the
+                 arrow, marked data-exit-arrow, and the sign of the step it leads to. So the
+                 two wrap as one, and the arrow never ends a row with its sign on the next.
+                 The stylesheet draws each arrow, and sets the loop's words and its way out
+                 against it. A browser check measures that they touch, and that each way
+                 out's arrow and its sign stand on one row.
+                 - "look-ups": out from "Plan the next step" to a look-up or a search, and
+                   back.
+                 - "repair": out of "Check the result" and back into it.
+                 - "drafts": from under "Check the result", up the outer lane at the right,
+                   to "Plan the next step".
+                 - "revision": from under "Review, if switched on", up the inner lane, to
+                   "Write a draft".
+                 A screen reader skips the arrows. The last two loops say in words where
+                 they lead, for a reader who can't see the arrow. -->
+            <figure class="picture stack gap-s0" data-picture="repeats">
+              <figcaption class="stack gap-s-3">
+                <p class="tag">Illustration</p>
+                <h3>The repetition limits: how often each step may repeat</h3>
+                <p data-by-default-for="max_plan_steps max_parse_attempts">The limits are the defaults.</p>
+              </figcaption>
+              <div class="loops">
+                <p class="at" data-row="plan"><span class="station" data-kind="plan" data-names-step="plan">Plan the next step</span></p>
+                <div class="loop" data-loop="look-ups">
+                  <span class="arrow" data-loop-arrow aria-hidden="true"><span class="shaft"></span></span>
+                  <p data-loop-words>At most <b data-limit-value="max_plan_steps"></b> look-ups and searches in all</p>
+                  <p class="way" data-loop-exit><span class="way-label">The next one would be too many</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="handoff">Hand off</span></span></p>
+                  <p class="chips"><span class="station" data-kind="work" data-names-step="account">Look up the account</span> <span class="station" data-kind="work" data-names-step="search">Search the policies</span></p>
+                </div>
+                <p class="at" data-row="draft"><span class="station" data-kind="work" data-names-step="draft">Write a draft</span></p>
+                <p class="at" data-row="check"><span class="station" data-kind="check" data-names-step="check">Check the result</span></p>
+                <div class="loop" data-loop="repair">
+                  <span class="arrow" data-loop-arrow aria-hidden="true"><span class="turn"></span></span>
+                  <p data-loop-words>The repair asks the answer model once more: at most <b data-limit-sum="repairs"></b> for each draft</p>
+                </div>
+                <div class="loop" data-loop="drafts">
+                  <span class="arrow" data-loop-arrow aria-hidden="true"><span class="branch"></span><span class="rise"></span><span class="arm"></span></span>
+                  <p data-loop-words>A new draft, from the same evidence: no new look-up or search. At most <b data-limit-value="max_plan_steps"></b> drafts for each question, the first included.<span class="visually-hidden"> This loop leads back to “<span data-names-step="plan">Plan the next step</span>”.</span></p>
+                  <p class="way" data-loop-exit><span class="way-label">The question would need one more</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
+                </div>
+                <p class="at" data-row="review"><span class="station" data-kind="check" data-names-step="review">Review, if switched on</span></p>
+                <div class="loop" data-loop="revision">
+                  <span class="arrow" data-loop-arrow aria-hidden="true"><span class="branch"></span><span class="rise"></span><span class="arm"></span></span>
+                  <p data-loop-words>A revision: a new draft written with answer review's reason. It counts as a draft too.<span class="visually-hidden"> This loop leads back to “<span data-names-step="draft">Write a draft</span>”.</span></p>
+                  <p class="way" data-loop-exit><span class="way-label">Answer review asks for another, and none is left</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
+                </div>
+                <p class="at" data-row="answer"><span class="station" data-kind="end" data-names-step="answer">Answer, or a handoff that the draft wrote</span></p>
+              </div>
+            </figure>
+
+            <div class="box card limit-box" data-limit-box>
+              <h4>The repetition limits: settings and detail</h4>
+              <div class="limit-row" data-limit="max_plan_steps">
+                <div class="limit-head">
+                  <p class="limit-name" data-limit-name>Look-ups, searches and drafts</p>
+                  <div class="limit-lines meter">
+                    <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
+                    <p data-when-setting="true">Default: <span data-limit-value></span></p>
+                    <p data-when-setting="false">In the code: <span data-limit-value></span></p>
+                  </div>
+                </div>
+                <p>Look-ups, searches and drafts have the same limit, so they change together. Without it, a question could repeat a step until the loop stopped with an error.</p>
+              </div>
+              <div class="limit-row" data-limit="max_parse_attempts">
+                <div class="limit-head">
+                  <p class="limit-name" data-limit-name>Repairs for each draft</p>
+                  <div class="limit-lines meter">
+                    <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
+                    <p data-when-setting="true">Default: <span data-limit-sum="repairs"></span></p>
+                    <p data-when-setting="false">In the code: <span data-limit-sum="repairs"></span></p>
+                  </div>
+                </div>
+                <p>When a draft's first reply is cut off at its length limit, its repair asks for a larger reply. That happens at most once for each question.</p>
+              </div>
+              <ul class="limit-links">
+                <li><a href="/steps/plan/#rules">The deep dive “Plan the next step” shows the limit on look-ups and searches</a></li>
+                <li><a href="/steps/check/#wrong">The deep dive “Check the result” shows the limit on drafts, the repair, and where a question goes after it</a></li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section class="part stack gap-s3" id="recordings" aria-labelledby="recordings-title">
+          <h2 id="recordings-title">What each recorded question cost</h2>
+          <p class="lead">Each recording is one run of one question, saved with the time and the tokens of each step. They are listed from the cheapest to the most expensive.</p>
+          <div class="stack gap-s-1">
+            <p>Each recording keeps the prices that were set when it was made, in dollars for a million tokens.</p>
+            <!-- One block for each answer-review model that two recordings priced differently.
+                 The script makes them from the template "difference". -->
+            <div class="stack gap-s-1 needs-script" data-price-differences></div>
+          </div>
+          <p class="fallback">This part needs the page's script, which works out what each recorded question cost from its recording.</p>
+          <!-- One entry for each recording that manifest.json lists. The script makes them
+               from the template "entry", and marks each data-recording with its question's
+               id. -->
+          <ul class="grid grid-half bare needs-script" role="list" data-entries></ul>
+          <div class="stack gap-s-3">
+            <p>For what answer review adds in time and cost over the question sets, <a href="/steps/review/#measured">see the measured result, on “Review, if switched on”</a>.</p>
+            <p class="note">A question set is a list of questions that DeployDesk is scored on.</p>
+          </div>
+        </section>
+
+        <p class="hint" data-load-error hidden>The page's data could not load, so its figures are left out.</p>
+
+        <!-- What the script copies into the page.
+             "entry" is one recorded question. Each of its facts is a row of its own, so
+             that a name and its value can wrap. A name marked data-home-word takes the home
+             page's word for that fact, from words.js. The row marked data-when-review
+             stays only when the recording was made with answer review on. The paragraph
+             marked data-when-on-home stays only when the home page's list of questions
+             offers the question.
+             "price" is the prices of one role that the recording called a model in: the
+             role in the home page's words, that model's name, then the home page's note on
+             its prices.
+             "difference" is one answer-review model that two recordings priced differently,
+             and "difference-price" is one of those recordings' prices, with its date. -->
+        <template data-template="entry">
+          <h3 class="asked" data-entry-question></h3>
+          <dl class="facts">
+            <div><dt data-home-word="runDate"></dt><dd data-run-date></dd></div>
+            <div><dt data-home-word="runModel"></dt><dd data-run-model></dd></div>
+            <div data-when-review><dt data-home-word="runReviewModel"></dt><dd data-run-review-model></dd></div>
+            <div><dt>Draft calls</dt><dd data-entry-calls="draft"></dd></div>
+            <div><dt>Repair calls</dt><dd data-entry-calls="repair"></dd></div>
+            <div><dt>Answer review calls</dt><dd data-entry-calls="review"></dd></div>
+            <div><dt data-home-word="runTook"></dt><dd data-run-time></dd></div>
+            <div><dt data-home-word="runCost"></dt><dd data-run-cost></dd></div>
+          </dl>
+          <ul class="bare prices" role="list" data-entry-prices></ul>
+          <p data-when-on-home><a data-home-link>Watch this question on the home page</a></p>
+        </template>
+        <template data-template="price">
+          <li><span class="priced"><span data-price-role></span>: <span class="data" data-price-model></span></span> <span data-price-note></span></li>
+        </template>
+        <template data-template="difference">
+          <p>The recordings made with answer review on priced <span class="data" data-field="model"></span> differently.</p>
+          <ul data-difference-prices></ul>
+        </template>
+        <template data-template="difference-price">
+          <li>On <span data-field="date"></span>: $<span data-field="input"></span> for a million tokens in, $<span data-field="output"></span> for a million out.</li>
+        </template>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>
