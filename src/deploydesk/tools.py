@@ -21,7 +21,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from deploydesk.config import project_root_from
-from deploydesk.schema import EscalationReason, ToolOutcome, TraceToolCall
+from deploydesk.schema import EscalationReason, LookUpFailure, TraceToolCall
 
 FIXTURE_SPECS: dict[str, tuple[str, str]] = {
     "get_subscription": ("subscriptions.json", "customer_id"),
@@ -113,7 +113,7 @@ class ToolNotAllowedError(ValueError):
     """Raised when a requested tool is outside its explicit autonomy allowlist."""
 
 
-def tool_failure_details(error: Exception) -> tuple[ToolOutcome, EscalationReason]:
+def tool_failure_details(error: Exception) -> tuple[LookUpFailure, EscalationReason]:
     """Return the trace outcome and named escalation reason for a failed tool call.
 
     Args:

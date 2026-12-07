@@ -319,7 +319,7 @@ def test_architecture_doc_agent_graph_matches_compiled_topology() -> None:
     drawn_nodes = set(re.findall(r"^  (\w+)\(", block, flags=re.MULTILINE))
     expected_nodes = set(_build_answer_graph().get_graph().nodes) - {"__start__", "__end__"}
     assert drawn_nodes == expected_nodes | {TERMINAL_NODE}
-    assert len(_graph_edges(block)) == 19
+    assert len(_graph_edges(block)) == 18
     # why: Every graph class needs explicit light text over its dark fill in both themes.
     classes = re.findall(r"^  classDef .+$", block, flags=re.MULTILINE)
     assert len(classes) == 4
@@ -427,17 +427,17 @@ def test_architecture_doc_worked_requests_pin_five_distinct_paths() -> None:
 
     text = _doc_text()
     assert re.findall(r"Its path is `([^`]+)`", text) == [
-        "gate → plan → act_tool → validate → END",
+        "gate → plan → act_tool → observe → plan → abstain → END",
     ]
     paths = _GRAPH_PATH_PATTERN.findall(text)
     assert paths == [
         "gate → plan → act_retrieve → observe → plan → generate → validate → review → END",
         "gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → "
         "generate → validate → review → END",
-        "gate → plan → act_retrieve → abstain → END",
+        "gate → plan → act_retrieve → observe → plan → abstain → END",
         "gate → plan → act_retrieve → observe → plan → generate → validate → review → "
         "generate → validate → review → abstain → END",
-        "gate → validate → END",
+        "gate → END",
     ]
 
 

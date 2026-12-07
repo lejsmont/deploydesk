@@ -73,7 +73,7 @@ def _route(row: CaseResult) -> tuple[list[str], list[str]]:
                 or trace.final_decision != "escalated" or not row.needs_escalation):
             raise ValueError("Unsupported route: work after an early handoff.")
         return (["read", "ticket"], ["read-ticket"]) if reason == "gate" else (
-            ["read", "handoff"], ["tool-it-lacks"]
+            ["read", "handoff"], ["read-handoff"]
         )
     # why: the row saves only the final answer's text. If the answer model drafted more than
     # once, the earlier drafts are lost, so this route needs exactly one draft.

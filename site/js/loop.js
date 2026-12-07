@@ -93,9 +93,9 @@ function routesFor(boxes, u) {
   // the line from "Read the question" to a handoff. Under it runs the line from "Read the
   // question" to "Plan the next step", which bends there on a narrow screen.
   const high12 = lane(0, 0.32), low12 = lane(0, 0.62);
-  const high23 = lane(1, 0.38), low23 = lane(1, 0.62);
+  const high23 = lane(1, 0.38);
   // The lanes just above the row of "Check the result", measured up from that row.
-  const checkIn = rows[3].top - u * 1.2, high34 = rows[3].top - u * 2.4;
+  const high34 = rows[3].top - u * 2.4;
   // The room between the middle and right columns, where a line can run up or down.
   const channel = (b.plan.right + b.search.left) / 2;
   // A step in the first row sits left of the middle column on a narrow screen. Then its
@@ -108,6 +108,7 @@ function routesFor(boxes, u) {
   const routes = {
     "read-plan": readToPlan,
     "read-ticket": [right("read"), [b.ticket.left, b.read.cy]],
+    "read-handoff": readToHandoff,
     // why: the two arrows between a pair of steps leave and arrive at different heights, so
     // the two directions never share a line.
     "plan-account": [left("plan", -u * 0.8), [b.account.right, b.plan.cy - u * 0.8]],
@@ -115,12 +116,12 @@ function routesFor(boxes, u) {
     "plan-search": [right("plan", -u * 0.8), [b.search.left, b.plan.cy - u * 0.8]],
     "search-plan": [[b.search.left, b.plan.cy + u * 0.8], right("plan", u * 0.8)],
     "plan-draft": [bottom("plan"), [b.plan.cx, b.draft.top]],
+    "plan-decline": [bottom("plan", -u * 1.8), [b.plan.cx - u * 1.8, high23],
+      [b.decline.cx, high23], top("decline")],
     "draft-check": [bottom("draft"), [b.draft.cx, b.check.top]],
     "check-review": [bottom("check"), [b.check.cx, b.review.top]],
     "review-answer": [bottom("review"), [b.review.cx, b.answer.top]],
     "check-decline": [left("check", u * 0.6), [b.decline.right, b.check.cy + u * 0.6]],
-    "check-handoff": [right("check", u * 0.6), [b.handoff.left, b.check.cy + u * 0.6]],
-    "account-check": [bottom("account"), [b.account.cx, checkIn], [b.check.cx - u * 1.8, checkIn], top("check", -u * 1.8)],
     "review-decline": [left("review"), [b.decline.cx, b.review.cy], bottom("decline")],
     // The paths the picture leaves out.
     "review-asks-revision": [right("review"), [channel, b.review.cy], [channel, b.draft.cy], right("draft")],
@@ -128,12 +129,9 @@ function routesFor(boxes, u) {
     // loop under that step, left of the arrow to answer review.
     "check-repair": [bottom("check", -u * 0.8), [b.check.cx - u * 0.8, b.check.bottom + u * 1.3],
       [b.check.cx - u * 2, b.check.bottom + u * 1.3], bottom("check", -u * 2)],
-    "fourth-look-up": [bottom("plan", u * 1.8), [b.plan.cx + u * 1.8, high23], [b.handoff.cx, high23], top("handoff")],
-    "empty-search": [bottom("search", -u * 1.2), [b.search.cx - u * 1.2, low23],
-      [b.decline.cx - u * 1.2, low23], top("decline", -u * 1.2)],
-    "blank-question": readToHandoff,
-    "tool-it-lacks": readToHandoff,
-    "encoded-change": readToHandoff,
+    "draft-decline": [left("draft"), [b.decline.cx + u * 1.2, b.draft.cy], top("decline", u * 1.2)],
+    "blank-question": [bottom("read", -u * 1.2), [b.read.cx - u * 1.2, high12],
+      [b.decline.cx - u * 1.2, high12], top("decline", -u * 1.2)],
   };
   return arrow => {
     const points = routes[arrow.id];

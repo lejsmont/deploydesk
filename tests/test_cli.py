@@ -171,7 +171,7 @@ def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
     ]
 
 
-def test_cli_with_zero_retrieval_limit_prints_typed_abstention_trace(tmp_path: Path) -> None:
+def test_cli_with_zero_retrieval_limit_counts_search_and_declines(tmp_path: Path) -> None:
     """Assert the documented no-evidence walkthrough names the missing evidence.
 
     Args:
@@ -206,7 +206,7 @@ def test_cli_with_zero_retrieval_limit_prints_typed_abstention_trace(tmp_path: P
 
     assert exit_code == 0
     assert (
-        "Trace: retrieved=[none] tools=[none] iterations=0 "
+        "Trace: retrieved=[none] tools=[none] iterations=1 "
         "decision=abstained deficiency=missing_evidence confidence=0.00"
     ) in output.getvalue()
     # why: The safety response must not echo the unsupported question as though it were an answer.

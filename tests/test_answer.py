@@ -18,7 +18,7 @@ from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.offline.eval import load_cases
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, DraftIssue, Proposal
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     ToolCall,
@@ -85,7 +85,7 @@ def test_terminates_at_gate_matches_all_terminal_gate_routes(
 def test_answer_graph_blank_question_stops_before_retrieval_or_model(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The graph logs and returns a handoff without calling its dependencies."""
+    """The graph logs and returns a decline without calling its dependencies."""
 
     retriever = Mock(side_effect=AssertionError("retrieval should not run"))
     caplog.set_level("INFO", logger="deploydesk.answer")
@@ -93,10 +93,10 @@ def test_answer_graph_blank_question_stops_before_retrieval_or_model(
     run = answer_with_trace("  ", client=None, chroma_dir=tmp_path, retriever=retriever)
 
     assert run.answer.needs_escalation is True
-    assert run.trace.escalation_reason == "gate"
+    assert run.trace.escalation_reason == "blank_question"
     retriever.assert_not_called()
     assert any(
-        record.message == "answer_escalated" and record.reason == "blank_question"
+        record.message == "answer_declined" and record.reason == "blank_question"
         for record in caplog.records
     )
 
@@ -188,24 +188,23 @@ def test_product_answer_graph_has_locked_bounded_iteration_topology() -> None:
     assert edges == {
         ("__start__", "gate"),
         ("gate", "plan"),
-        ("gate", "validate"),
+        ("gate", "abstain"),
+        ("gate", "__end__"),
         ("plan", "act_retrieve"),
         ("plan", "act_tool"),
         ("plan", "generate"),
-        ("plan", "validate"),
+        ("plan", "abstain"),
         ("act_retrieve", "observe"),
-        ("act_retrieve", "abstain"),
         ("act_tool", "observe"),
-        ("act_tool", "validate"),
         ("observe", "plan"),
         ("generate", "validate"),
+        ("generate", "abstain"),
         ("validate", "abstain"),
         ("validate", "review"),
         ("review", "__end__"),
         ("review", "generate"),
         ("review", "abstain"),
         ("abstain", "__end__"),
-        ("validate", "__end__"),
     }
 
 
@@ -299,7 +298,7 @@ def test_answer_graph_chains_plan_context_phrasing_to_policy_retrieval(
     assert "plans-and-pricing.md::chunk-1" in prompt
 
 
-def test_answer_graph_chained_case_escalates_when_iteration_is_disabled(tmp_path: Path) -> None:
+def test_answer_graph_chained_case_declines_at_action_limit(tmp_path: Path) -> None:
     """Assert one allowed action cannot substitute for the required tool/retrieval chain.
 
     Args:
@@ -335,7 +334,7 @@ def test_answer_graph_chained_case_escalates_when_iteration_is_disabled(tmp_path
     retriever.assert_not_called()
     client.generate.assert_not_called()
     assert run.answer.needs_escalation is True
-    assert "action limit" in run.answer.text
+    assert "It needs more look-ups than the limit allows." in run.answer.text
     assert run.trace.act_observe_iterations == 1
     assert run.trace.escalation_reason == "action_limit"
 
@@ -670,13 +669,13 @@ def test_answer_with_trace_synthesizes_cross_chunk_answer_with_mocked_model(
 
 
 @pytest.mark.parametrize("log_text", ["false", "true"])
-def test_answer_with_trace_client_error_fails_closed_to_escalation(
+def test_answer_with_trace_declines_after_client_error(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
     log_text: str,
 ) -> None:
-    """Assert model API failures are handled and logged as escalation.
+    """Check the reply and log when a draft call fails.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
@@ -700,18 +699,19 @@ def test_answer_with_trace_client_error_fails_closed_to_escalation(
     client.generate.assert_called_once()
     assert answer.needs_escalation is True
     assert answer.citations == []
-    assert "could not reach" in answer.text
+    assert "The call to the answer model failed." in answer.text
     assert "private question" not in caplog.text
     assert "draft answer" not in caplog.text
     assert "customer identifier" not in caplog.text
     failures = [record for record in caplog.records if record.levelname == "ERROR"]
     assert len(failures) == 1
+    assert (failures[0].message, failures[0].reason) == ("answer_declined", "llm_client_error")
     assert failures[0].error_type == "TimeoutError"
     assert failures[0].exc_info is None
 
 
 @pytest.mark.parametrize("log_text", ["false", "true"])
-def test_answer_with_trace_retry_client_error_fails_closed_to_escalation(
+def test_answer_with_trace_declines_after_retry_client_error(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
@@ -742,12 +742,13 @@ def test_answer_with_trace_retry_client_error_fails_closed_to_escalation(
     assert "The previous response failed a check: The response is not valid JSON." in client.generate.call_args_list[1].args[0]
     assert answer.needs_escalation is True
     assert answer.citations == []
-    assert "could not reach" in answer.text
+    assert "The call to the answer model failed." in answer.text
     assert "private question" not in caplog.text
     assert "draft answer" not in caplog.text
     assert "customer identifier" not in caplog.text
     failures = [record for record in caplog.records if record.levelname == "ERROR"]
     assert len(failures) == 1
+    assert (failures[0].message, failures[0].reason) == ("answer_declined", "llm_client_error")
     assert failures[0].error_type == "TimeoutError"
     assert failures[0].exc_info is None
 
@@ -760,7 +761,7 @@ def test_answer_with_trace_retry_client_error_fails_closed_to_escalation(
     ],
     ids=["unmapped_key_error", "not_found"],
 )
-def test_answer_graph_tool_lookup_error_fails_closed_without_model_call(
+def test_answer_graph_declines_after_tool_lookup_error_without_model_call(
     tmp_path: Path,
     lookup_error: Exception,
     expected_outcome: str,
@@ -815,9 +816,10 @@ def test_answer_graph_tool_lookup_error_fails_closed_without_model_call(
     client.generate.assert_not_called()
     assert run.answer.needs_escalation is True
     assert run.answer.citations == []
-    assert "could not safely resolve" in run.answer.text
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "account_record_unreadable"
     assert run.trace.tool_calls[0].outcome == expected_outcome
-    assert run.trace.final_decision == "escalated"
+    assert run.trace.final_decision == "abstained"
     assert run.trace.escalation_reason == expected_reason
 
 
@@ -940,14 +942,14 @@ def test_answer_graph_missing_fixture_source_fails_closed_and_records_unavailabl
             "What plan is customer cus_acme on?",
             Mock(side_effect=AssertionError("the rejected tool must not run")),
             DEFAULT_FIXTURES_DIR,
-            ToolCall(name="issue_refund", args={}),
+            ToolCall(name="issue_refund", args={"customer_id": "cus_acme"}),
             "unavailable",
             "tool_unavailable",
         ),
     ],
     ids=["timeout", "unavailable", "not_found", "ambiguous", "stale", "off_allowlist"],
 )
-def test_answer_graph_tool_failure_modes_escalate_with_a_visible_attempt(
+def test_answer_graph_tool_failure_modes_decline_with_a_visible_attempt(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     question: str,
@@ -990,13 +992,24 @@ def test_answer_graph_tool_failure_modes_escalate_with_a_visible_attempt(
         assert isinstance(tool, Mock)
         tool.assert_not_called()
     assert run.answer.needs_escalation is True
-    assert "could not safely resolve" in run.answer.text
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "account_record_unreadable"
     assert run.trace.tool_calls[0].name == (
         planned_tool_call.name if planned_tool_call is not None else "get_subscription"
     )
     assert run.trace.tool_calls[0].outcome == expected_outcome
     assert run.trace.escalation_reason == expected_reason
-    assert run.trace.final_decision == "escalated"
+    assert run.trace.final_decision == "abstained"
+    customer_id = run.trace.tool_calls[0].args["customer_id"]
+    reply = {
+        "timeout": f"The look-up for {customer_id} took too long.",
+        "unavailable": f"The records were unavailable when I looked up {customer_id}.",
+        "not_found": f"I found no record for {customer_id}.",
+        "ambiguous": f"More than one record matches {customer_id}.",
+        "stale": f"The record for {customer_id} is out of date.",
+    }[expected_outcome]
+    assert run.trace.deficiency.detail == reply
+    assert run.answer.text == f"I can't answer this question. {reply} A billing specialist must answer it."
 
 
 def test_answer_with_trace_account_question_runs_subscription_tool(tmp_path: Path) -> None:
@@ -1534,25 +1547,24 @@ def test_second_repair_sees_only_the_latest_failed_reply(tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize(
-    ("responses", "max_parse_attempts"),
+    ("responses", "max_parse_attempts", "log_reason", "log_level"),
     [
-        (["not json"], 1),
-        (["not json", TimeoutError("model retry timed out")], 2),
+        (["not json"], 1, "invalid_model_output", "INFO"),
+        (["not json", TimeoutError("model retry timed out")], 2, "llm_client_error", "ERROR"),
     ],
     ids=["parse_exhausted", "repair_client_error"],
 )
 def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
     tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
     responses: list[str | Exception],
     max_parse_attempts: int,
+    log_reason: str,
+    log_level: str,
 ) -> None:
-    """Assert an escalation the graph produced never carries an accepted verdict.
+    """Keep the decline log and check verdict when no reply can go out."""
 
-    Args:
-        tmp_path: Pytest-managed directory passed through injected dependencies.
-        responses: Initial model response and optional JSON-repair failure.
-        max_parse_attempts: Parser-repair budget for the selected failure path.
-    """
+    caplog.set_level("INFO", logger="deploydesk.answer")
 
     chunk = Chunk(
         doc_id="refunds-policy.md",
@@ -1573,13 +1585,36 @@ def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
     )
 
     assert run.answer.needs_escalation is True
-    assert run.trace.final_decision == "escalated"
-    assert run.trace.validation_verdicts == []
-    assert run.trace.deficiency is None
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.validation_verdicts == ["validator_rejection", "abstained"]
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "no_readable_reply"
     assert run.trace.escalation_reason == (
         "parse_budget_exhausted" if len(responses) == 1 else "llm_client_error"
     )
+    assert any(
+        record.message == "answer_declined"
+        and record.reason == log_reason
+        and record.levelname == log_level
+        for record in caplog.records
+    )
     assert client.generate.call_count == max_parse_attempts
+
+
+def test_answer_graph_rejects_a_pass_without_a_checked_draft(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Report a broken check result before answer review can use it."""
+
+    check = Mock(return_value={
+        "answer": None, "deficiency": None, "escalation_reason": None,
+        "reply": DraftIssue(issue="unreadable"),
+    })
+    monkeypatch.setattr(answer_module, "_validate_generated_answer", check)
+    chunk = Chunk(doc_id="policy.md", chunk_id="policy.md::chunk-0", text="Payment is due in 30 days.", score=1.0)
+    with pytest.raises(RuntimeError, match="check passed a reply without a checked draft"):
+        answer_with_trace(
+            "When is payment due?", client=Mock(generate=Mock(return_value="stand-in reply")),
+            retriever=Mock(return_value=[chunk]),
+        )
 
 
 @pytest.mark.parametrize(("failed", "kind", "reason"), [
@@ -1728,21 +1763,21 @@ def test_answer_graph_declines_when_injected_search_finds_no_chunks(
     assert run.answer.needs_escalation is True
     assert run.answer.citations == []
     assert run.answer.text == (
-        "I do not have the retrieved policy evidence required to answer this safely. "
-        "This needs escalation to a human billing specialist."
+        "I can't answer this question. The policy search found nothing for it. "
+        "A billing specialist must answer it."
     )
     assert run.trace.final_decision == "abstained"
     assert run.trace.deficiency is not None
     assert run.trace.deficiency.kind == "missing_evidence"
-    assert run.trace.deficiency.detail == "No retrieved policy evidence covers the requested support information."
+    assert run.trace.deficiency.detail == "The policy search found nothing for it."
     search, = run.trace.retrieval_steps
     assert search.query == question
     assert search.hits == []
-    assert run.trace.act_observe_iterations == 0
-    assert run.trace.iteration_causes == []
+    assert run.trace.act_observe_iterations == 1
+    assert run.trace.iteration_causes == ["planner_fetch"]
     assert run.trace.validation_verdicts == ["abstained"]
     assert run.trace.reviews == []
-    assert run.trace.escalation_reason is None
+    assert run.trace.escalation_reason == "empty_search"
     client.generate.assert_not_called()
     retriever.assert_called_once()
     log, = (record for record in caplog.records if record.message == "answer_trace")
@@ -1783,7 +1818,7 @@ def test_answer_graph_reports_unmet_subquestion_for_grounded_draft_without_citat
     assert run.trace.final_decision == "abstained"
     assert run.trace.deficiency is not None
     assert run.trace.deficiency.kind == "unmet_subquestion"
-    assert "did not identify retrieved evidence" in run.trace.deficiency.detail
+    assert run.trace.deficiency.detail == "My draft cited no policy text."
     assert run.trace.validation_verdicts == ["validator_rejection", "abstained"]
     client.generate.assert_called_once()
 

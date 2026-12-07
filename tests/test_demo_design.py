@@ -704,7 +704,7 @@ def _readme_diagram(readme: str) -> tuple[set[tuple[str, str]], set[tuple[str, s
         for match in re.finditer(
             r'^[ \t]*(?P<from>\w+)[ \t]+(?:'
             r'(?:-\.|--)[ \t]+"(?P<label>[^"\n]*)"[ \t]+(?:\.->|-->)'
-            r'|-->)'  # why: The draft-to-check arrow has no label.
+            r'|-->|-\.->)'  # why: The draft-to-check arrow has no label.
             r'[ \t]+(?P<to>\w+)[ \t]*$', block, re.MULTILINE,
         )
     }
@@ -822,7 +822,7 @@ def test_storyboard_covers_every_step_and_arrow() -> None:
          "arrow read -> plan ('Extra label'): no README arrow with this label"),
         (lambda data: data.update(path=[path for path in data["path"]
                                        if path["id"] != "no-time-left"]),
-         'left-out item \'the decline when no time is left for a model call, which takes the arrow "Evidence still missing"\': no storyboard path'),
+         'left-out item \'the decline when no time is left for a repair, which takes the arrow "Draft still fails"\': no storyboard path'),
         (lambda data: next(iter(data["example"])).update(arrows=["read-plan", "draft-check"]),
          "example cited-answer-with-look-up: arrow read-plan ends at plan, but arrow draft-check starts at draft"),
     ],

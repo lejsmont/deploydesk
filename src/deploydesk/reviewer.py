@@ -18,7 +18,7 @@ from deploydesk.llm import LLMClient, LLMUsage, extract_json_object
 from deploydesk.prompting import REVIEWER_PROMPT_MARKERS, render_prompt
 from deploydesk.request_calls import RequestCalls
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer
+from deploydesk.schema import Answer, TraceToolCall
 from deploydesk.tools import ToolResult
 
 logger = logging.getLogger(__name__)
@@ -75,6 +75,7 @@ def review_answer(
     *,
     client: LLMClient,
     calls: RequestCalls,
+    failed_look_ups: Sequence[TraceToolCall] = (),
 ) -> ReviewResult:
     """Make one review call and return a checked verdict with a capped critique.
 
@@ -87,6 +88,7 @@ def review_answer(
         draft: Complete structured answer to review, including an escalation choice.
         client: Reviewer-only client built through the provider registry.
         calls: Recorder for the request, retaining review usage even if parsing fails.
+        failed_look_ups: Look-up calls that found no usable record, in call order.
 
     Returns:
         A review with its critique's first REVIEWER_MAX_CRITIQUE_CHARS characters,
@@ -106,7 +108,8 @@ def review_answer(
 
     critique_cap = configured_reviewer_max_critique_chars()
     before = calls.totals["review"].model_copy()
-    raw_response = calls.generate(client, _build_prompt(question, chunks, tool_results, draft), "review")
+    prompt = _build_prompt(question, chunks, tool_results, draft, failed_look_ups)
+    raw_response = calls.generate(client, prompt, "review")
     totals = calls.totals["review"]
     if totals.unknown_usage_calls != before.unknown_usage_calls:
         raise ReviewResponseError("usage_unavailable")
@@ -156,6 +159,7 @@ def review_answer(
 
 def _build_prompt(
     question: str, chunks: Sequence[Chunk], tool_results: Sequence[ToolResult], draft: Answer,
+    failed_look_ups: Sequence[TraceToolCall] = (),
 ) -> str:
     """Show every input as data while reserving verdict instructions for this process."""
 
@@ -163,7 +167,10 @@ def _build_prompt(
         {"doc_id": chunk.doc_id, "chunk_id": chunk.chunk_id, "text": chunk.text}
         for chunk in chunks
     ], ensure_ascii=False)
-    tools = json.dumps([result.model_dump() for result in tool_results], ensure_ascii=False)
+    tools = json.dumps([
+        *(result.model_dump() for result in tool_results),
+        *({"name": call.name, "args": call.args, "failed": call.outcome} for call in failed_look_ups),
+    ], ensure_ascii=False)
     return render_prompt("reviewer", {
         "question": question,
         "draft": draft.model_dump_json(),

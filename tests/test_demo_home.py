@@ -79,7 +79,8 @@ class _Loop(HTMLParser):
                 self.paths.append(arrow | {"shown_as": fields.get("data-shown-as", ""),
                                            "taken_when": fields.get("data-taken-when", "")})
             else:
-                self.arrows.append(arrow | {"label": fields.get("data-label", "")})
+                self.arrows.append(arrow | {"label": fields.get("data-label", ""),
+                                            "taken_when": fields.get("data-taken-when", "")})
         if tag == "select":
             self._in_picker = "data-question-picker" in fields
         if tag == "option" and self._in_picker:
@@ -130,7 +131,7 @@ def _loop_problems(html: str, storyboard: dict[str, Any]) -> list[str]:
     loop = _read(html)
     compared = [
         ("step", _only(loop.steps, "id", "name", "kind", "does"), _only(storyboard["step"], "id", "name", "kind", "does")),
-        ("arrow", loop.arrows, _only(storyboard["arrow"], "id", "from", "to", "label")),
+        ("arrow", loop.arrows, _only(storyboard["arrow"], "id", "from", "to", "label", "taken_when")),
         ("left-out path", loop.paths, _only(storyboard["path"], "id", "from", "to", "shown_as", "taken_when")),
     ]
     problems = []
@@ -149,9 +150,9 @@ def _storyboard() -> dict[str, Any]:
 
 
 def test_home_page_holds_the_storyboards_steps_arrows_and_paths() -> None:
-    """The page's 11 steps, 14 arrows and 9 left-out paths are the storyboard's, word for word."""
+    """The page's 11 steps, 14 arrows and 7 left-out paths are the storyboard's, word for word."""
     storyboard = _storyboard()
-    assert (len(storyboard["step"]), len(storyboard["arrow"]), len(storyboard["path"])) == (11, 14, 9)
+    assert (len(storyboard["step"]), len(storyboard["arrow"]), len(storyboard["path"])) == (11, 14, 7)
     problems = _loop_problems(HOME.read_text(encoding="utf-8"), storyboard)
     assert not problems, "The home page's loop differs from storyboard.toml:\n" + "\n".join(problems)
 
@@ -164,12 +165,14 @@ def test_home_page_holds_the_storyboards_steps_arrows_and_paths() -> None:
         ('<span class="step-name">Decline</span>', '<span class="step-name">Declines</span>', "step decline:"),
         ('data-from="read" data-to="plan" data-label="A question"', 'data-from="read" data-to="plan" data-label="Question"',
          "arrow read-plan:"),
-        ('data-arrow="check-handoff" data-from="check"', 'data-arrow="check-handoff" data-from="review"',
-         "arrow check-handoff:"),
+        ('data-arrow="check-decline" data-from="check"', 'data-arrow="check-decline" data-from="review"',
+         "arrow check-decline:"),
+        ('data-taken-when="Always, after the search."', 'data-taken-when="Only if the search finds chunks."',
+         "arrow search-plan:"),
         ('data-shown-as="loop"', 'data-shown-as="arrow"', "left-out path check-repair:"),
         ("The question is blank.", "The question is empty.", "left-out path blank-question:"),
-        ('data-arrow="encoded-change" data-from="read" data-to="handoff" data-left-out',
-         'data-arrow="encoded-change" data-from="read" data-to="handoff"', "arrows on the page: 15"),
+        ('data-arrow="blank-question" data-from="read" data-to="decline" data-left-out',
+         'data-arrow="blank-question" data-from="read" data-to="decline"', "arrows on the page: 15"),
     ],
 )
 def test_loop_check_names_each_planted_difference(original: str, change: str, problem: str) -> None:

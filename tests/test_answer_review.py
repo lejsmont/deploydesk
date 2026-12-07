@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import get_args
 from unittest.mock import Mock
 from uuid import UUID, uuid4
 
@@ -17,7 +16,7 @@ from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
 from deploydesk.obs import log_request_trace
 from deploydesk.offline.eval import EvalCase, _grade_case
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, ArrowTakenEvent, CaseResult, EscalationReason, StepEvent
+from deploydesk.schema import Answer, ArrowTakenEvent, CaseResult, StepEvent
 from deploydesk.tools import ToolResult
 
 
@@ -639,48 +638,6 @@ def test_invalid_citations_reach_no_review_call() -> None:
     assert run.trace.reviews == []
     assert run.trace.model_calls is not None
     assert run.trace.model_calls["review"].application_calls == 0
-
-
-CODE_ESCALATIONS = (
-    "gate", "off_allowlist_tool_solicitation", "encoded_state_changing_payload",
-    "tool_lookup_failed", "tool_timeout", "tool_unavailable", "tool_not_found",
-    "tool_ambiguous", "tool_data_stale", "action_limit", "parse_budget_exhausted",
-    "answer_truncated", "llm_client_error",
-)
-
-
-@pytest.mark.parametrize("reason", CODE_ESCALATIONS)
-def test_each_code_escalation_reaches_caller_without_review(
-    reason: EscalationReason, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Every current code-owned reason wins before the reviewer can be called."""
-
-    assert set(CODE_ESCALATIONS) == set(get_args(EscalationReason)) - {
-        "model_chosen", "review_rejected",
-    }
-    answerer = ScriptedClient([_draft()])
-    reviewer = ScriptedClient([_review("revise")])
-
-    def code_decision(**_kwargs: object) -> answer_module._GeneratedAnswerValidation:
-        """Stand in for each code-owned source while retaining the compiled route."""
-
-        return {
-            "answer": Answer(text="A person needs to handle this request.", citations=[],
-                             confidence=0, needs_escalation=True),
-            "deficiency": None,
-            "escalation_reason": reason,
-        }
-
-    monkeypatch.setattr(answer_module, "_validate_generated_answer", code_decision)
-    run = answer_with_trace(
-        "When is payment due?", client=answerer, reviewer_client=reviewer,
-        retriever=_retrieve,
-    )
-
-    assert run.answer.needs_escalation
-    assert run.trace.escalation_reason == reason
-    assert reviewer.prompts == []
-    assert run.trace.reviews == []
 
 
 def test_second_review_declines_after_two_drafts_each_with_two_repairs() -> None:

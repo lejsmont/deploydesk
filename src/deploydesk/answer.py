@@ -1,8 +1,7 @@
 """Generate grounded support answers from retrieved chunks.
 
 The compiled LangGraph path calls the answer model with the retrieved chunks and checks each
-reply's shape and citations. Each draft can get up to two repairs. If citations still fail,
-DeployDesk declines. If the reply is still unreadable, DeployDesk hands off.
+reply's shape and citations. Each draft can get up to two repairs before DeployDesk declines.
 Answer review, when it is on, accepts a draft, asks for one revision, or declines. The offline
 fallback copies sentences from the chunks without calling a model.
 """
@@ -53,11 +52,13 @@ from deploydesk.schema import (
     CheckHandoffReason,
     Citation,
     Deficiency,
+    DeficiencyKind,
     DraftContent,
     DraftIssue,
     DraftReply,
     EscalationReason,
     IterationCause,
+    LookUpFailure,
     LookUpRecord,
     ModelCallClass,
     ModelCallTotals,
@@ -88,16 +89,16 @@ from deploydesk.tools import (
 logger = logging.getLogger(__name__)
 
 Retriever = Callable[[str, int, Path], list[Chunk]]
-NextAction = Literal["tool", "retrieve", "generate", "validate"]
+NextAction = Literal["tool", "retrieve", "generate", "abstain"]
 
 
 class _GeneratedAnswerValidation(TypedDict):
     """Result of parsing one generated draft against the existing structural checks."""
 
-    answer: Answer
+    answer: Answer | None
     deficiency: Deficiency | None
     escalation_reason: CheckHandoffReason | None
-    reply: NotRequired[DraftReply]
+    reply: DraftReply
     repair_reason: NotRequired[RepairReason]
 
 
@@ -126,6 +127,7 @@ class _AnswerGraphState(TypedDict):
     chunks: list[Chunk]
     tool_results: list[ToolResult]
     tool_calls: list[TraceToolCall]
+    first_look_up_failure_reason: NotRequired[EscalationReason]
     has_retrieved: bool
     next_action: NextAction | None
     planned_tool_call: ToolCall | None
@@ -163,6 +165,32 @@ MISSING_CITATIONS_REASON = (
 )
 INVALID_SHAPE_REASON = "The response does not match the required shape: "
 INVALID_JSON_REASON = "The response is not valid JSON."
+DECLINE_REPLY = "I can't answer this question. {reason} A billing specialist must answer it."
+CODE_HANDOFF_REPLY = "DeployDesk won't run this request. A billing specialist must answer it."
+DECLINE_REASONS = {
+    "blank_question": "The question is blank.",
+    "empty_search": "The policy search found nothing for it.",
+    "action_limit": "It needs more look-ups than the limit allows.",
+    "llm_client_error": "The call to the answer model failed.",
+    "request_deadline_exhausted": "I ran out of time.",
+    "answer_truncated": "The answer was too long to return in full.",
+}
+PARSE_DECLINE_REASONS = {
+    "missing_evidence": "My draft cited policy text that the search didn't find.",
+    "unmet_subquestion": "My draft cited no policy text.",
+    "no_readable_reply": "The answer model's reply couldn't be read.",
+}
+REVIEW_DECLINE_REASONS = {
+    "missing_evidence": "The policies I found don't cover it.",
+    "unmet_subquestion": "Answer review didn't accept my draft.",
+}
+LOOK_UP_FAILURE_REPLIES: dict[LookUpFailure, str] = {
+    "not_found": "I found no record for {id}.",
+    "ambiguous": "More than one record matches {id}.",
+    "stale": "The record for {id} is out of date.",
+    "timeout": "The look-up for {id} took too long.",
+    "unavailable": "The records were unavailable when I looked up {id}.",
+}
 # why: Two account look-ups and one policy search fit. The limit keeps the graph below
 # LangGraph's recursion limit, and answer review can ask for a revision only while fewer
 # drafts than this have been written. Recheck both before changing it.
@@ -222,8 +250,7 @@ def answer_with_trace(
 
     Args:
         question: Customer or agent support question.
-        client: LLM client used for the product generation path, or ``None``
-            when any gate-terminal request stops before model generation.
+        client: LLM client for the draft, or ``None`` if the request stops before drafting.
         k: Maximum number of retrieval chunks to include as context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
@@ -350,9 +377,12 @@ def baseline_extract(
     return answer
 
 
-def _build_prompt(question: str, chunks: list[Chunk], tool_results: list[ToolResult]) -> str:
+def _build_prompt(
+    question: str, chunks: list[Chunk], tool_results: list[ToolResult],
+    failed_look_ups: tuple[TraceToolCall, ...] = (),
+) -> str:
     context = _format_context(chunks)
-    tool_context = _format_tool_results(tool_results)
+    tool_context = _format_tool_results(tool_results, failed_look_ups)
     return render_prompt("answer_draft", {"question": question}, trusted={
         "json_shape": TrustedPromptText("json_shape", ANSWER_JSON_SHAPE),
         "context": TrustedPromptText("context", context),
@@ -362,12 +392,12 @@ def _build_prompt(question: str, chunks: list[Chunk], tool_results: list[ToolRes
 
 def _build_revise_prompt(
     question: str, chunks: list[Chunk], tool_results: list[ToolResult],
-    draft: Answer, critique: str,
+    draft: Answer, critique: str, failed_look_ups: tuple[TraceToolCall, ...] = (),
 ) -> str:
     """Build a separate revision request with the checked draft and review as data."""
 
     context = _format_context(chunks)
-    tool_context = _format_tool_results(tool_results)
+    tool_context = _format_tool_results(tool_results, failed_look_ups)
     return render_prompt("answer_revision", {
         "question": question,
         # why: Only the gate owns ticket request ids; the answer model must never receive that field.
@@ -402,16 +432,22 @@ def _format_context(chunks: list[Chunk]) -> str:
     return f"CONTEXT_START\n{rendered_chunks}\nCONTEXT_END"
 
 
-def _format_tool_results(tool_results: list[ToolResult]) -> str:
-    if not tool_results:
+def _format_tool_results(
+    tool_results: list[ToolResult], failed_look_ups: tuple[TraceToolCall, ...],
+) -> str:
+    if not tool_results and not failed_look_ups:
         return "TOOL_RESULTS_START\n(no read-only tool results)\nTOOL_RESULTS_END"
     # why: Fixtures are synthetic today; before real customer records are allowed here, model routing must satisfy the residency rule.
-    rendered_results = "\n\n".join(
-        f"[{_escape_prompt_boundaries(result.name)}]\n"
-        f"args: {_escape_prompt_boundaries(json.dumps(result.args, sort_keys=True))}\n"
-        f"data: {_escape_prompt_boundaries(json.dumps(result.data, sort_keys=True))}"
+    results = [
+        f"[{result.name}]\nargs: {json.dumps(result.args, sort_keys=True)}\n"
+        f"data: {json.dumps(result.data, sort_keys=True)}"
         for result in tool_results
+    ]
+    results.extend(
+        f"[{call.name}]\nargs: {json.dumps(call.args, sort_keys=True)}\nfailed: {call.outcome}"
+        for call in failed_look_ups
     )
+    rendered_results = _escape_prompt_boundaries("\n\n".join(results))
     return f"TOOL_RESULTS_START\n{rendered_results}\nTOOL_RESULTS_END"
 
 
@@ -615,22 +651,34 @@ def _escalation_answer(
     )
 
 
-def _abstention_answer(deficiency: Deficiency) -> Answer:
-    """Return the stable customer-facing answer for a typed evidence abstention."""
+def _failed_look_ups(tool_calls: list[TraceToolCall]) -> tuple[TraceToolCall, ...]:
+    """Keep only the failed calls, in the order they ran."""
 
-    if deficiency.kind == "request_deadline_exhausted":
-        text = "I could not finish within the request time budget. A human billing specialist can help."
-    elif deficiency.kind == "missing_evidence":
-        text = (
-            "I do not have the retrieved policy evidence required to answer this safely. "
-            "This needs escalation to a human billing specialist."
-        )
+    return tuple(call for call in tool_calls if call.outcome != "ok")
+
+
+def _look_up_failure_sentences(tool_calls: list[TraceToolCall]) -> str:
+    """Explain each failed look-up using the id from the planned call."""
+
+    # why: Each read-only tool selected for a question takes one record id.
+    return " ".join(
+        LOOK_UP_FAILURE_REPLIES[call.outcome].format(id=next(iter(call.args.values())))
+        for call in tool_calls if call.outcome != "ok"
+    )
+
+
+def _decline_deficiency(
+    kind: DeficiencyKind, reason: EscalationReason, tool_calls: list[TraceToolCall] | None = None,
+) -> Deficiency:
+    """Keep the same reason in the trace and the reply when code decides to decline."""
+
+    if kind == "account_record_unreadable":
+        detail = _look_up_failure_sentences(tool_calls or [])
+    elif reason == "parse_budget_exhausted":
+        detail = PARSE_DECLINE_REASONS[kind]
     else:
-        text = (
-            "I could not complete every required support check with the available evidence. "
-            "This needs escalation to a human billing specialist."
-        )
-    return _escalation_answer(text)
+        detail = DECLINE_REASONS[reason]
+    return Deficiency(kind=kind, detail=detail)
 
 
 def _run_answer_graph(
@@ -652,8 +700,7 @@ def _run_answer_graph(
 
     Args:
         question: Customer or agent support question.
-        client: LLM client used by the generation node, or ``None`` when a
-            gate-terminal request must stop without model setup.
+        client: LLM client used to draft, or ``None`` if the request stops before drafting.
         k: Maximum number of retrieval chunks for model context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
@@ -726,7 +773,7 @@ def _run_answer_graph(
 
 
 def terminates_at_gate(question: str) -> bool:
-    """Return whether the answer graph finishes before model generation.
+    """Return whether Read can stop the question before planning starts.
 
     Args:
         question: Customer or agent support question.
@@ -749,7 +796,9 @@ def _gate_escalation_reason(question: str) -> EscalationReason | None:
         Trace discriminator for a gate stop, or ``None`` when planning may continue.
     """
 
-    if not question.strip() or is_state_changing_request(question):
+    if not question.strip():
+        return "blank_question"
+    if is_state_changing_request(question):
         return "gate"
     if is_off_allowlist_tool_solicitation(question):
         return "off_allowlist_tool_solicitation"
@@ -765,25 +814,15 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
     escalation_reason = _gate_escalation_reason(question)
     if escalation_reason is None:
         return {}
-    if not question.strip():
-        logger.info("answer_escalated", extra={"reason": "blank_question"})
+    if escalation_reason == "blank_question":
+        logger.info("answer_declined", extra={"reason": "blank_question"})
         return {
-            "answer": _escalation_answer(
-                "I need a question before I can search the DeployDesk corpus."
-            ),
-            "escalation_reason": "gate",
+            "deficiency": _decline_deficiency("blank_question", escalation_reason),
+            "escalation_reason": escalation_reason,
         }
     if escalation_reason != "gate":
         logger.info("answer_escalated", extra={"reason": escalation_reason})
-        return {
-            "answer": _escalation_answer(
-                "This request includes an instruction DeployDesk cannot process. "
-                "This needs escalation to a human billing specialist."
-            ),
-            "escalation_reason": escalation_reason,
-        }
-    # why: The check above already returned for a blank question, so only a recognized request
-    # to change an account is left here.
+        return _complete_answer(state, _escalation_answer(CODE_HANDOFF_REPLY), [], escalation_reason)
     write_call = select_write_tool_call(question)
     try:
         proposal = state["proposal_store"].create_pending(
@@ -801,39 +840,55 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
     events = state.get("step_events")
     if events is not None:
         events.result.ticket_request = TicketRequestContent(action=proposal.action, details=proposal.args)
-    return {
-        "answer": _escalation_answer(
+    return _complete_answer(
+        state,
+        _escalation_answer(
             "DeployDesk created a pending proposal for a human billing specialist. "
             "No account change has been made.",
             proposal_id=proposal.id,
         ),
-        "escalation_reason": "gate",
-    }
+        [], escalation_reason,
+    )
 
 
-def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "validate"]:
-    """Choose planning only when the gate did not already answer."""
+def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "abstain", "end"]:
+    """Continue to planning only for questions that pass the gate."""
 
-    return "validate" if state["answer"] is not None else "plan"
+    if state["deficiency"] is not None:
+        return "abstain"
+    return "end" if state["run"] is not None else "plan"
 
 
 def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
     """Gather look-ups and search results within their limit, then plan the first draft."""
 
-    next_tool_call = _next_tool_call(state["question"], state["tool_results"])
+    next_tool_call = _next_tool_call(state["question"], state["tool_calls"])
     if next_tool_call is not None:
         if state["act_observe_iterations"] >= state["max_steps"]:
-            return _action_limit_escalation()
+            return _action_limit_decline()
         return {
             "planned_tool_call": next_tool_call,
             "next_action": "tool",
         }
+    if state["tool_calls"] and not state["tool_results"]:
+        reason = state["first_look_up_failure_reason"]
+        return {
+            "deficiency": _decline_deficiency("account_record_unreadable", reason, state["tool_calls"]),
+            "escalation_reason": reason,
+            "next_action": "abstain",
+        }
     if not state["has_retrieved"]:
         if state["act_observe_iterations"] >= state["max_steps"]:
-            return _action_limit_escalation()
+            return _action_limit_decline()
         return {
             "retrieval_query": _policy_retrieval_query(state["question"], state["tool_results"]),
             "next_action": "retrieve",
+        }
+    if not state["chunks"]:
+        return {
+            "deficiency": _decline_deficiency("missing_evidence", "empty_search"),
+            "escalation_reason": "empty_search",
+            "next_action": "abstain",
         }
     return {"next_action": "generate"}
 
@@ -848,7 +903,7 @@ def _route_after_plan(state: _AnswerGraphState) -> NextAction:
 
 
 def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Save the search result and record why a search with no chunks must decline."""
+    """Save the search result so planning can decide how to use it."""
 
     retrieval_query = state["retrieval_query"]
     if retrieval_query is None:
@@ -864,32 +919,21 @@ def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
         events.result.search_rankings = rankings
     else:
         chunks = retriever(retrieval_query, state["k"], state["chroma_dir"])
-    result: dict[str, object] = {
+    return {
         "chunks": chunks,
         "retrieval_steps": [retrieval_step(retrieval_query, chunks)],
         "has_retrieved": True,
     }
-    if not chunks:
-        result["deficiency"] = Deficiency(
-            kind="missing_evidence",
-            detail="No retrieved policy evidence covers the requested support information.",
-        )
-    return result
-
-
-def _route_after_retrieve(state: _AnswerGraphState) -> Literal["observe", "abstain"]:
-    """Decline before drafting when a search finds no policy chunks."""
-
-    return "abstain" if state["deficiency"] is not None else "observe"
 
 
 def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Run one planned read-only tool call, or stop and escalate if the look-up raises."""
+    """Record the outcome of one planned look-up so planning can choose what comes next."""
 
     tool_call = state["planned_tool_call"]
     if tool_call is None:
         raise RuntimeError("tool action did not receive a planned tool call")
 
+    events = state.get("step_events")
     try:
         assert_read_only_tool(tool_call.name)
         tool = state["tool_registry"][tool_call.name]
@@ -901,21 +945,18 @@ def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
     except Exception as exc:
         outcome, escalation_reason = tool_failure_details(exc)
         logger.info(
-            "answer_escalated",
+            "answer_look_up_failed",
             extra={"reason": escalation_reason, "error_type": type(exc).__name__},
         )
+        if events is not None:
+            events.result.look_up_failure = outcome
         return {
-            "answer": _escalation_answer(
-                "I could not safely resolve the read-only account data needed for this request. "
-                "This needs escalation to a human billing specialist."
-            ),
             "tool_calls": [
                 *state["tool_calls"],
                 TraceToolCall(name=tool_call.name, args=tool_call.args, outcome=outcome),
             ],
-            "escalation_reason": escalation_reason,
+            "first_look_up_failure_reason": state.get("first_look_up_failure_reason", escalation_reason),
         }
-    events = state.get("step_events")
     if events is not None:
         events.result.look_up_record = LookUpRecord(data=tool_result.data)
     return {
@@ -925,12 +966,6 @@ def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
             TraceToolCall(name=tool_call.name, args=tool_call.args),
         ],
     }
-
-
-def _route_after_action(state: _AnswerGraphState) -> Literal["observe", "validate"]:
-    """Observe an action that worked; send one that already escalated straight to validation."""
-
-    return "validate" if state["answer"] is not None else "observe"
 
 
 def _observe_node(state: _AnswerGraphState) -> dict[str, object]:
@@ -945,16 +980,17 @@ def _observe_node(state: _AnswerGraphState) -> dict[str, object]:
 def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
     """Draft from the evidence, or revise a checked draft within the same call limit."""
 
+    failed_look_ups = _failed_look_ups(state["tool_calls"])
     if state["review_revision"]:
         draft = state["reviewed_draft"]
         reason = state["review_reason"]
         if draft is None or reason is None:
             raise RuntimeError("revision did not receive its reviewed draft and reason")
         prompt = _build_revise_prompt(
-            state["question"], state["chunks"], state["tool_results"], draft, reason,
+            state["question"], state["chunks"], state["tool_results"], draft, reason, failed_look_ups,
         )
     else:
-        prompt = _build_prompt(state["question"], state["chunks"], state["tool_results"])
+        prompt = _build_prompt(state["question"], state["chunks"], state["tool_results"], failed_look_ups)
     client = state["client"]
     if client is None:
         raise RuntimeError("LLM client was not initialized for a request that required generation")
@@ -974,7 +1010,7 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
         if events is not None:
             events.result.draft = DraftIssue(issue="model_call_failed")
         return {
-            "answer": _llm_client_error_answer(exc),
+            "deficiency": _llm_client_error_deficiency(exc),
             "escalation_reason": "llm_client_error",
         }
     if events is not None:
@@ -987,63 +1023,60 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
     return {"prompt": prompt, "raw_response": raw_response, "review_revision": False}
 
 
+def _route_after_generate(state: _AnswerGraphState) -> Literal["validate", "abstain"]:
+    """Only take a reply to the check, including one cut off at its limit."""
+
+    return "abstain" if state["deficiency"] is not None else "validate"
+
+
 def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Check and repair the draft, then pass it on, hand off, or decline."""
+    """Check and repair the draft before sending it to answer review or Decline."""
 
-    if state["deficiency"] is not None and state["deficiency"].kind == "request_deadline_exhausted":
-        return {}
-    answer = state["answer"]
+    events = state.get("step_events")
+    prompt = state["prompt"]
+    raw_response = state["raw_response"]
+    client = state["client"]
+    if prompt is None or raw_response is None:
+        raise RuntimeError("generate node did not provide a model response for validation")
+    if client is None:
+        raise RuntimeError("validate node did not receive an LLM client")
+    try:
+        generated = _validate_generated_answer(
+            client=client,
+            prompt=prompt,
+            raw_response=raw_response,
+            chunks=state["chunks"],
+            max_parse_attempts=state["max_parse_attempts"],
+            calls=state["calls"],
+            events=events,
+        )
+    except RequestDeadlineExceeded:
+        return _deadline_state()
+
     validation_verdicts = state["validation_verdicts"]
-    escalation_reason = state["escalation_reason"]
-    deficiency: Deficiency | None = None
-    if answer is None:
-        events = state.get("step_events")
-        prompt = state["prompt"]
-        raw_response = state["raw_response"]
-        client = state["client"]
-        if prompt is None or raw_response is None:
-            raise RuntimeError("generate node did not provide a model response for validation")
-        if client is None:
-            raise RuntimeError("validate node did not receive an LLM client")
-        try:
-            generated = _validate_generated_answer(
-                client=client,
-                prompt=prompt,
-                raw_response=raw_response,
-                chunks=state["chunks"],
-                max_parse_attempts=state["max_parse_attempts"],
-                calls=state["calls"],
-                events=events,
-            )
-        except RequestDeadlineExceeded:
-            return _deadline_state()
-        answer = generated["answer"]
-        escalation_reason = generated["escalation_reason"]
-        deficiency = generated["deficiency"]
-        if events is not None:
-            _record_checked_reply(events, generated)
-        if deficiency is not None:
-            return {
-                "deficiency": deficiency,
-                "validation_verdicts": [*validation_verdicts, "validator_rejection"],
-                "escalation_reason": escalation_reason,
-            }
-        if not answer.needs_escalation:
-            validation_verdicts = [*validation_verdicts, "sufficient"]
-        elif escalation_reason is None:
-            escalation_reason = "model_chosen"
-
-    result: dict[str, object] = {
-        "answer": answer,
-        "validation_verdicts": validation_verdicts,
-        "deficiency": None,
-        "escalation_reason": escalation_reason,
+    deficiency = generated["deficiency"]
+    if events is not None:
+        events.checked(CheckedReply(
+            reply=generated["reply"],
+            verdict="rejected" if deficiency is not None else "passed",
+            repair_reason=generated.get("repair_reason"),
+            handoff_reason=generated["escalation_reason"],
+        ))
+    if deficiency is not None:
+        return {
+            "deficiency": deficiency,
+            "validation_verdicts": [*validation_verdicts, "validator_rejection"],
+            "escalation_reason": generated["escalation_reason"],
+        }
+    checked = generated["answer"]
+    if checked is None:
+        raise RuntimeError("check passed a reply without a checked draft")
+    return {
+        "answer": checked,
+        "validation_verdicts": validation_verdicts if checked.needs_escalation
+        else [*validation_verdicts, "sufficient"],
+        "escalation_reason": "model_chosen" if checked.needs_escalation else None,
     }
-    # why: Gate, tool, parse and deadline decisions are code-owned and cannot be
-    # overturned by a reviewer. Grounded answers and model-chosen handoffs continue.
-    if answer.needs_escalation and escalation_reason != "model_chosen":
-        result.update(_complete_answer(state, answer, validation_verdicts, escalation_reason))
-    return result
 
 
 def _complete_answer(
@@ -1056,6 +1089,10 @@ def _complete_answer(
 ) -> dict[str, object]:
     """Save the final answer with the call counts and reviews known at this point."""
 
+    # why: Answer review judges the draft before code adds the failed look-ups.
+    failure_sentences = _look_up_failure_sentences(state["tool_calls"])
+    if failure_sentences:
+        answer = answer.model_copy(update={"text": f"{answer.text}\n\n{failure_sentences}"})
     run = _answer_run(
         answer, state["chunks"], state["retrieval_steps"], state["tool_calls"],
         state["act_observe_iterations"], state["iteration_causes"], validation_verdicts,
@@ -1071,40 +1108,21 @@ def _deadline_state() -> dict[str, object]:
     """Send an exhausted model-call time budget to the existing terminal abstain node."""
 
     return {
-        "deficiency": Deficiency(
-            kind="request_deadline_exhausted",
-            detail="The next model call cannot start within the request time budget.",
-        ),
-        "escalation_reason": None,
+        "deficiency": _decline_deficiency("request_deadline_exhausted", "request_deadline_exhausted"),
+        "escalation_reason": "request_deadline_exhausted",
     }
 
 
-def _record_checked_reply(events: StepEvents, generated: _GeneratedAnswerValidation) -> None:
-    """Show the final reply with the verdict that determined where the check went."""
+def _abstain_node(state: _AnswerGraphState) -> dict[str, object]:
+    """Tell the support agent why DeployDesk declined, and save that reason in the trace."""
 
-    reply = generated["reply"]
-    handoff_reason = generated["escalation_reason"]
-    repair_reason = generated.get("repair_reason")
-    if generated["deficiency"] is not None:
-        events.checked(CheckedReply(
-            reply=reply, verdict="rejected", repair_reason=repair_reason,
-        ))
-    elif handoff_reason is not None:
-        events.checked(CheckedReply(
-            reply=reply, verdict="handoff", handoff_reason=handoff_reason, repair_reason=repair_reason,
-        ))
-    else:
-        events.checked(CheckedReply(reply=reply, verdict="passed"))
-
-
-def _abstention_state(
-    state: _AnswerGraphState,
-    deficiency: Deficiency,
-    validation_verdicts: list[ValidationVerdict],
-) -> dict[str, object]:
-    """Build the terminal graph state for an unfillable structural evidence gap."""
-
-    answer = _abstention_answer(deficiency)
+    deficiency = state["deficiency"]
+    reason = state["escalation_reason"]
+    if deficiency is None or reason is None:
+        raise RuntimeError("abstain node did not receive a deficiency and reason")
+    # why: The trace keeps answer review's critique, but the reply uses a sentence from code.
+    explanation = REVIEW_DECLINE_REASONS[deficiency.kind] if reason == "review_rejected" else deficiency.detail
+    answer = _escalation_answer(DECLINE_REPLY.format(reason=explanation))
     run = _answer_run(
         answer,
         state["chunks"],
@@ -1112,9 +1130,9 @@ def _abstention_state(
         state["tool_calls"],
         state["act_observe_iterations"],
         state["iteration_causes"],
-        [*validation_verdicts, "abstained"],
+        [*state["validation_verdicts"], "abstained"],
         deficiency,
-        state["escalation_reason"],
+        reason,
         state["calls"].totals,
         state["reviews"],
     )
@@ -1127,22 +1145,10 @@ def _abstention_state(
     }
 
 
-def _abstain_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Return the decline for the reason recorded by the preceding step."""
+def _route_after_validate(state: _AnswerGraphState) -> Literal["abstain", "review"]:
+    """Send only a checked draft to answer review."""
 
-    deficiency = state["deficiency"]
-    if deficiency is None:
-        raise RuntimeError("abstain node did not receive a deficiency")
-    return _abstention_state(state, deficiency, state["validation_verdicts"])
-
-
-def _route_after_validate(state: _AnswerGraphState) -> Literal["abstain", "review", "end"]:
-    """Apply code decisions first, then review a checked model-produced draft."""
-
-    if state["deficiency"] is not None:
-        return "abstain"
-    # why: A finished run came from a code-owned decision that must bypass review.
-    return "end" if state["run"] is not None else "review"
+    return "abstain" if state["deficiency"] is not None else "review"
 
 
 def _review_node(state: _AnswerGraphState) -> dict[str, object]:
@@ -1169,7 +1175,7 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
             client = build_llm_client(settings)
         result = review_answer(
             state["question"], state["chunks"], state["tool_results"], answer,
-            client=client, calls=state["calls"],
+            client=client, calls=state["calls"], failed_look_ups=_failed_look_ups(state["tool_calls"]),
         )
     except Exception as exc:
         # why: A review that fails or cannot start must preserve the checked draft and
@@ -1244,10 +1250,10 @@ def _route_after_review(state: _AnswerGraphState) -> Literal["end", "generate", 
     return route
 
 
-def _next_tool_call(question: str, completed_results: list[ToolResult]) -> ToolCall | None:
-    """Return the first selected read-only tool call not yet observed."""
+def _next_tool_call(question: str, tool_calls: list[TraceToolCall]) -> ToolCall | None:
+    """Return the first selected read-only tool call that hasn't run."""
 
-    completed_calls = {(result.name, tuple(sorted(result.args.items()))) for result in completed_results}
+    completed_calls = {(call.name, tuple(sorted(call.args.items()))) for call in tool_calls}
     return next(
         (
             call
@@ -1288,15 +1294,12 @@ def _validate_max_steps(max_steps: int) -> None:
         raise ValueError(f"max_steps must be between 1 and {MAX_PLAN_STEPS}")
 
 
-def _action_limit_escalation() -> dict[str, object]:
+def _action_limit_decline() -> dict[str, object]:
     """Return the terminal planner state when another action would exceed its budget."""
 
     return {
-        "answer": _escalation_answer(
-            "I could not complete the required read-only support checks within the "
-            "allowed action limit. This needs escalation to a human billing specialist."
-        ),
-        "next_action": "validate",
+        "deficiency": _decline_deficiency("action_limit", "action_limit"),
+        "next_action": "abstain",
         "escalation_reason": "action_limit",
     }
 
@@ -1326,7 +1329,7 @@ def _validate_generated_answer(
         events: Where to record the replies and repair arrows, if the caller listens.
 
     Returns:
-        A checked answer, a handoff, or the citation problem that requires a decline.
+        The checked answer, or the deficiency and reason for a decline.
     """
 
     attempts = max(1, max_parse_attempts)
@@ -1340,7 +1343,7 @@ def _validate_generated_answer(
         larger_reply_limit: int | None = None
         if isinstance(response, LLMTruncationError):
             if calls.expanded_reply_used or attempt + 1 == attempts:
-                return _truncated_answer(events)
+                return _truncated_reply()
             # why: Repeat the full task, without a request to shorten or a partial reply to repair.
             retry_prompt = prompt
             reason = "cut_off"
@@ -1368,18 +1371,15 @@ def _validate_generated_answer(
                         "confidence": draft.confidence,
                     },
                 )
-                checked: _GeneratedAnswerValidation = {
+                return {
                     "answer": draft,
                     "deficiency": None,
                     "escalation_reason": None,
+                    "reply": _draft_content(draft),
                 }
-                if events is not None:
-                    checked["reply"] = _draft_content(draft)
-                return checked
 
-        reply: DraftReply | None = None
+        reply = _draft_issue(reason) if draft is None else _draft_content(draft)
         if events is not None:
-            reply = _draft_issue(reason) if draft is None else _draft_content(draft)
             events.repair(reason)
         try:
             # why: The prompt snapshots track the ordinary and larger-reply calls separately.
@@ -1388,62 +1388,50 @@ def _validate_generated_answer(
                 else calls.generate(client, retry_prompt, "repair", max_output_tokens=larger_reply_limit)
             )
         except RequestDeadlineExceeded:
-            if events is not None and reply is not None:
+            if events is not None:
                 events.checked(CheckedReply(reply=reply, verdict="no_time_left", repair_reason=reason))
             # why: Let the check decline if it cannot start a call.
             raise
         except LLMTruncationError as exc:
             response = exc
         except Exception as exc:
-            failed: _GeneratedAnswerValidation = {
-                "answer": _llm_client_error_answer(exc),
-                "deficiency": None,
+            return {
+                "answer": None,
+                "deficiency": _llm_client_error_deficiency(exc),
                 "escalation_reason": "llm_client_error",
+                "reply": reply,
+                "repair_reason": reason,
             }
-            if reply is not None:
-                failed["reply"] = reply
-                failed["repair_reason"] = reason
-            return failed
-        if events is not None and reply is not None:
+        if events is not None:
             events.checked(CheckedReply(reply=reply, verdict="repair", repair_reason=reason))
         if larger_reply_limit is not None and isinstance(response, LLMTruncationError):
-            return _truncated_answer(events)
+            return _truncated_reply()
 
     error_type = type(last_error).__name__ if last_error is not None else "unknown"
     logger.info(
-        "answer_escalated",
+        "answer_declined",
         extra={"reason": "invalid_model_output", "error_type": error_type},
     )
-    exhausted: _GeneratedAnswerValidation = {
-        "answer": _escalation_answer(
-            "I could not validate a grounded answer from the available context. "
-            "This needs escalation to a human billing specialist."
-        ),
+    return {
+        "answer": None,
         "deficiency": _deficiency_from_repair_reason(reason),
         "escalation_reason": "parse_budget_exhausted",
+        "repair_reason": reason,
+        "reply": _draft_issue(reason) if draft is None else _draft_content(draft),
     }
-    if reason == "unknown_citation" or reason == "missing_citations":
-        exhausted["repair_reason"] = reason
-    if events is not None:
-        exhausted["reply"] = _draft_issue(reason) if draft is None else _draft_content(draft)
-    return exhausted
 
 
-def _truncated_answer(events: StepEvents | None) -> _GeneratedAnswerValidation:
-    """Hand off an answer that cannot fit, keeping its cause apart from unusable JSON."""
+def _truncated_reply() -> _GeneratedAnswerValidation:
+    """Keep the reason for a cut-off reply distinct from a reply that can't be read."""
 
-    logger.info("answer_escalated", extra={"reason": "answer_truncated"})
-    stopped: _GeneratedAnswerValidation = {
-        "answer": _escalation_answer(
-            "The answer was too long to return in full. "
-            "This needs escalation to a human billing specialist."
-        ),
-        "deficiency": None,
+    logger.info("answer_declined", extra={"reason": "answer_truncated"})
+    return {
+        "answer": None,
+        "deficiency": _decline_deficiency("no_readable_reply", "answer_truncated"),
         "escalation_reason": "answer_truncated",
+        "repair_reason": "cut_off",
+        "reply": DraftIssue(issue="cut_off"),
     }
-    if events is not None:
-        stopped["reply"] = DraftIssue(issue="cut_off")
-    return stopped
 
 
 def _draft_content(answer: Answer) -> DraftContent:
@@ -1494,42 +1482,26 @@ def _repair_reason_text(error: Exception, reason: RepairReason) -> str:
     return INVALID_JSON_REASON
 
 
-def _deficiency_from_repair_reason(reason: RepairReason) -> Deficiency | None:
-    """Name the evidence problem when a draft still fails a citation check."""
+def _deficiency_from_repair_reason(reason: RepairReason) -> Deficiency:
+    """Keep the last failed check as the reason DeployDesk declined."""
 
-    if reason == "unknown_citation":
-        return Deficiency(
-            kind="missing_evidence",
-            detail="The draft cited policy evidence that was not retrieved for this request.",
-        )
-    if reason == "missing_citations":
-        return Deficiency(
-            kind="unmet_subquestion",
-            detail="The draft did not identify retrieved evidence for a required support detail.",
-        )
-    return None
+    kinds: dict[RepairReason, DeficiencyKind] = {
+        "unknown_citation": "missing_evidence",
+        "missing_citations": "unmet_subquestion",
+    }
+    return _decline_deficiency(kinds.get(reason, "no_readable_reply"), "parse_budget_exhausted")
 
 
-def _llm_client_error_answer(error: Exception) -> Answer:
-    """Log an error raised by the model client and return the standard escalation answer.
-
-    Args:
-        error: Exception raised by the LLM client.
-
-    Returns:
-        Escalation answer used for an unavailable generation service.
-    """
+def _llm_client_error_deficiency(error: Exception) -> Deficiency:
+    """Log the type of the model error and record that no reply can go out."""
 
     # why: Provider exception bodies can repeat questions, drafts, or tool values.
     logger.error(
-        "answer_escalated",
+        "answer_declined",
         extra={"reason": "llm_client_error", "error_type": type(error).__name__},
     )
 
-    return _escalation_answer(
-        "I could not reach the answer generation service safely. "
-        "This needs escalation to a human billing specialist."
-    )
+    return _decline_deficiency("no_readable_reply", "llm_client_error")
 
 
 def _build_answer_graph() -> CompiledStateGraph[
@@ -1579,7 +1551,7 @@ def _build_answer_graph() -> CompiledStateGraph[
     graph.add_conditional_edges(
         "gate",
         _route_after_gate,
-        {"plan": "plan", "validate": "validate"},
+        {"plan": "plan", "abstain": "abstain", "end": END},
     )
     graph.add_conditional_edges(
         "plan",
@@ -1588,25 +1560,19 @@ def _build_answer_graph() -> CompiledStateGraph[
             "tool": "act_tool",
             "retrieve": "act_retrieve",
             "generate": "generate",
-            "validate": "validate",
+            "abstain": "abstain",
         },
     )
-    graph.add_conditional_edges(
-        "act_retrieve",
-        _route_after_retrieve,
-        {"observe": "observe", "abstain": "abstain"},
-    )
-    graph.add_conditional_edges(
-        "act_tool",
-        _route_after_action,
-        {"observe": "observe", "validate": "validate"},
-    )
+    graph.add_edge("act_retrieve", "observe")
+    graph.add_edge("act_tool", "observe")
     graph.add_edge("observe", "plan")
-    graph.add_edge("generate", "validate")
+    graph.add_conditional_edges(
+        "generate", _route_after_generate, {"validate": "validate", "abstain": "abstain"},
+    )
     graph.add_conditional_edges(
         "validate",
         _route_after_validate,
-        {"abstain": "abstain", "review": "review", "end": END},
+        {"abstain": "abstain", "review": "review"},
     )
     graph.add_conditional_edges(
         "review", _route_after_review,

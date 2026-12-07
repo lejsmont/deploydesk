@@ -81,6 +81,12 @@
       "label": "A request for a change"
     },
     {
+      "id": "read-handoff",
+      "from": "read",
+      "to": "handoff",
+      "label": "Hostile wording"
+    },
+    {
       "id": "plan-account",
       "from": "plan",
       "to": "account",
@@ -105,16 +111,16 @@
       "label": "Result"
     },
     {
-      "id": "account-check",
-      "from": "account",
-      "to": "check",
-      "label": "Look-up fails"
-    },
-    {
       "id": "plan-draft",
       "from": "plan",
       "to": "draft",
       "label": "Search done"
+    },
+    {
+      "id": "plan-decline",
+      "from": "plan",
+      "to": "decline",
+      "label": "Every look-up failed, or no chunks"
     },
     {
       "id": "draft-check",
@@ -144,13 +150,7 @@
       "id": "check-decline",
       "from": "check",
       "to": "decline",
-      "label": "Evidence still missing"
-    },
-    {
-      "id": "check-handoff",
-      "from": "check",
-      "to": "handoff",
-      "label": "Code hands off"
+      "label": "Draft still fails"
     }
   ]
 }

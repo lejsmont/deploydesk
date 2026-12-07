@@ -505,24 +505,23 @@ flowchart LR
   abstain(abstain)
   done([answer returned])
   gate -.-> plan
+  gate -.-> abstain
+  gate -. end .-> done
   observe --> plan
   plan -.-> generate
   plan -. retrieve .-> act_retrieve
   plan -. tool .-> act_tool
-  act_retrieve -.-> observe
-  act_tool -.-> observe
-  generate --> validate
-  validate -. end .-> done
+  plan -.-> abstain
+  act_retrieve --> observe
+  act_tool --> observe
+  generate -.-> validate
+  generate -.-> abstain
   validate -.-> abstain
   validate -.-> review
   review -. end .-> done
   review -.-> generate
   review -.-> abstain
   abstain --> done
-  gate -.-> validate
-  plan -.-> validate
-  act_tool -.-> validate
-  act_retrieve -.-> abstain
   classDef planning fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
   classDef doing fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
   classDef checking fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
@@ -566,9 +565,10 @@ request for a change hidden in encoded text.
 
 - `plan`:
   - No rule matched, so the question is an ordinary one.
-- `validate`:
-  - The gate saved a ticket request or stopped the question. Either way, the reply is already
-    written.
+- `abstain`:
+  - The question is blank.
+- `answer returned`:
+  - The gate saves a ticket request or hands off a question with hostile wording.
 
 **Code:** `answer.py`: `_gate_node`, `_route_after_gate`. `tools.py`: `is_state_changing_request`,
 `is_off_allowlist_tool_solicitation`, `decoded_state_change_request`, `select_write_tool_call`.
@@ -606,17 +606,18 @@ can lower it with `max_steps`; the API and the terminal program use three.
 **Where it goes:**
 
 - `act_tool`:
-  - The question names a record that hasn't been read yet (rule 1).
+  - A look-up is due for an id that hasn't been looked up yet, and a look-up is left.
 - `act_retrieve`:
-  - Every named record has been read, and no search has run yet (rule 2).
+  - No search has run yet. At least one look-up found a record, or none was needed. A search
+    fits within the limit.
 - `generate`:
-  - Every named record has been read, and a search has run. The answer model writes the first
-    draft (rule 3).
-- `validate`:
-  - Rule 1 or 2 applies, but three searches and look-ups have already run. The planner hands off.
+  - Every look-up has run, and the search found chunks.
+- `abstain`:
+  - The next look-up or search would exceed the limit, every look-up failed, or the search
+    found no chunks.
 
 **Code:** `answer.py`: `_plan_node`, `_next_tool_call`, `_policy_retrieval_query`,
-`_action_limit_escalation`, `_route_after_plan`. `tools.py`: `select_tool_calls`, with
+`_action_limit_decline`, `_route_after_plan`. `tools.py`: `select_tool_calls`, with
 `CUSTOMER_ID_PATTERN`, `INVOICE_ID_PATTERN`, `ACCOUNT_TERMS` and `INVOICE_TERMS`.
 
 #### `act_tool`: read an account record
@@ -629,9 +630,7 @@ does a stale record: one more than 90 days older than the newest date in the sam
 **Where it goes:**
 
 - `observe`:
-  - The read worked. `act_tool` saves the record's facts for the planner and the draft.
-- `validate`:
-  - The read failed. The box hands off, so that DeployDesk never makes up account details.
+  - Each look-up goes here. The step saves the record or records why the look-up failed.
 
 **Code:** `answer.py`: `_act_tool_node`, `_route_after_action`. `tools.py`: `get_subscription`,
 `get_invoice`, `assert_read_only_tool`, `tool_failure_details`.
@@ -651,9 +650,7 @@ loaded, or whose vectors don't fit the search model. Any other search error gets
 **Where it goes:**
 
 - `observe`:
-  - The search found at least one chunk.
-- `abstain`:
-  - The search found no chunks. `observe` doesn't count this search, because the question ends.
+  - Each search goes here, including one that finds no chunks.
 
 **Code:** `answer.py`: `_act_retrieve_node`, `_route_after_retrieve`. `retrieve.py`: `retrieve`,
 `retrieval_step`.
@@ -693,8 +690,8 @@ call counts.
 
 - `validate`:
   - The model replied, even if the reply was cut off at its output limit.
-  - The model call failed. The box hands off.
-  - The time check refused the call. `validate` then sends the question to `abstain`.
+- `abstain`:
+  - The model call failed, or no time was left to start it.
 
 **Code:** `answer.py`: `_generate_node`, `_build_prompt`, `_build_revise_prompt`.
 `prompting.py`: `render_prompt`. `request_calls.py`: `RequestCalls.generate`.
@@ -739,14 +736,9 @@ A search that found nothing never reaches the check: it declines at once.
   - The answer model chose to hand off, and its reply passed the checks.
 - `abstain`:
   - Evidence is still missing after the last repair.
-  - The time check refused a draft or repair call.
-- `answer returned`:
-  - An earlier box already wrote a handoff: `gate`, `plan` at its limit, `act_tool` after a failed
-    read, or `generate` after a failed model call. `validate` passes it on unchanged.
-  - The reply is still unreadable after the last repair, or a repair call failed.
-  - A cut-off reply can't be asked for again: the question has had its larger reply, or the draft
-    has no repair left.
-    `validate` hands off.
+  - The reply is still unreadable after the last repair.
+  - A repair call failed or there was no time to start it.
+  - The reply was cut off and the check can't ask for a larger reply.
 
 **Code:** `answer.py`: `_validate_node`, `_validate_generated_answer`, `_parse_model_answer`,
 `_validate_answer_citations`, `_retry_prompt`, `_route_after_validate`.
@@ -1080,7 +1072,7 @@ sequenceDiagram
   answer and the trace.
 - **Graph path:** `gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → generate → validate → review → END`.
 - **When the look-up fails:** a timeout records the failed attempt, and skips search and drafting.
-  Its path is `gate → plan → act_tool → validate → END`.
+  Its path is `gate → plan → act_tool → observe → plan → abstain → END`.
 
 ### Worked request 3: a search finds no evidence
 
@@ -1105,6 +1097,7 @@ sequenceDiagram
     participant gate
     participant plan
     participant act_retrieve
+    participant observe
     participant abstain
   end
   participant Retrieve as search test double
@@ -1115,7 +1108,9 @@ sequenceDiagram
   plan->>act_retrieve: nothing retrieved yet
   act_retrieve->>Retrieve: policy query and k
   Retrieve-->>act_retrieve: an empty list of chunks
-  act_retrieve->>abstain: no chunks, so evidence is missing
+  act_retrieve->>observe: store the search with no chunks
+  observe->>plan: one look-up used
+  plan->>abstain: the search found no chunks
   abstain-->>Caller: AnswerRun(abstained) with the missing evidence
   Caller-->>Developer: a decline, and a trace you can read
 ```
@@ -1133,7 +1128,7 @@ sequenceDiagram
   question ends before `observe`.
 - **Why the test matters:** it checks that an empty search costs no draft. Before ADR-0056, each
   search with no chunks still cost one, up to 3.
-- **Graph path:** `gate → plan → act_retrieve → abstain → END`.
+- **Graph path:** `gate → plan → act_retrieve → observe → plan → abstain → END`.
 
 ### Worked request 4: answer review rejects the draft twice
 
@@ -1262,7 +1257,6 @@ sequenceDiagram
   participant Entry as app.py routes + auth.py
   box transparent answer.py graph
     participant gate
-    participant validate
   end
   participant Store as proposals.py
   participant Audit as audit.py + PostgreSQL
@@ -1274,8 +1268,7 @@ sequenceDiagram
   Store->>Audit: add a proposal_created event
   Audit-->>Store: saved history row
   Store-->>gate: the ticket request's id
-  gate->>validate: nothing to check, the result already exists
-  validate-->>Entry: AnswerRun with needs_escalation and the id
+  gate-->>Entry: AnswerRun with needs_escalation and the id
   Entry-->>Agent: a handoff and the ticket request's id
   Specialist->>Entry: approve route, API key, the id and their name
   Entry->>Store: lock the waiting row, then approve it
@@ -1295,7 +1288,7 @@ sequenceDiagram
 - **What actually changes:** the ticket request's status and its history rows. Approval issues no
   real refund.
 - **Other outcome:** a rejection records the decision without running the ticket function.
-- **Graph path for the initial request:** `gate → validate → END`.
+- **Graph path for the initial request:** `gate → END`.
 
 ## Running evaluations
 

@@ -145,41 +145,51 @@
                   <p class="step-does">The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running.</p>
                 </li>
               </ol>
-              <!-- The arrows lie over the steps. The first 14 are always drawn. The 9 marked
+              <!-- The arrows lie over the steps. The first 14 are always drawn. The 7 marked
                    data-left-out are the paths the picture leaves out, and each is shown only
                    when a question takes it. A screen reader skips this layer: the live region
                    and the caption below say what it shows. -->
               <svg class="loop-arrows" aria-hidden="true" focusable="false">
-                <g class="arrow" data-arrow="read-plan" data-from="read" data-to="plan" data-label="A question"></g>
-                <g class="arrow" data-arrow="read-ticket" data-from="read" data-to="ticket" data-label="A request for a change"></g>
-                <g class="arrow" data-arrow="plan-account" data-from="plan" data-to="account" data-label="Needs account facts"></g>
-                <g class="arrow" data-arrow="plan-search" data-from="plan" data-to="search" data-label="No search yet"></g>
-                <g class="arrow" data-arrow="account-plan" data-from="account" data-to="plan" data-label="Result"></g>
-                <g class="arrow" data-arrow="search-plan" data-from="search" data-to="plan" data-label="Result"></g>
-                <g class="arrow" data-arrow="account-check" data-from="account" data-to="check" data-label="Look-up fails"></g>
-                <g class="arrow" data-arrow="plan-draft" data-from="plan" data-to="draft" data-label="Search done"></g>
-                <g class="arrow" data-arrow="draft-check" data-from="draft" data-to="check" data-label=""></g>
-                <g class="arrow" data-arrow="check-review" data-from="check" data-to="review" data-label="Checked draft"></g>
-                <g class="arrow" data-arrow="review-answer" data-from="review" data-to="answer" data-label="Accepted, or review off"></g>
-                <g class="arrow" data-arrow="review-decline" data-from="review" data-to="decline" data-label="Not enough evidence, or no try left"></g>
-                <g class="arrow" data-arrow="check-decline" data-from="check" data-to="decline" data-label="Evidence still missing"></g>
-                <g class="arrow" data-arrow="check-handoff" data-from="check" data-to="handoff" data-label="Code hands off"></g>
+                <g class="arrow" data-arrow="read-plan" data-from="read" data-to="plan" data-label="A question"
+                   data-taken-when="The first step finds an ordinary question: not a request for a change, and not one of the questions it hands off at once."></g>
+                <g class="arrow" data-arrow="read-ticket" data-from="read" data-to="ticket" data-label="A request for a change"
+                   data-taken-when="The question asks DeployDesk to make a change it recognizes, such as &quot;please issue a refund&quot;."></g>
+                <g class="arrow" data-arrow="read-handoff" data-from="read" data-to="handoff" data-label="Hostile wording"
+                   data-taken-when="The question asks DeployDesk to use a tool it doesn't have, such as one that deletes an account, or hides a request for a change in encoded text."></g>
+                <g class="arrow" data-arrow="plan-account" data-from="plan" data-to="account" data-label="Needs account facts"
+                   data-taken-when="The question names a customer or invoice id and asks about that account or invoice, and that id hasn't been looked up yet."></g>
+                <g class="arrow" data-arrow="plan-search" data-from="plan" data-to="search" data-label="No search yet"
+                   data-taken-when="No policy search has run for this question yet, and a look-up found a record or none was needed."></g>
+                <g class="arrow" data-arrow="account-plan" data-from="account" data-to="plan" data-label="Result"
+                   data-taken-when="Always, after each look-up."></g>
+                <g class="arrow" data-arrow="search-plan" data-from="search" data-to="plan" data-label="Result"
+                   data-taken-when="Always, after the search."></g>
+                <g class="arrow" data-arrow="plan-draft" data-from="plan" data-to="draft" data-label="Search done"
+                   data-taken-when="A search has found chunks, and every look-up has run."></g>
+                <g class="arrow" data-arrow="plan-decline" data-from="plan" data-to="decline" data-label="Every look-up failed, or no chunks"
+                   data-taken-when="No account look-up found a record, or the search found no chunks."></g>
+                <g class="arrow" data-arrow="draft-check" data-from="draft" data-to="check" data-label=""
+                   data-taken-when="The answer model replies, even with a reply that was cut off."></g>
+                <g class="arrow" data-arrow="check-review" data-from="check" data-to="review" data-label="Checked draft"
+                   data-taken-when="The draft passes the check. A draft that hands off goes this way too."></g>
+                <g class="arrow" data-arrow="review-answer" data-from="review" data-to="answer" data-label="Accepted, or review off"
+                   data-taken-when="Answer review accepts the draft, or answer review is off."></g>
+                <g class="arrow" data-arrow="review-decline" data-from="review" data-to="decline" data-label="Not enough evidence, or no try left"
+                   data-taken-when="Answer review says the evidence isn't enough, or asks for a revision when none is left."></g>
+                <g class="arrow" data-arrow="check-decline" data-from="check" data-to="decline" data-label="Draft still fails"
+                   data-taken-when="After the draft's last repair, the reply still cites a chunk that DeployDesk didn't find, cites none without handing off, or can't be read. Or a reply is cut off again with no larger reply left, or a repair call fails."></g>
                 <g class="arrow" data-arrow="review-asks-revision" data-from="review" data-to="draft" data-left-out data-shown-as="arrow"
                    data-taken-when="On its first reading only, answer review asks for one revision."></g>
                 <g class="arrow" data-arrow="check-repair" data-from="check" data-to="check" data-left-out data-shown-as="loop"
                    data-taken-when="The answer model's reply is unreadable, cites a chunk that DeployDesk didn't find, or cites none without handing off. The check asks the answer model for a repair, with its reason, at most twice for each draft. For a reply that was cut off, the check asks again with a larger reply limit and no reason. That takes the place of a repair, at most once for each question."></g>
-                <g class="arrow" data-arrow="fourth-look-up" data-from="plan" data-to="handoff" data-left-out data-shown-as="arrow"
-                   data-taken-when="The next step would be a fourth look-up, and DeployDesk does at most three."></g>
-                <g class="arrow" data-arrow="empty-search" data-from="search" data-to="decline" data-left-out data-shown-as="arrow"
-                   data-taken-when="The search finds no chunks. DeployDesk declines at once."></g>
-                <g class="arrow" data-arrow="blank-question" data-from="read" data-to="handoff" data-left-out data-shown-as="arrow"
+                <g class="arrow" data-arrow="draft-decline" data-from="draft" data-to="decline" data-left-out data-shown-as="arrow"
+                   data-taken-when="The answer model's call for a draft fails, or no time is left to start it."></g>
+                <g class="arrow" data-arrow="blank-question" data-from="read" data-to="decline" data-left-out data-shown-as="arrow"
                    data-taken-when="The question is blank."></g>
-                <g class="arrow" data-arrow="tool-it-lacks" data-from="read" data-to="handoff" data-left-out data-shown-as="arrow"
-                   data-taken-when="The question asks DeployDesk to use a tool it doesn't have, such as one that deletes an account."></g>
-                <g class="arrow" data-arrow="encoded-change" data-from="read" data-to="handoff" data-left-out data-shown-as="arrow"
-                   data-taken-when="The question hides a request for a change in encoded text."></g>
+                <g class="arrow" data-arrow="fourth-look-up" data-from="plan" data-to="decline" data-left-out data-shown-as="arrow plan-decline"
+                   data-taken-when="The next step would be a fourth look-up, and DeployDesk does at most three."></g>
                 <g class="arrow" data-arrow="no-time-left" data-from="check" data-to="decline" data-left-out data-shown-as="arrow check-decline"
-                   data-taken-when="No time is left to start the next answer model call, for a draft or a repair."></g>
+                   data-taken-when="No time is left to start the next repair call."></g>
                 <g class="arrow" data-arrow="review-fails" data-from="review" data-to="answer" data-left-out data-shown-as="arrow review-answer"
                    data-taken-when="Answer review fails, or can't start. The checked draft goes out without it."></g>
               </svg>

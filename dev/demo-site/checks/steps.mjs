@@ -693,9 +693,8 @@ export async function backLink(page) {
  */
 function plantData() {
   const others = {
-    "read-plan": ["read-ticket"], "read-ticket": ["read-plan", "blank-question"], "tool-it-lacks": ["blank-question"],
+    "read-plan": ["read-ticket"], "read-ticket": ["read-plan", "read-handoff"], "read-handoff": ["blank-question"],
     "plan-account": ["plan-search"], "plan-search": ["plan-draft"], "plan-draft": ["plan-account"],
-    "account-plan": ["account-check"], "account-check": ["account-plan"],
     "check-review": ["check-decline"], "review-answer": ["review-decline", "review-fails"], "review-decline": ["check-decline"],
   };
   const worded = arrow => Boolean(document.querySelector('template[data-template="ways"]')?.content.querySelector(`[data-arrow="${arrow}"]`));
@@ -758,7 +757,7 @@ const PLANTED = {
   every: ["The question on the page differs", "Prompt version on the page", "Arrows on the path"],
   ticket: ["The ticket request's action", "The ticket request's customer_id", "The arrow out of this step"],
   passes: ["The arrow out of pass 1", "The rule marked as deciding pass 1"],
-  record: ["The record's field plan", "The arrow out of this step"],
+  record: ["The record's field plan"],
   failed: ["The look-up's outcome"],
   draft: ["The chunks handed to the answer model", "The record's field plan", "The quoted message", "The draft's citations",
     "The draft's handoff choice", "The draft's confidence", "The step's tokens"],

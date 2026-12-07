@@ -200,7 +200,7 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
         words("p", draft.needs_handoff ? WORDS.draftHandsOff : WORDS.draftAnswers),
       ];
     },
-    check(visit, next) {
+    check(visit) {
       const replies = visit.result.checked_replies ?? [];
       const blocks = replies.length ? [] : [words("p", WORDS.nothingToCheck)];
       for (const reply of replies) {
@@ -212,10 +212,7 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
         }[reply.verdict] ?? WORDS.tagReason;
         blocks.push(labelled(WORDS.checkVerdict, reply.verdict),
           reply.repair_reason && labelled(reasonLabel, reply.repair_reason),
-          reply.handoff_reason && labelled(WORDS.handoffReason, reply.handoff_reason));
-      }
-      if (next?.step === "handoff" && !replies.some(reply => reply.handoff_reason) && trace.escalation_reason) {
-        blocks.push(labelled(WORDS.handoffReason, trace.escalation_reason));
+          reply.handoff_reason && labelled(WORDS.declineReason, reply.handoff_reason));
       }
       return blocks;
     },

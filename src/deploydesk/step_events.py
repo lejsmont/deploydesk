@@ -28,7 +28,6 @@ logger = logging.getLogger(__name__)
 
 # why: The player reads whole milliseconds. Check its playback times before changing the unit.
 _NANOSECONDS_PER_MILLISECOND = 1_000_000
-_SKIP_STEP = "skip step"
 
 StepEventListener = tuple[str, Callable[[StepEvent], None]]
 _RouteEvent = str | tuple[str, str] | None
@@ -68,29 +67,20 @@ STORYBOARD: _Storyboard = {
     "routes": {
         (START, "gate"): None,
         ("gate", "plan"): "read-plan",
-        ("gate", "validate"): _SKIP_STEP,
+        ("gate", "abstain"): "blank-question",
+        ("gate", END): {None: ("read-handoff", "handoff"), "ticket": ("read-ticket", "ticket")},
         ("plan", "act_tool"): "plan-account",
         ("plan", "act_retrieve"): "plan-search",
         ("plan", "generate"): "plan-draft",
-        ("plan", "validate"): _SKIP_STEP,
+        ("plan", "abstain"): {None: "plan-decline", "action_limit": "fourth-look-up"},
         # why: Send these after observation counts the finished look-up or search.
         ("act_tool", "observe"): "account-plan",
         ("act_retrieve", "observe"): "search-plan",
         ("observe", "plan"): None,
-        ("act_tool", "validate"): "account-check",
-        ("act_retrieve", "abstain"): "empty-search",
         ("generate", "validate"): "draft-check",
+        ("generate", "abstain"): "draft-decline",
         ("validate", "abstain"): {None: "check-decline", "request_deadline_exhausted": "no-time-left"},
         ("validate", "review"): "check-review",
-        # why: Pair each last arrow with its end step. Read and plan stops reach this route too.
-        ("validate", END): {
-            None: ("check-handoff", "handoff"),
-            "ticket": ("read-ticket", "ticket"),
-            "gate": ("blank-question", "handoff"),
-            "off_allowlist_tool_solicitation": ("tool-it-lacks", "handoff"),
-            "encoded_state_changing_payload": ("encoded-change", "handoff"),
-            "action_limit": ("fourth-look-up", "handoff"),
-        },
         ("review", END): {None: ("review-answer", "answer"), "review_skipped": ("review-fails", "answer")},
         ("review", "generate"): "review-asks-revision",
         ("review", "abstain"): "review-decline",
@@ -106,16 +96,14 @@ def _route_choice(source: str, target: str, state: _AnswerGraphState) -> str | N
     if target == "abstain":
         deficiency = state["deficiency"]
         if deficiency is None:
-            raise RuntimeError("decline route did not receive a check deficiency")
+            raise RuntimeError("decline route did not receive a deficiency")
         return deficiency.kind
     run = state["run"]
     if run is None:
         raise RuntimeError("end route did not receive an answer run")
     if source == "review":
         return "review_skipped" if run.trace.review_skipped else None
-    if run.answer.proposal_id is not None:
-        return "ticket"
-    return run.trace.escalation_reason
+    return "ticket" if run.answer.proposal_id is not None else None
 
 
 class StepEvents:
@@ -140,8 +128,6 @@ class StepEvents:
         route = STORYBOARD["routes"][source, node]
         if isinstance(route, dict):
             route = route.get(_route_choice(source, node, state), route[None])
-        if route == _SKIP_STEP:
-            return None
         previous = self.result
         if isinstance(route, tuple):
             arrow, end_step = route
@@ -201,7 +187,8 @@ class StepEvents:
         self._send(ArrowTakenEvent(
             **self._stamp(), arrow=arrow,
             look_up_record=result.look_up_record if arrow == "account-plan" else None,
-            draft=draft if arrow in {"draft-check", "check-review"} else None,
+            look_up_failure=result.look_up_failure if arrow == "account-plan" else None,
+            draft=draft if arrow in {"draft-check", "draft-decline", "check-review"} else None,
         ))
 
     def _stamp(self) -> _EventStamp:

@@ -102,7 +102,7 @@ def _arrows(report):
     ("model_handoff", "handoff-the-model-chose", ["read-plan", "plan-search", "search-plan",
      "plan-draft", "draft-check", "check-review", "review-answer"]),
     ("ticket", "ticket-request", ["read-ticket"]),
-    ("tool_it_lacks", None, ["tool-it-lacks"]),
+    ("tool_it_lacks", None, ["read-handoff"]),
 ])
 def test_routes_follow_expected_and_storyboard_arrows(row, commit, route, example, expected):
     """Each route the script rebuilds takes its arrows in run order.
@@ -227,7 +227,7 @@ def test_other_draft_route_stops(row, commit, field, value):
 @pytest.mark.parametrize("fault,expected", [
     ("step", "Unknown storyboard step: search"),
     ("arrow", "Unknown storyboard arrow or path: read-plan"),
-    ("path", "Unknown storyboard arrow or path: tool-it-lacks"),
+    ("handoff-arrow", "Unknown storyboard arrow or path: read-handoff"),
     ("endpoints", "Storyboard arrow read-plan does not join read to plan"),
 ])
 def test_storyboard_errors_stop(row, commit, fault, expected):
@@ -238,10 +238,10 @@ def test_storyboard_errors_stop(row, commit, fault, expected):
     board = copy.deepcopy(BOARD)
     if fault == "step":
         board["step"] = [item for item in board["step"] if item["id"] != "search"]
-    elif fault in {"arrow", "path"}:
-        key, name = ("arrow", "read-plan") if fault == "arrow" else ("path", "tool-it-lacks")
+    elif fault in {"arrow", "handoff-arrow"}:
+        key, name = ("arrow", "read-plan") if fault == "arrow" else ("arrow", "read-handoff")
         board[key] = [item for item in board[key] if item["id"] != name]
-        if fault == "path":
+        if fault == "handoff-arrow":
             row = _early(row, "off_allowlist_tool_solicitation")
     else:
         next(item for item in board["arrow"] if item["id"] == "read-plan")["to"] = "draft"

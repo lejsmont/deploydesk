@@ -135,12 +135,13 @@ def test_graph_cut_off_draft_spends_existing_repair_call_and_delivers_full_answe
 
 @pytest.mark.parametrize(("provider", "cutoff"), [("anthropic", "max_tokens"), ("openai", "length")])
 @pytest.mark.parametrize("max_steps", [1, 3])
-def test_graph_two_cut_off_replies_keep_handoff_reason_in_saved_case_and_logs(
+def test_graph_two_cut_off_replies_keep_decline_reason_in_saved_case_and_logs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture,
     provider: str, cutoff: str, max_steps: int,
 ) -> None:
-    """A larger cut-off reply ends at the real handoff, with its cause saved and logged."""
+    """A larger cut-off reply ends in a decline, with its cause saved and logged."""
 
+    caplog.set_level("INFO", logger="deploydesk.answer")
     client, create = _client(monkeypatch, provider, [("partial", cutoff)] * 2)
     run = answer_with_trace(
         "What is the policy?", client=client, retriever=_retrieve, max_parse_attempts=4,
@@ -149,11 +150,18 @@ def test_graph_two_cut_off_replies_keep_handoff_reason_in_saved_case_and_logs(
     assert create.call_count == 2
     assert run.answer.needs_escalation is True
     assert "too long to return in full" in run.answer.text
-    assert run.trace.final_decision == "escalated"
+    assert run.trace.final_decision == "abstained"
     assert run.trace.escalation_reason == "answer_truncated"
-    assert run.trace.deficiency is None
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "no_readable_reply"
     assert run.trace.model_calls["repair"].expanded_reply_calls == 1
-    assert run.trace.validation_verdicts == []
+    assert run.trace.validation_verdicts == ["validator_rejection", "abstained"]
+    assert any(
+        record.message == "answer_declined"
+        and record.reason == "answer_truncated"
+        and record.levelname == "INFO"
+        for record in caplog.records
+    )
     caplog.set_level("INFO", logger="deploydesk.obs")
     log_request_trace(query="What is the policy?", run=run, latency_ms=1.0,
                       request_id="test-request", prompt_version="test-version",
@@ -187,7 +195,7 @@ def test_unusable_output_keeps_parse_exhaustion_apart_from_cut_off_answer(respon
 
 
 @pytest.mark.parametrize("max_parse_attempts", [1, 2, 3])
-def test_cut_off_reply_without_remaining_repair_call_hands_off(max_parse_attempts: int) -> None:
+def test_cut_off_reply_without_remaining_repair_call_declines(max_parse_attempts: int) -> None:
     """A cut-off initial reply or final repair cannot add a call beyond its allowance."""
 
     client = Mock()

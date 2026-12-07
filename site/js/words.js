@@ -182,7 +182,8 @@ export const WORDS = {
   repairAsked: "It asked the answer model for a repair. Reason:",
   repairNoTime: "A repair was due, but no time was left to start it. Reason:",
   // Under a reply with the verdict "rejected": the check asks for no repair after it.
-  failedAfterLastRepair: "It failed the check, and no repair was left. Reason:",
+  failedAfterLastRepair: "The reply failed the check. Reason:",
+  declineReason: "DeployDesk declined. Recorded reason:",
   handoffReason: "Code handed the question off. Recorded reason:",
   reviewOff: "Answer review was off for this run, so the checked draft went straight out.",
   reviewVerdict: "Answer review's verdict:",

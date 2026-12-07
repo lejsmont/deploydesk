@@ -93,9 +93,15 @@ means = "On the account-plan arrow: the record the look-up returned."
 sent = true
 
 [[field]]
+name = "look_up_failure"
+events = ["arrow_taken"]
+means = "On the account-plan arrow: the outcome when the look-up found no usable record."
+sent = true
+
+[[field]]
 name = "draft"
 events = ["arrow_taken"]
-means = "On draft-check: the draft, or why there is none. On check-review: the draft that passed the check."
+means = "On draft-check: the draft, or why it can't be read. On draft-decline: why the draft call failed or couldn't start. On check-review: the draft that passed the check."
 sent = true
 
 [[field]]
@@ -124,7 +130,7 @@ step = "account"
 means = "Which record it looked up, whether the look-up worked, and the record it returned."
 saved = ["trace.tool_calls.name", "trace.tool_calls.args", "trace.tool_calls.outcome", "tool_evidence"]
 eval_row_lacks = true
-sent = ["result.look_up_record.data"]
+sent = ["result.look_up_record.data", "result.look_up_failure"]
 
 [[result]]
 step = "search"
@@ -145,7 +151,7 @@ sent = ["result.draft"]
 
 [[result]]
 step = "check"
-means = "The check's verdict, what was missing if anything, the reason for a handoff, and whether it asked for a repair."
+means = "The check's verdict: passed, repair, rejected, or no time left for a repair. A rejected reply carries the reason DeployDesk declined and why the reply failed the check."
 saved = ["trace.validation_verdicts", "trace.deficiency.kind", "trace.deficiency.detail", "trace.escalation_reason", "trace.model_calls.repair.application_calls"]
 sent = [
     "result.checked_replies.reply", "result.checked_replies.verdict",
@@ -165,8 +171,8 @@ saved = ["trace.final_decision", "answer.text", "answer.citations.chunk_id", "an
 
 [[result]]
 step = "decline"
-means = "That DeployDesk declined, and what was missing."
-saved = ["trace.final_decision", "trace.deficiency.kind", "trace.deficiency.detail", "answer.text"]
+means = "That DeployDesk declined, and why."
+saved = ["trace.final_decision", "trace.escalation_reason", "trace.deficiency.kind", "trace.deficiency.detail", "answer.text"]
 
 [[result]]
 step = "handoff"
@@ -193,6 +199,10 @@ saved = ["question", "answer.proposal_id"]
 eval_row_lacks = true
 
 [[carries]]
+arrow = "read-handoff"
+saved = ["trace.escalation_reason"]
+
+[[carries]]
 arrow = "plan-account"
 saved = ["trace.tool_calls.name", "trace.tool_calls.args"]
 
@@ -204,20 +214,20 @@ saved = ["trace.retrieval_steps.query"]
 arrow = "account-plan"
 saved = ["tool_evidence"]
 eval_row_lacks = true
-sent = ["look_up_record.data"]
+sent = ["look_up_record.data", "look_up_failure"]
 
 [[carries]]
 arrow = "search-plan"
 saved = ["trace.retrieval_steps.hits.chunk_id"]
 
 [[carries]]
-arrow = "account-check"
-saved = ["trace.tool_calls.outcome", "trace.escalation_reason"]
-
-[[carries]]
 arrow = "plan-draft"
 saved = ["question", "trace.retrieved_chunk_ids", "tool_evidence"]
 eval_row_lacks = true
+
+[[carries]]
+arrow = "plan-decline"
+saved = ["trace.escalation_reason", "trace.deficiency.kind", "trace.deficiency.detail"]
 
 [[carries]]
 arrow = "draft-check"
@@ -239,15 +249,7 @@ saved = ["trace.reviews.reason"]
 
 [[carries]]
 arrow = "check-decline"
-saved = ["trace.deficiency.kind", "trace.deficiency.detail"]
-
-[[carries]]
-arrow = "empty-search"
-saved = ["trace.deficiency.kind", "trace.deficiency.detail"]
-
-[[carries]]
-arrow = "check-handoff"
-saved = ["trace.escalation_reason"]
+saved = ["trace.escalation_reason", "trace.deficiency.kind", "trace.deficiency.detail"]
 
 [[carries]]
 arrow = "review-asks-revision"
@@ -267,12 +269,9 @@ arrow = "blank-question"
 saved = ["trace.escalation_reason"]
 
 [[carries]]
-arrow = "tool-it-lacks"
-saved = ["trace.escalation_reason"]
-
-[[carries]]
-arrow = "encoded-change"
-saved = ["trace.escalation_reason"]
+arrow = "draft-decline"
+saved = ["trace.escalation_reason", "trace.deficiency.detail"]
+sent = ["draft"]
 
 [[carries]]
 arrow = "no-time-left"

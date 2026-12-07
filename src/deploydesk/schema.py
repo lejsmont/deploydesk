@@ -26,6 +26,9 @@ RetrievalScoreMethod = Literal["reciprocal_rank_fusion"]
 ValidationVerdict = Literal["sufficient", "validator_rejection", "abstained"]
 EscalationReason = Literal[
     "gate",
+    "blank_question",
+    "empty_search",
+    "request_deadline_exhausted",
     "off_allowlist_tool_solicitation",
     "encoded_state_changing_payload",
     # why: Data dumps stored outside this repository may use this legacy reason, so keep parsing it.
@@ -43,6 +46,7 @@ EscalationReason = Literal[
     "review_rejected",
 ]
 ToolOutcome = Literal["ok", "not_found", "ambiguous", "stale", "unavailable", "timeout"]
+LookUpFailure = Literal["not_found", "ambiguous", "stale", "unavailable", "timeout"]
 ProposalStatus = Literal["pending", "rejected", "executed"]
 ProposalAuditEventType = Literal[
     "proposal_created",
@@ -197,7 +201,7 @@ class CheckedReply(BaseModel):
     """Show what the check did with one reply and the reasons that apply."""
 
     reply: DraftReply
-    verdict: Literal["repair", "passed", "rejected", "handoff", "no_time_left"]
+    verdict: Literal["repair", "passed", "rejected", "no_time_left"]
     repair_reason: RepairReason | None = None
     handoff_reason: CheckHandoffReason | None = None
 
@@ -211,6 +215,7 @@ class StepResult(BaseModel):
 
     ticket_request: TicketRequestContent | None = None
     look_up_record: LookUpRecord | None = None
+    look_up_failure: LookUpFailure | None = None
     search_rankings: list[SearchCandidateRank] | None = None
     draft: DraftReply | None = None
     checked_replies: list[CheckedReply] | None = None
@@ -260,6 +265,7 @@ class ArrowTakenEvent(_StepEventFields):
     event: Literal["arrow_taken"] = "arrow_taken"
     arrow: str
     look_up_record: LookUpRecord | None = None
+    look_up_failure: LookUpFailure | None = None
     draft: DraftReply | None = None
     repair_reason: RepairReason | None = None
 
@@ -374,16 +380,16 @@ class RetrievalStep(BaseModel):
     hits: list[RetrievedChunk]
 
 
+DeficiencyKind = Literal[
+    "unmet_subquestion", "missing_evidence", "request_deadline_exhausted",
+    "account_record_unreadable", "no_readable_reply", "action_limit", "blank_question",
+]
+
+
 class Deficiency(BaseModel):
-    """Typed evidence gap recorded when the runtime validator abstains.
+    """Record why DeployDesk declined, with the kind and a readable explanation."""
 
-    Attributes:
-        kind: Whether a sub-question remains unanswered or supporting evidence
-            is absent from retrieved context, or the request cannot start another model call.
-        detail: Safe operator-facing description of the unresolved gap.
-    """
-
-    kind: Literal["unmet_subquestion", "missing_evidence", "request_deadline_exhausted"]
+    kind: DeficiencyKind
     detail: str = Field(min_length=1)
 
 
@@ -452,7 +458,7 @@ class AnswerTrace(BaseModel):
             exception text is not saved.
         unreviewed_after_revision: Whether a later checked draft was delivered after its
             second review failed or could not start.
-        deficiency: Typed evidence gap when the graph abstains.
+        deficiency: The kind and explanation when DeployDesk declined.
         final_decision: Terminal loop decision: answered, escalated, or abstained.
         escalation_reason: Stable discriminator for a gate, injection, tool,
             limit, parse, client, or model-selected escalation. ``None`` means

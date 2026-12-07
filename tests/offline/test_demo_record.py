@@ -773,7 +773,7 @@ def test_page_only_stand_in_reaches_the_real_look_up_without_a_model_call(
     assert len(recording.tool_evidence) == 1
     assert recording.tool_evidence[0] == recording.trace.tool_calls[0].model_dump()
     assert [event.arrow for event in recording.events if isinstance(event, ArrowTakenEvent)] == [
-        "read-plan", "plan-account", "account-check", "check-handoff",
+        "read-plan", "plan-account", "account-plan", "plan-decline",
     ]
 
 

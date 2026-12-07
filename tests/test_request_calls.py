@@ -173,7 +173,7 @@ def test_graph_deadline_stops_before_call_through_terminal_abstain(
     assert run.trace.final_decision == "abstained"
     assert run.trace.deficiency.kind == "request_deadline_exhausted"
     assert run.trace.validation_verdicts[-1] == "abstained"
-    assert run.trace.escalation_reason is None
+    assert run.trace.escalation_reason == "request_deadline_exhausted"
     assert run.trace.act_observe_iterations == 1
 
 

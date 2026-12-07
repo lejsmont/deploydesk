@@ -857,22 +857,37 @@ export async function proveHome(browser, base, withPage, expectFailure) {
   console.log(`Round trips that opened no deep dive of the site failed as expected: ${unopened(search, new Set()).join(" | ")}`);
   // why: no planted page holds a loop. So the Back check runs on the home page, with a Back
   // planted there that changes the step's number and nothing else. The check must then name
-  // every part that still shows the later step. It runs on a question that ends on a
-  // left-out path within the check's steps, so that the answer and the path are among them.
+  // every part that still shows the later step. A blank question's path is left out of the
+  // picture, so use that path to check that Back puts the path and the reply away.
   // why: at the widest screen, because a tag fits beside more arrows there.
-  /** Return the first question in the page's list that ends on a left-out path within the Back check's steps. */
-  async function endsOnLeftOutPath(page) {
+  /** Give a short recording the blank question's ending for the two proofs below. */
+  async function plantLeftOutPath(page) {
     await ready(page);
-    const leftOut = await page.$$eval("[data-arrow][data-left-out]", paths => paths.map(path => path.dataset.arrow));
     const short = (await offeredBy(page)).map(id => recordings.get(id)).find(recording => {
-      const visits = recording ? visitsOf(recording) : [];
-      return visits.length >= 2 && visits.length <= BACK_FROM && leftOut.includes(visits.at(-1).arrow?.arrow);
+      return recording && visitsOf(recording).length === 2;
     });
-    if (!short) throw new Error(`The proofs of Back and of a choice need a question that ends on a left-out path within ${BACK_FROM} steps`);
+    if (!short) throw new Error("The proofs of Back and of a choice need a recording with two steps.");
+    await page.evaluateOnNewDocument(id => {
+      const fetchRecording = window.fetch;
+      window.fetch = async (...request) => {
+        const response = await fetchRecording(...request);
+        const url = new URL(String(request[0]), location.href);
+        if (url.pathname !== `/data/recordings/${id}.json`) return response;
+        const recording = await response.json();
+        for (const event of recording.events) {
+          if (event.event === "arrow_taken") event.arrow = "blank-question";
+          else if (event.step !== "read") event.step = "decline";
+        }
+        recording.trace.final_decision = "abstained";
+        recording.trace.escalation_reason = "blank_question";
+        recording.trace.deficiency = {kind: "blank_question", detail: "The question is blank."};
+        return new Response(JSON.stringify(recording), {headers: {"content-type": "application/json"}});
+      };
+    }, short.question.id);
     return short.question.id;
   }
   const stale = await withPage(browser, `${base}/`, {width: WIDTHS.at(-1)}, withPolicy(async page => {
-    const short = await endsOnLeftOutPath(page);
+    const short = await plantLeftOutPath(page);
     await page.evaluateOnNewDocument(selector => {
       document.addEventListener("click", event => {
         if (!event.target.closest(selector)) return;
@@ -897,7 +912,7 @@ export async function proveHome(browser, base, withPage, expectFailure) {
   // among the parts left over. The check must name every one. Then a question plays, and the
   // planted choice doesn't stop it. The check must say that too.
   const leftOver = await withPage(browser, `${base}/`, {width: WIDTHS.at(-1)}, withPolicy(async page => {
-    const short = await endsOnLeftOutPath(page);
+    const short = await plantLeftOutPath(page);
     const [next] = (await offeredBy(page)).filter(id => id !== short);
     await page.evaluateOnNewDocument(selector => {
       document.addEventListener("change", event => {

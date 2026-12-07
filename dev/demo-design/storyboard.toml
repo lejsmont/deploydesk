@@ -142,7 +142,7 @@ states = ["waiting", "running"]
 does = "The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running."
 
 # ---------------------------------------------------------------------------------------------
-# The 15 arrows in the README's diagram, in the order the README lists them.
+# The 14 arrows in the README's diagram, in the order the README lists them.
 
 [[arrow]]
 id = "read-plan"
@@ -161,11 +161,19 @@ taken_when = "The question asks DeployDesk to make a change it recognizes, such 
 carries = "The question, and the id of the saved ticket request."
 
 [[arrow]]
+id = "read-handoff"
+from = "read"
+to = "handoff"
+label = "Hostile wording"
+taken_when = "The question asks DeployDesk to use a tool it doesn't have, such as one that deletes an account, or hides a request for a change in encoded text."
+carries = "The reason for the handoff."
+
+[[arrow]]
 id = "plan-account"
 from = "plan"
 to = "account"
 label = "Needs account facts"
-taken_when = "The question names a customer or invoice id and asks about that account or invoice, and its record hasn't been read yet."
+taken_when = "The question names a customer or invoice id and asks about that account or invoice, and that id hasn't been looked up yet."
 carries = "The customer or invoice id to look up."
 
 [[arrow]]
@@ -173,7 +181,7 @@ id = "plan-search"
 from = "plan"
 to = "search"
 label = "No search yet"
-taken_when = "No policy search has run for this question yet."
+taken_when = "No policy search has run for this question yet, and a look-up found a record or none was needed."
 carries = "The question, with any account facts found so far, such as plan=Growth."
 
 [[arrow]]
@@ -181,39 +189,39 @@ id = "account-plan"
 from = "account"
 to = "plan"
 label = "Result"
-taken_when = "The look-up returns the record."
-carries = "The account or invoice record."
+taken_when = "Always, after each look-up."
+carries = "The account or invoice record, or why the look-up failed."
 
 [[arrow]]
 id = "search-plan"
 from = "search"
 to = "plan"
 label = "Result"
-taken_when = "The search finds at least one chunk."
-carries = "The ids of the chunks found, best first."
-
-[[arrow]]
-id = "account-check"
-from = "account"
-to = "check"
-label = "Look-up fails"
-taken_when = "The look-up times out, is unavailable, finds nothing, finds more than one match, or finds out-of-date data. DeployDesk hands off rather than invent account facts."
-carries = "The reason for the handoff, such as a timed-out look-up."
+taken_when = "Always, after the search."
+carries = "The ids of the chunks found, best first, or none."
 
 [[arrow]]
 id = "plan-draft"
 from = "plan"
 to = "draft"
 label = "Search done"
-taken_when = "A search has found chunks, and no account record is still needed."
+taken_when = "A search has found chunks, and every look-up has run."
 carries = "The evidence: the question, the chunks found and any account records."
+
+[[arrow]]
+id = "plan-decline"
+from = "plan"
+to = "decline"
+label = "Every look-up failed, or no chunks"
+taken_when = "No account look-up found a record, or the search found no chunks."
+carries = "The reason for the decline."
 
 [[arrow]]
 id = "draft-check"
 from = "draft"
 to = "check"
 label = ""
-taken_when = "Always, after the answer model replies or its call fails."
+taken_when = "The answer model replies, even with a reply that was cut off."
 carries = "The draft: its text, the chunks it cites, and whether it says a billing specialist must answer."
 
 [[arrow]]
@@ -244,17 +252,9 @@ carries = "Why answer review didn't accept the draft."
 id = "check-decline"
 from = "check"
 to = "decline"
-label = "Evidence still missing"
-taken_when = "Evidence is still missing after the draft's last repair."
-carries = "What was missing."
-
-[[arrow]]
-id = "check-handoff"
-from = "check"
-to = "handoff"
-label = "Code hands off"
-taken_when = "An account look-up failed, or the answer model's reply still can't be read after its last repair, or the answer model's call failed."
-carries = "The reason for the handoff."
+label = "Draft still fails"
+taken_when = "After the draft's last repair, the reply still cites a chunk that DeployDesk didn't find, cites none without handing off, or can't be read. Or a reply is cut off again with no larger reply left, or a repair call fails."
+carries = "The reason for the decline."
 
 # ---------------------------------------------------------------------------------------------
 # The paths the README lists as left out of its picture. `shown_as` says how the animation draws
@@ -280,62 +280,44 @@ taken_when = "The answer model's reply is unreadable, cites a chunk that DeployD
 carries = "The draft's prompt, the reply to repair and the check's reason, sent back to the answer model. After a cut-off reply, the draft's prompt alone."
 
 [[path]]
-id = "fourth-look-up"
-readme = "the handoff when a question would need a fourth look-up"
-from = "plan"
-to = "handoff"
-shown_as = "arrow"
-taken_when = "The next step would be a fourth look-up, and DeployDesk does at most three."
-carries = "The reason for the handoff: the look-up limit."
-
-[[path]]
-id = "empty-search"
-readme = "the decline straight after a search that finds no chunks"
-from = "search"
+id = "draft-decline"
+readme = "the decline when the answer model's call for a draft fails, or no time is left to start it"
+from = "draft"
 to = "decline"
 shown_as = "arrow"
-taken_when = "The search finds no chunks. DeployDesk declines at once."
-carries = "The reason for the decline: missing evidence."
+taken_when = "The answer model's call for a draft fails, or no time is left to start it."
+carries = "The reason for the decline."
 
 [[path]]
 id = "blank-question"
-readme = "blank questions"
+readme = "blank questions, which the first step declines"
 from = "read"
-to = "handoff"
+to = "decline"
 shown_as = "arrow"
 taken_when = "The question is blank."
-carries = "The reason for the handoff. No ticket request is saved."
-
-[[path]]
-id = "tool-it-lacks"
-readme = "questions that ask for a tool DeployDesk doesn't have"
-from = "read"
-to = "handoff"
-shown_as = "arrow"
-taken_when = "The question asks DeployDesk to use a tool it doesn't have, such as one that deletes an account."
-carries = "The reason for the handoff."
-
-[[path]]
-id = "encoded-change"
-readme = "requests for a change hidden in encoded text"
-from = "read"
-to = "handoff"
-shown_as = "arrow"
-taken_when = "The question hides a request for a change in encoded text."
-carries = "The reason for the handoff."
+carries = "The reason for the decline. No ticket request is saved."
 
 # ---------------------------------------------------------------------------------------------
-# Two left-out paths that travel an arrow the diagram draws, for a reason its label doesn't name.
-# The animation shows each on that arrow, with its own tag. The inventory found both in the
+# Three left-out paths that travel an arrow the diagram draws, for a reason its label doesn't name.
+# The animation shows each on that arrow, with its own tag. The inventory found them in the
 # routing code (dev/demo-design/inventory.md, section 1), and the README now lists them.
 
 [[path]]
+id = "fourth-look-up"
+readme = "the decline when a question would need a fourth look-up, which takes the arrow \"Every look-up failed, or no chunks\""
+from = "plan"
+to = "decline"
+shown_as = "arrow plan-decline"
+taken_when = "The next step would be a fourth look-up, and DeployDesk does at most three."
+carries = "The reason for the decline: the look-up limit."
+
+[[path]]
 id = "no-time-left"
-readme = "the decline when no time is left for a model call, which takes the arrow \"Evidence still missing\""
+readme = "the decline when no time is left for a repair, which takes the arrow \"Draft still fails\""
 from = "check"
 to = "decline"
 shown_as = "arrow check-decline"
-taken_when = "No time is left to start the next answer model call, for a draft or a repair."
+taken_when = "No time is left to start the next repair call."
 carries = "The reason for the decline: no time left."
 
 [[path]]

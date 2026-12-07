@@ -361,24 +361,24 @@ flowchart LR
   check["Check the result"]
   review["Review, if switched on"]
   answer(["Answer, or a handoff<br>that the draft wrote"])
-  decline(["Decline"])
   handoff(["Hand off"])
   ticket(["Hand off, with a<br>saved ticket request"])
+  decline(["Decline"])
 
   read -. "A question" .-> plan
   read -. "A request<br>for a change" .-> ticket
+  read -. "Hostile wording" .-> handoff
   plan -. "Needs account facts" .-> account
+  plan -. "Every look-up failed,<br>or no chunks" .-> decline
   plan -. "No search yet" .-> search
-  account -. "Result" .-> plan
+  account -- "Result" --> plan
   search -- "Result" --> plan
-  account -. "Look-up fails" .-> check
   plan -. "Search done" .-> draft
-  draft --> check
+  draft -.-> check
   check -. "Checked draft" .-> review
-  review -. "Accepted, or<br>review off" .-> answer
+  check -. "Draft still fails" .-> decline
   review -. "Not enough evidence,<br>or no try left" .-> decline
-  check -. "Evidence still missing" .-> decline
-  check -. "Code hands off" .-> handoff
+  review -. "Accepted, or<br>review off" .-> answer
 
   classDef planning fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
   classDef doing    fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
@@ -436,16 +436,13 @@ flowchart LR
 To stay readable, the picture leaves out:
 
 - review's return arrow, and the check's repairs;
-- the handoff when a question would need a fourth look-up;
-- the decline when no time is left for a model call, which takes the arrow "Evidence still
-  missing";
-- the decline straight after a search that finds no chunks;
+- the decline when a question would need a fourth look-up, which takes the arrow "Every
+  look-up failed, or no chunks";
+- the decline when the answer model's call for a draft fails, or no time is left to start it;
+- the decline when no time is left for a repair, which takes the arrow "Draft still fails";
 - a checked draft that goes out without answer review, because review failed or couldn't start,
   which takes the arrow "Accepted, or review off";
-- the other questions that the first step hands off:
-  - blank questions;
-  - questions that ask for a tool DeployDesk doesn't have;
-  - requests for a change hidden in encoded text.
+- blank questions, which the first step declines.
 
 ## What I'd improve next
 
