@@ -121,7 +121,7 @@
                 </li>
                 <li class="step" data-step="check" data-kind="check">
                   <a class="step-link" href="/steps/check/"><span class="step-name">Check the result</span></a>
-                  <p class="step-does">Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for one repair.</p>
+                  <p class="step-does">Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for up to two repairs.</p>
                 </li>
                 <li class="step" data-step="review" data-kind="check">
                   <a class="step-link" href="/steps/review/"><span class="step-name">Review, if switched on</span></a>
@@ -145,7 +145,7 @@
                   <p class="step-does">The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running.</p>
                 </li>
               </ol>
-              <!-- The arrows lie over the steps. The first 15 are always drawn. The 9 marked
+              <!-- The arrows lie over the steps. The first 14 are always drawn. The 9 marked
                    data-left-out are the paths the picture leaves out, and each is shown only
                    when a question takes it. A screen reader skips this layer: the live region
                    and the caption below say what it shows. -->
@@ -162,13 +162,12 @@
                 <g class="arrow" data-arrow="check-review" data-from="check" data-to="review" data-label="Checked draft"></g>
                 <g class="arrow" data-arrow="review-answer" data-from="review" data-to="answer" data-label="Accepted, or review off"></g>
                 <g class="arrow" data-arrow="review-decline" data-from="review" data-to="decline" data-label="Not enough evidence, or no try left"></g>
-                <g class="arrow" data-arrow="check-plan" data-from="check" data-to="plan" data-label="Evidence missing, drafts left"></g>
                 <g class="arrow" data-arrow="check-decline" data-from="check" data-to="decline" data-label="Evidence still missing"></g>
                 <g class="arrow" data-arrow="check-handoff" data-from="check" data-to="handoff" data-label="Code hands off"></g>
                 <g class="arrow" data-arrow="review-asks-revision" data-from="review" data-to="draft" data-left-out data-shown-as="arrow"
-                   data-taken-when="On its first reading only, answer review asks for one revision, while a draft call is left."></g>
+                   data-taken-when="On its first reading only, answer review asks for one revision."></g>
                 <g class="arrow" data-arrow="check-repair" data-from="check" data-to="check" data-left-out data-shown-as="loop"
-                   data-taken-when="The answer model's reply is unreadable, is cut off, or cites a chunk that DeployDesk didn't find. The check asks the answer model once more. A cut-off reply is asked for again with a larger reply limit."></g>
+                   data-taken-when="The answer model's reply is unreadable, cites a chunk that DeployDesk didn't find, or cites none without handing off. The check asks the answer model for a repair, with its reason, at most twice for each draft. For a reply that was cut off, the check asks again with a larger reply limit and no reason. That takes the place of a repair, at most once for each question."></g>
                 <g class="arrow" data-arrow="fourth-look-up" data-from="plan" data-to="handoff" data-left-out data-shown-as="arrow"
                    data-taken-when="The next step would be a fourth look-up, and DeployDesk does at most three."></g>
                 <g class="arrow" data-arrow="empty-search" data-from="search" data-to="decline" data-left-out data-shown-as="arrow"

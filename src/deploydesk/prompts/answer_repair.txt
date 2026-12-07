@@ -1,5 +1,6 @@
 @{prompt}
 
-The previous response could not be parsed or cited chunks outside the context. Return valid JSON only and cite only chunk ids shown in the context.
+The previous response failed a check: @{reason}
+Return valid JSON only, in the shape asked for above, and cite only chunk ids shown in the context.
 Previous response:
 @{raw_response}

@@ -696,7 +696,7 @@ function plantData() {
     "read-plan": ["read-ticket"], "read-ticket": ["read-plan", "blank-question"], "tool-it-lacks": ["blank-question"],
     "plan-account": ["plan-search"], "plan-search": ["plan-draft"], "plan-draft": ["plan-account"],
     "account-plan": ["account-check"], "account-check": ["account-plan"],
-    "check-review": ["check-plan"], "review-answer": ["review-decline", "review-fails"], "review-decline": ["check-decline"],
+    "check-review": ["check-decline"], "review-answer": ["review-decline", "review-fails"], "review-decline": ["check-decline"],
   };
   const worded = arrow => Boolean(document.querySelector('template[data-template="ways"]')?.content.querySelector(`[data-arrow="${arrow}"]`));
   const other = arrow => {

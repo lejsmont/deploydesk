@@ -181,12 +181,12 @@ def test_unusable_output_keeps_parse_exhaustion_apart_from_cut_off_answer(respon
 
     client = Mock()
     client.generate.side_effect = responses
-    run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve)
+    run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve, max_parse_attempts=2)
     assert run.trace.escalation_reason == "parse_budget_exhausted"
     assert client.generate.call_count == 2
 
 
-@pytest.mark.parametrize("max_parse_attempts", [1, 2])
+@pytest.mark.parametrize("max_parse_attempts", [1, 2, 3])
 def test_cut_off_reply_without_remaining_repair_call_hands_off(max_parse_attempts: int) -> None:
     """A cut-off initial reply or final repair cannot add a call beyond its allowance."""
 
@@ -201,17 +201,22 @@ def test_cut_off_reply_without_remaining_repair_call_hands_off(max_parse_attempt
     assert run.trace.model_calls["repair"].expanded_reply_calls == 0
 
 
-def test_larger_reply_limit_is_used_only_once_across_evidence_retries() -> None:
-    """A later draft cut off after an evidence search cannot receive a second larger call."""
+def test_larger_reply_limit_is_used_only_once_across_draft_and_revision() -> None:
+    """A revision that is cut off cannot spend a larger call already used for the draft."""
 
     client = Mock()
     client.generate.side_effect = [
-        LLMTruncationError("cut off"), _reply().replace("policy::part", "missing::part"),
+        LLMTruncationError("cut off"), _reply(),
         LLMTruncationError("cut off again"),
     ]
-    run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve, max_steps=2)
+    reviewer = Mock(
+        usage=LLMUsage(input_tokens=10, output_tokens=3),
+        generate=Mock(return_value='{"verdict":"revise","critique":"Check the policy.","cited_chunk_ids":[]}'),
+    )
+    run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve, reviewer_client=reviewer)
     assert run.trace.escalation_reason == "answer_truncated"
     assert client.generate.call_count == 3
+    assert run.trace.model_calls["draft"].application_calls == 2
     assert run.trace.model_calls["repair"].expanded_reply_calls == 1
     assert sum("max_output_tokens" in c.kwargs for c in client.generate.call_args_list) == 1
 

@@ -319,7 +319,7 @@ def test_architecture_doc_agent_graph_matches_compiled_topology() -> None:
     drawn_nodes = set(re.findall(r"^  (\w+)\(", block, flags=re.MULTILINE))
     expected_nodes = set(_build_answer_graph().get_graph().nodes) - {"__start__", "__end__"}
     assert drawn_nodes == expected_nodes | {TERMINAL_NODE}
-    assert len(_graph_edges(block)) == 20
+    assert len(_graph_edges(block)) == 19
     # why: Every graph class needs explicit light text over its dark fill in both themes.
     classes = re.findall(r"^  classDef .+$", block, flags=re.MULTILINE)
     assert len(classes) == 4

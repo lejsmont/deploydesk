@@ -277,21 +277,21 @@
 /* ------------------------------------------------------------------------------------- */
 /* The picture of the repetition limits */
 
-/* Five steps on one line, from top to bottom, and four loops on them. Two lanes at the right
- * hold the arrows of the two loops that lead back up to an earlier step.
+/* Five steps on one line, from top to bottom, and three loops on them. A lane at the right
+ * holds the arrow of the one loop that leads back up to an earlier step.
  * The picture is a grid. Each row has a name: a step's row holds its sign, and a loop's row
- * holds the loop's words. The first column holds the steps and the words, and each of the
- * other two is one lane.
+ * holds the loop's words. The first column holds the steps and the words, and the second is
+ * the lane.
  * - --arm: how far from the left edge the line through the steps runs.
  * - --indent: where a loop's words start, to the right of that line.
- * - --lane: a lane's width.
+ * - --lane: the lane's width.
  * - --head: an arrow's head.
  * - --hook: how far below a sign's top an arrow meets its side. It is half the height of a
  *   sign with its name on one line.
  * - --rise: the room above a step, which holds the head of the line that leads to it.
  * - --sign: a sign's width. Every sign has the same width, as on the home page's loop.
  * - --touch: the room between a loop's words and its arrow.
- * why: the line, the lanes and the heads are counted in the line's width, in pixels, as the
+ * why: the line, the lane and the heads are counted in the line's width, in pixels, as the
  * look's line widths are. So they take no more of a phone's width when the text is enlarged.
  * why: --sign is measured. The name "Review, if switched on" needs 13.85 times the size of a
  * sign's text to stand on one line, so 14 times holds it. The last step's name is longer,
@@ -309,10 +309,10 @@
   --sign: calc(var(--s-1) * 14);
   --touch: calc(var(--s-1) / 4);
   display: grid;
-  grid-template-columns: [flow] minmax(0, 1fr) [inner] var(--lane) [outer] var(--lane) [edge];
+  grid-template-columns: [flow] minmax(0, 1fr) [lane] var(--lane) [edge];
   grid-template-rows:
-    [plan] auto [look-ups] auto [draft] auto [check] auto [repair] auto [drafts] auto
-    [drafts-exit] auto [review] auto [revision] auto [revision-exit] auto [answer] auto [end];
+    [plan] auto [look-ups] auto [draft] auto [check] auto [repair] auto
+    [review] auto [revision] auto [revision-exit] auto [answer] auto [end];
   max-inline-size: var(--measure);
 }
 .loops p { max-inline-size: none; }
@@ -333,13 +333,14 @@
 }
 .loops .way-to > .station { overflow-wrap: normal; }
 
-/* The narrow form: the line through the steps, the lanes and a sign's own padding take less
+/* The narrow form: the line through the steps, the lane and a sign's own padding take less
  * room, so that no word of a step's name breaks. A way out's arrow is its head alone, as
  * large as the picture's other heads, and stands one --touch before its sign.
- * why: measured on a phone 320 px wide with text twice as large. The row of a way out is
- * 196 px wide there, and the sign "Decline" takes 169 px of it. The arrow as drawn in the
- * wide form, with the room after it, takes 75 px, so the sign's name broke inside a word.
- * The head with its room takes 19 px. Measure again when a way out leads to another step.
+ * why: measured on a phone 320 px wide with text twice as large. The narrowest row of a way
+ * out, in the loop of the repair, is 196 px wide there, and the sign "Decline" takes 169 px
+ * of it. The arrow as drawn in the wide form, with the room after it, takes 75 px, so
+ * "Decline" would no longer fit on the row: the sign breaks only at spaces. The head with its room takes 20 px. Measure again
+ * when a way out leads to another step, or a loop gains one.
  * why: a query can't change the element it measures, so the picture around the grid is the
  * container. A query can't read a custom property either, so 12rem is written out. Counted
  * in rem, it is about 12 characters of body text on a line. A phone 320 px wide gets this
@@ -367,7 +368,7 @@
 /* The line through the steps. It runs behind every sign, from the first to the last. */
 .loops::before {
   content: "";
-  grid-area: plan / flow / end / inner;
+  grid-area: plan / flow / end / lane;
   justify-self: start;
   margin-inline-start: var(--arm);
   inline-size: var(--edge-width);
@@ -385,7 +386,7 @@
 .at[data-row="check"] { grid-row: check; }
 .at[data-row="review"] { grid-row: review; }
 .at[data-row="answer"] { grid-row: answer; }
-/* why: a sign leaves the room of one head at its right, where an arrow from a lane ends. */
+/* why: a sign leaves the room of one head at its right, where the arrow from the lane ends. */
 .at > .station {
   display: flex;
   inline-size: min(100% - var(--head), var(--sign));
@@ -448,24 +449,51 @@
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
-/* The loop of the repair: an arrow that leaves the sign above it and turns back into it.
- * The words stand at its right. */
+/* The loop of the repair. Its arrow has two parts.
+ * - The turn leaves the sign above it and comes straight back into it. The words stand at
+ *   its right.
+ * - The stem is the line that the turn leaves the sign by. It runs on down, past the ways
+ *   out, which stand at its right, one under the other.
+ * So the turn reads as the repair, and the stem as the way a question takes when no repair
+ * is left. */
 [data-loop="repair"] {
   --overhang: calc((var(--head) - var(--edge-width)) / 2);
   grid-area: repair / flow;
   display: grid;
   grid-template-columns: calc(var(--head) * 2 + var(--overhang)) minmax(0, 1fr);
   column-gap: var(--touch);
-  align-items: start;
-  margin-inline: var(--indent) var(--head);
-  padding-block-end: var(--s-2);
+  position: relative;
+  margin: 0 var(--head) var(--s-2) var(--indent);
 }
 [data-loop="repair"] > p { margin-inline: 0; }
+[data-loop="repair"] > [data-loop-words] {
+  grid-column: 2;
+  min-block-size: calc(var(--head) * 2);
+}
+/* why: a way out starts one --touch from the stem, not from the turn. So it has the loop's
+ * whole width but the stem's. On a phone 320 px wide with text twice as large, the room at
+ * the right of the turn is too narrow for the sign "Decline" beside its arrow. */
+[data-loop="repair"] > [data-loop-exit] {
+  grid-column: 1 / -1;
+  margin-inline-start: calc(var(--edge-width) + var(--touch));
+  padding-block-start: var(--s-3);
+}
 /* why: the head is wider than the line it ends, and reaches past the line by --overhang.
  * The arrow's box holds the head too, so the words stand one --touch from the head. */
 .turn {
   position: relative;
+  grid-area: 1 / 1;
   block-size: calc(var(--head) * 2);
+}
+/* why: the stem is set against the loop's own edges, not in a row of its grid. So it is as
+ * tall as the words and every way out together, however many ways out the loop holds. The
+ * room under the loop is a margin, so the stem ends with the last way out. */
+.stem {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--edge-width);
+  background: var(--line);
 }
 .turn::before {
   content: "";
@@ -485,53 +513,58 @@
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
-/* The two loops that lead back up to an earlier step. Each spans the rows from that step's
- * down to its own way out, and takes the rows and columns of the picture's grid.
+/* The loop that leads back up to an earlier step: the revision. It spans the rows from that
+ * step's down to its own way out, and takes the rows and columns of the picture's grid.
  * - The branch leaves the line through the steps, under the loop's words, and runs to the
- *   loop's lane.
+ *   lane.
  * - The rise runs up the lane.
  * - The arm runs from the lane to the side of the earlier step's sign, and ends in a head.
- * - The way out stands in a row of its own, under the branch.
- * The loop of the new drafts takes the outer lane, and that of the revision the inner one. */
-[data-loop="drafts"] { grid-area: plan / flow / review / edge; }
-[data-loop="revision"] { grid-area: draft / flow / answer / outer; }
-:is([data-loop="drafts"], [data-loop="revision"]) {
+ * - The way out stands in a row of its own, under the branch. */
+[data-loop="revision"] {
+  grid-area: draft / flow / answer / edge;
   display: grid;
   grid-template: subgrid / subgrid;
 }
-:is([data-loop="drafts"], [data-loop="revision"]) > p { grid-column: flow; }
+[data-loop="revision"] > p { grid-column: flow; }
 /* why: the words end one --touch above the branch, which lies along the bottom of their
  * row. */
-:is([data-loop="drafts"], [data-loop="revision"]) > [data-loop-words] {
+[data-loop="revision"] > [data-loop-words] {
+  grid-row: revision;
   padding-block: var(--s-3) calc(var(--touch) + var(--edge-width));
 }
 /* why: the way out starts one --touch below the branch, which lies along the top of its
  * row. */
-:is([data-loop="drafts"], [data-loop="revision"]) > [data-loop-exit] { padding-block-start: var(--touch); }
-[data-loop="drafts"] > [data-loop-words] { grid-row: drafts; }
-[data-loop="drafts"] > [data-loop-exit] { grid-row: drafts-exit; }
-[data-loop="revision"] > [data-loop-words] { grid-row: revision; }
-[data-loop="revision"] > [data-loop-exit] { grid-row: revision-exit; }
-/* why: a line in a lane is as wide as the look's edge, and lies in the middle of the lane.
- * A branch or an arm ends at that line's far side, so the corner is filled. */
+[data-loop="revision"] > [data-loop-exit] {
+  grid-row: revision-exit;
+  padding-block-start: var(--touch);
+}
+/* why: the line in the lane is as wide as the look's edge, and lies in the middle of the
+ * lane. The branch and the arm end at that line's far side, so the corner is filled. */
 .branch, .arm {
   block-size: var(--edge-width);
   margin-inline-end: calc((var(--lane) - var(--edge-width)) / 2);
   background: var(--line);
 }
 .branch {
-  position: relative;
+  grid-area: revision / flow / revision-exit / edge;
   align-self: end;
   margin-inline-start: var(--arm);
 }
 .rise {
+  grid-area: draft / lane / revision-exit / edge;
   justify-self: center;
+  margin-block-start: calc(var(--rise) + var(--hook) - var(--edge-width) / 2);
   inline-size: var(--edge-width);
   background: var(--line);
 }
+/* why: the arm starts one head to the right of the sign, whose width is that of every sign:
+ * all of the first column but the room of one head, or --sign. */
 .arm {
   position: relative;
+  grid-area: draft / flow / check / edge;
   align-self: start;
+  margin-block-start: calc(var(--rise) + var(--hook) - var(--edge-width) / 2);
+  margin-inline-start: calc(min(100% - var(--lane) - var(--head), var(--sign)) + var(--head) - var(--border-thin));
 }
 .arm::before {
   content: "";
@@ -543,42 +576,6 @@
   background: var(--line);
   translate: 0 -50%;
   clip-path: polygon(100% 0, 0 50%, 100% 100%);
-}
-[data-loop="drafts"] .branch { grid-area: drafts / flow / drafts-exit / edge; }
-[data-loop="drafts"] .rise {
-  grid-area: plan / outer / drafts-exit / edge;
-  margin-block-start: calc(var(--hook) - var(--edge-width) / 2);
-}
-/* why: an arm starts one head to the right of the sign, whose width is that of every sign:
- * all of the first column but the room of one head, or --sign. */
-[data-loop="drafts"] .arm {
-  grid-area: plan / flow / look-ups / edge;
-  margin-block-start: calc(var(--hook) - var(--edge-width) / 2);
-  margin-inline-start: calc(min(100% - var(--lane) * 2 - var(--head), var(--sign)) + var(--head) - var(--border-thin));
-}
-[data-loop="revision"] .branch { grid-area: revision / flow / revision-exit / outer; }
-[data-loop="revision"] .rise {
-  grid-area: draft / inner / revision-exit / outer;
-  margin-block-start: calc(var(--rise) + var(--hook) - var(--edge-width) / 2);
-}
-[data-loop="revision"] .arm {
-  grid-area: draft / flow / check / outer;
-  margin-block-start: calc(var(--rise) + var(--hook) - var(--edge-width) / 2);
-  margin-inline-start: calc(min(100% - var(--lane) - var(--head), var(--sign)) + var(--head) - var(--border-thin));
-}
-/* Where the branch of the new drafts crosses the inner lane, it passes over that lane's
- * line: a short piece of the branch, with a strip of the page's colour above it and below
- * it, breaks the line.
- * why: two lines that only cross would read as one line that forks. */
-[data-loop="drafts"] .branch { z-index: 1; }
-[data-loop="drafts"] .branch::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: calc(var(--lane) - var(--border-thin));
-  inline-size: calc(var(--edge-width) + var(--border-thin) * 2);
-  background: var(--line);
-  box-shadow: 0 var(--edge-width) 0 var(--bg), 0 calc(var(--edge-width) * -1) 0 var(--bg);
 }
 
 /* ------------------------------------------------------------------------------------- */

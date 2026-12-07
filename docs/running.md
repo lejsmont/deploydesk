@@ -145,7 +145,7 @@ In `.env`, set these values:
 Answer review is optional, and off by default. In answer review, a second model, the answer-review
 model, reads each checked draft before it goes out. To switch it on, also set `REVIEWER_MODEL` and
 `REVIEWER_API_KEY`. Answer review can add two calls to the answer-review model. It can also ask the
-answer model for one revision, within the same limit of 3 drafts.
+answer model for one revision.
 
 **Step 3.** Load the policy documents:
 
@@ -1598,10 +1598,9 @@ What each question costs:
 
 - A question that the gate stops makes no model call. The gate is DeployDesk's first check: it
   stops a blank question, a request to change an account, and some hostile questions.
-- Every other question makes at most 6 calls to the answer model. It makes one draft at first.
-  If code rejects a draft, DeployDesk drafts again from the same chunks, up to 3 drafts. Each draft
-  can have one repair call. It follows a reply that code can't read, that was cut off, or that
-  cites a chunk DeployDesk didn't find.
+- Every other question makes at most 6 calls to the answer model. It makes at most one draft, and
+  a revision only when answer review asks for one. Each draft can have up to 2 repair calls. A
+  repair call follows a reply that code can't read, that was cut off, or whose citations fail.
 - Account look-ups are code, not model calls, so they cost nothing.
 - If `REVIEWER_MODEL` is set, answer review adds up to two calls to the answer-review model. It is
   off by default.
@@ -4337,12 +4336,13 @@ two parts:
      much time is left. Example calls stand under the line. A list of the picture's terms
      follows, each term in bold before its meaning. The box has three rows: the question's
      time, the wait for each try, and the retries for each model call;
-   - the repetition limits, on the steps of DeployDesk's loop. Each loop that a question can go
-     round is an arrow, and the loop's words stand on that arrow. Three of the four loops have
-     a way out. It leads from the loop to the step that ends the question. The box has two
-     rows: the look-ups, searches and drafts, and the repairs for each draft. A repair asks the
-     answer model once more, after a reply fails a check. The answer model is the language
-     model that drafts each answer.
+   - the repetition limits, drawn on the steps of DeployDesk's loop. A loop is a step, or a few
+     steps, that a question can repeat. The picture draws each loop as an arrow, with its words
+     beside it. Each loop also has a way out: an arrow to the step that ends the question when
+     the loop can't repeat. The repair loop has two ways out. The box has two rows: the
+     look-ups and searches, and the repairs for each draft. A repair asks the answer model again
+     after a reply fails a check, and gives the reason. The answer model is the language model
+     that drafts each answer.
 
    A row gives the limit's name, and beside it where the limit is set:
    - for a limit with a setting, two lines: `Setting:` with the setting's name, and `Default:`
@@ -4465,8 +4465,9 @@ made for:
   takes one term out of bold, and takes another term's meaning out;
 - a script draws the line out of scale, takes the key's line for a retry out, and renames two
   steps in a picture. One of the two names stands in words that only a screen reader reads;
-- a script moves one loop's words away from its arrow, and two other loops' ways out away
-  from theirs. It also empties the fourth loop's arrow, and takes one loop's words out;
+- a script moves one loop's words, and the last of its two ways out, away from its arrow. It
+  also empties a second loop's arrow. In the third loop, it takes the words out and moves the
+  way out away from the arrow;
 - at 390 pixels wide, a script parts one way out's arrow from its sign. The arrow then ends
   the row of the way out's words, and the sign stands on the row below;
 - a script adds a block that fits a phone's screen at the default text size. The check makes

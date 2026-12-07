@@ -276,14 +276,14 @@ def test_running_explains_what_each_scored_runner_proves() -> None:
 
 
 def test_readme_explains_action_limits_and_decline() -> None:
-    """Keep the three-look-up limit, the one repair call, and declining in the README."""
+    """Keep the three-look-up limit, up to two repairs per draft, and declining in the README."""
 
     section = _section(
         README.read_text(encoding="utf-8"), "## How DeployDesk decides what to do"
     )
     collapsed = collapse_whitespace(section)
     assert "at most three look-ups per question" in collapsed
-    assert "one repair" in collapsed
+    assert "up to two repairs" in collapsed
     assert "declines" in collapsed
 
 

@@ -80,7 +80,6 @@ STORYBOARD: _Storyboard = {
         ("act_tool", "validate"): "account-check",
         ("act_retrieve", "abstain"): "empty-search",
         ("generate", "validate"): "draft-check",
-        ("validate", "plan"): "check-plan",
         ("validate", "abstain"): {None: "check-decline", "request_deadline_exhausted": "no-time-left"},
         ("validate", "review"): "check-review",
         # why: Pair each last arrow with its end step. Read and plan stops reach this route too.
@@ -157,7 +156,6 @@ class StepEvents:
         if step is not None:
             self.result = StepResult(
                 checked_replies=[] if step == "check" else None,
-                loop_again_rule=previous.loop_again_rule if route == "check-plan" else None,
             )
         return step
 
@@ -204,7 +202,6 @@ class StepEvents:
             **self._stamp(), arrow=arrow,
             look_up_record=result.look_up_record if arrow == "account-plan" else None,
             draft=draft if arrow in {"draft-check", "check-review"} else None,
-            loop_again_rule=result.loop_again_rule if arrow == "check-plan" else None,
         ))
 
     def _stamp(self) -> _EventStamp:

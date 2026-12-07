@@ -54,9 +54,9 @@ HANDOFF_PAGE = SITE / "steps/handoff/index.html"
 # drops one of these marks fails, so a number can't lose its check.
 STATED_LIMITS = {
     DRAFT_PAGE: {"chunks", "reply-tokens", "seconds"},
-    CHECK_PAGE: {"reply-tokens", "larger-reply-tokens", "look-ups", "drafts", "repairs", "seconds"},
+    CHECK_PAGE: {"reply-tokens", "larger-reply-tokens", "look-ups", "repairs", "seconds"},
     REVIEW_PAGE: {"review-tokens", "reason-characters"},
-    DECLINE_PAGE: {"drafts", "seconds"},
+    DECLINE_PAGE: {"repairs", "seconds"},
     HANDOFF_PAGE: {"look-ups"},
 }
 # The ticket template that the code reads, and its copy in the site's data, which the Account
@@ -287,8 +287,6 @@ def _code_limits() -> dict[str, float]:
         "larger-reply-tokens": config.DEFAULT_LLM_TRUNCATION_MAX_OUTPUT_TOKENS,
         "seconds": config.configured_request_deadline_seconds(),
         "look-ups": answer.MAX_PLAN_STEPS,
-        # why: a draft is one model call, and the code stops asking for drafts at `max_steps`.
-        "drafts": defaults["max_steps"],
         # why: `max_parse_attempts` counts the first reply too, so one fewer is a repair.
         "repairs": defaults["max_parse_attempts"] - 1,
         "review-tokens": config.DEFAULT_REVIEWER_MAX_OUTPUT_TOKENS,
@@ -314,7 +312,7 @@ def test_limits_reader_collects_marked_numbers_fields_and_the_other_words() -> N
 def test_deep_dives_state_the_codes_limits(page: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Each number a page marks is the one that the code sets by default: the chunks handed
     over, the tokens of a reply and of a larger reply, the seconds for a question, the look-ups
-    and searches, the drafts, the repairs for each draft, and the tokens and characters that
+    and searches, the repairs for each draft, and the tokens and characters that
     answer review keeps. A page states every limit listed for it, and writes none of the larger
     numbers without a mark."""
     # why: a developer's own setting must not change what the code's default is here.

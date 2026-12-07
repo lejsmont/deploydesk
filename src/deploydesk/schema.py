@@ -190,7 +190,6 @@ class DraftIssue(BaseModel):
 
 DraftReply = DraftContent | DraftIssue
 RepairReason = Literal["unreadable", "cut_off", "unknown_citation", "missing_citations"]
-LoopAgainRule = Literal["unknown_citation", "missing_citations"]
 CheckHandoffReason = Literal["parse_budget_exhausted", "answer_truncated", "llm_client_error"]
 
 
@@ -200,7 +199,6 @@ class CheckedReply(BaseModel):
     reply: DraftReply
     verdict: Literal["repair", "passed", "rejected", "handoff", "no_time_left"]
     repair_reason: RepairReason | None = None
-    loop_again_rule: LoopAgainRule | None = None
     handoff_reason: CheckHandoffReason | None = None
 
 
@@ -216,7 +214,6 @@ class StepResult(BaseModel):
     search_rankings: list[SearchCandidateRank] | None = None
     draft: DraftReply | None = None
     checked_replies: list[CheckedReply] | None = None
-    loop_again_rule: LoopAgainRule | None = None
     review_on: bool | None = None
 
 
@@ -264,7 +261,6 @@ class ArrowTakenEvent(_StepEventFields):
     arrow: str
     look_up_record: LookUpRecord | None = None
     draft: DraftReply | None = None
-    loop_again_rule: LoopAgainRule | None = None
     repair_reason: RepairReason | None = None
 
 

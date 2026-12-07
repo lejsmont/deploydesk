@@ -87,9 +87,9 @@ flowchart LR
    what DeployDesk found. The answer names its sources, unless it hands off the question (step 6).
 4. **Check.** Code checks the draft's format. It also checks that every source the draft cites
    is one that DeployDesk found. It doesn't check whether the cited wording supports each claim.
-   If evidence is missing, code asks the answer model once to fix the draft. If it is still
-   missing, the answer model drafts again from the same chunks, up to three drafts. Then
-   DeployDesk **declines**: it says that it can't answer.
+   If a check fails, code asks the answer model to repair the draft, and tells it why. A draft
+   gets up to two repairs. If evidence is still missing after the last one, DeployDesk
+   **declines**: it says that it can't answer.
 5. **Answer review (optional).** If **answer review** is on, a second language model, the
    **answer-review model**, reads the checked answer before it goes out. That model can accept
    the answer or ask for one revision. If it finds the evidence isn't enough, DeployDesk
@@ -105,7 +105,7 @@ flowchart LR
    why. The answer model decides whether its draft hands off, and it sometimes misses a
    handoff.
 
-The diagram leaves out the new draft after a failed check, and the decline.
+The diagram leaves out the repairs after a failed check, and the decline.
 [How DeployDesk decides what to do](#how-deploydesk-decides-what-to-do) shows them.
 
 DeployDesk never changes anything without a person:
@@ -377,7 +377,6 @@ flowchart LR
   check -. "Checked draft" .-> review
   review -. "Accepted, or<br>review off" .-> answer
   review -. "Not enough evidence,<br>or no try left" .-> decline
-  check -. "Evidence missing,<br>drafts left" .-> plan
   check -. "Evidence still missing" .-> decline
   check -. "Code hands off" .-> handoff
 
@@ -412,9 +411,11 @@ flowchart LR
 - **Write a draft.** The answer model writes an answer from the question and the evidence. In
   the draft, it can say that a person must answer.
 - **Check the result.** Code, not a model, checks the draft. Every source that the draft cites
-  must be one that DeployDesk found. If the model's output is unreadable or cut off, or cites a
-  chunk that DeployDesk didn't find, the check can ask for one repair. Repairs do not count
-  against the three look-ups.
+  must be one that DeployDesk found. A draft that doesn't hand off must cite at least one. If
+  the model's output is unreadable, or its citations fail, the check asks for a repair and gives
+  the reason. A draft gets up to two repairs. For a reply that was cut off, the check asks again
+  with a larger limit and no reason. That takes the place of a repair, at most once for each
+  question. Repairs do not count against the three look-ups.
 - **Review, if switched on.** A second model reads every checked draft, including one that hands
   off. It can accept the draft or ask for one revision, which goes back to drafting. If it finds
   the evidence isn't enough, DeployDesk declines. With review off, a
@@ -423,20 +424,18 @@ flowchart LR
 - **Answer, decline or hand off.**
   - A checked draft that goes out is the answer. If the draft says that a person must answer, the
     answer is a handoff.
-  - If evidence is still missing after the repair, and a draft is left, DeployDesk plans again.
-    It asks for a new draft from the same chunks, because each question searches at most once.
-  - DeployDesk declines when evidence is still missing and no draft is left. It also declines
+  - DeployDesk declines when evidence is still missing after the last repair. It also declines
     when answer review finds the evidence isn't enough, or asks for a revision when none is left.
     It records what was missing instead of guessing.
   - If no time is left for a draft or a repair, DeployDesk declines too.
   - A search that finds no chunks declines at once.
   - Code hands off, with no answer review, when an account look-up fails. So DeployDesk never
-    invents account facts. Code also hands off when the reply is still unusable after its repair,
-    or when the model call fails.
+    invents account facts. Code also hands off when the reply still can't be read after its
+    last repair, or when the model call fails.
 
 To stay readable, the picture leaves out:
 
-- review's return arrow, and the check's one repair;
+- review's return arrow, and the check's repairs;
 - the handoff when a question would need a fourth look-up;
 - the decline when no time is left for a model call, which takes the arrow "Evidence still
   missing";

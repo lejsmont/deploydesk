@@ -139,11 +139,11 @@
                   <path class="ink" d="M34 22h8"/><rect class="faint" x="42" y="15" width="18" height="14"/>
                 </svg>
                 <h4>A draft's evidence is still missing</h4>
-                <p>When a draft fails a citation check, Check the result asks the answer model once more: the repair. The answer model is the language model that drafts each answer.</p>
-                <p>After the repair, the draft still cites a chunk that DeployDesk didn't find, or cites none without handing off. And <span data-limit="drafts">3</span> drafts are already made.</p>
-                <p class="note">That limit means that no question can go round without end.</p>
+                <p>When a draft fails a citation check, Check the result asks the answer model to repair it, and gives the reason. The answer model is the language model that drafts each answer.</p>
+                <p>After the last of its <span data-limit="repairs">2</span> repairs, the draft still cites a chunk that DeployDesk didn't find, or cites none without handing off.</p>
+                <p class="note">That limit means that no draft can be repaired without end.</p>
                 <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="check">Check the result</span><span class="way-label">Evidence still missing</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
-                <p><a href="/steps/check/#wrong">The deep dive “Check the result” shows the repair</a></p>
+                <p><a href="/steps/check/#wrong">The deep dive “Check the result” shows the repairs</a></p>
               </div>
               <div class="box card stack gap-s-1">
                 <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A clock beside a stop sign.">

@@ -179,7 +179,7 @@
                   <rect class="page" x="16" y="4" width="32" height="40"/><path class="ink" d="M21 16l5-5 6 5 5-5 6 5M21 27l5-5 6 5 5-5 6 5M21 38l5-5 6 5 5-5 6 5"/>
                 </svg>
                 <h4>A reply from the answer model that can't be used</h4>
-                <p>The answer model is the language model that drafts each answer. When its reply fails a check, Check the result asks it once more. That second reply still can't be read, or is cut off. Or a call to the answer model fails.</p>
+                <p>The answer model is the language model that drafts each answer. When its reply fails a check, Check the result asks it for a repair, at most twice. The last reply still can't be read, or is cut off. Or a call to the answer model fails.</p>
                 <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="check">Check the result</span><span class="way-label">Code hands off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
                 <p class="note">Each of the three has its own reply. One says that no answer could be checked, one that the answer was too long, and one that the answer model couldn't be reached.</p>
                 <p><a href="/steps/check/#wrong">The deep dive “Check the result” shows how it asks again</a></p>

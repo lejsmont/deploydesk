@@ -157,12 +157,44 @@ function stillRecordings() {
   };
 }
 
+/** Check the labels of two recorded replies in the home page's check panel. */
+async function repairLabels(page, checkStep) {
+  // why: the saved runs don't exercise the deadline during a repair. Give the panel one
+  // reply followed by a repair and one whose next repair could not start.
+  await page.evaluateOnNewDocument(() => {
+    const fetchFile = window.fetch;
+    window.fetch = async (...request) => {
+      const response = await fetchFile(...request);
+      if (!new URL(String(request[0]), location.href).pathname.startsWith("/data/recordings/")) return response;
+      const recording = await response.json();
+      const check = recording.events.find(event => event.event === "step_finished" && event.step === "check");
+      check.result.checked_replies = [
+        {verdict: "repair", repair_reason: "unreadable"},
+        {verdict: "no_time_left", repair_reason: "unknown_citation"},
+      ];
+      return new Response(JSON.stringify(recording), {status: 200, headers: {"content-type": "application/json"}});
+    };
+  });
+  await page.reload({waitUntil: "load"});
+  await ready(page);
+  for (let press = 0; press < checkStep; press += 1) await page.click(CONTINUE);
+  const shown = await page.$$eval("[data-step-panel] > [data-current] p", paragraphs =>
+    paragraphs.map(paragraph => paragraph.textContent.trim()));
+  const reasons = shown.filter(line => line.includes("Reason:"));
+  const expected = [
+    "It asked the answer model for a repair. Reason: unreadable",
+    "A repair was due, but no time was left to start it. Reason: unknown_citation",
+  ];
+  return expected.length === reasons.length && expected.every((line, index) => line === reasons[index]) ? []
+    : [`Repair reasons in the check panel: ${reasons.join(" | ") || "none"}`];
+}
+
 /**
  * Play the question on the page to its end at the fastest speed, and compare the arrows it
  * lit with the recording's arrow_taken events, in order.
  *
  * An arrow counts as lit each time its state becomes "current". A left-out path that
- * travels another arrow's line lights that arrow. The check also wants, before Play, all 15
+ * travels another arrow's line lights that arrow. The check also wants, before Play, all 14
  * arrows drawn and no left-out path on show. After the play, it wants only the left-out
  * paths taken on show, the run's cost on the page equal to tokens times prices, and the
  * run's time equal to its steps' times. The answer's words and its sources must take no room
@@ -200,7 +232,7 @@ export async function arrows(page, recording) {
   });
   const problems = [];
   if (drawing.steps !== 11) problems.push(`Steps in the loop: ${drawing.steps}, not 11`);
-  if (drawing.drawn !== 15) problems.push(`Arrows drawn before Play: ${drawing.drawn}, not 15`);
+  if (drawing.drawn !== 14) problems.push(`Arrows drawn before Play: ${drawing.drawn}, not 14`);
   if (drawing.shownEarly.length) problems.push(`Left-out paths on show before Play: ${drawing.shownEarly.join(", ")}`);
   /** Return how tall the answer's words and its sources are on the page, in px. */
   const answerRoom = () => page.evaluate(() => Object.fromEntries([["words", "answer-text"], ["sources", "answer-sources"]]
@@ -967,6 +999,10 @@ export async function checkHome(browser, base, withPage) {
     await play(` with reduced motion, ${size.width} px, ${size.mode}`, {...size, reduced: true});
   }
   await visit("Continue", `${base}/`, {}, continues);
+  const withCheck = played.map(id => ({id, check: visitsOf(recordings.get(id)).find(visit => visit.step === "check")}))
+    .find(({check}) => check);
+  if (!withCheck) throw new Error("No recording offered on the home page reaches the check.");
+  await visit("Repair reason labels", `${base}/?question=${withCheck.id}`, {}, page => repairLabels(page, withCheck.check.place));
   // why: at the widest screen, because a tag fits beside more arrows there, and the tag is
   // one of the parts that Back must put back.
   for (const id of played) await visit(`${id}, Back`, `${base}/?question=${id}`, {width: WIDTHS.at(-1)}, back);

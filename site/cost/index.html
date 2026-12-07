@@ -190,27 +190,28 @@
 
           <div class="group stack gap-s1 needs-script" data-group="repeats">
             <!-- The picture of the repetition limits: five steps of the loop on one line,
-                 from top to bottom, and four loops on them. Each step is named as the home
+                 from top to bottom, and three loops on them. Each step is named as the home
                  page's loop names it, and marked data-names-step with the step's id there.
                  A browser check holds each name to the home page.
                  Each loop is one element marked data-loop. It holds its arrow, marked
-                 data-loop-arrow, and its words, marked data-loop-words. Every loop but
-                 "repair" also holds a way out, marked data-loop-exit: the step that ends the
-                 question when the loop can't repeat. In a way out, one element holds the
-                 arrow, marked data-exit-arrow, and the sign of the step it leads to. So the
-                 two wrap as one, and the arrow never ends a row with its sign on the next.
-                 The stylesheet draws each arrow, and sets the loop's words and its way out
+                 data-loop-arrow, and its words, marked data-loop-words. The words start
+                 with the condition that the loop repeats on. Every loop also holds a way
+                 out, marked data-loop-exit, for each step that can end the question when
+                 the loop can't repeat. A way out's words start with its condition too. In
+                 a way out, one element holds the arrow, marked data-exit-arrow, and the
+                 sign of the step it leads to. So the two wrap as one, and the arrow never
+                 ends a row with its sign on the next.
+                 The stylesheet draws each arrow, and sets the loop's words and its ways out
                  against it. A browser check measures that they touch, and that each way
                  out's arrow and its sign stand on one row.
                  - "look-ups": out from "Plan the next step" to a look-up or a search, and
-                   back.
-                 - "repair": out of "Check the result" and back into it.
-                 - "drafts": from under "Check the result", up the outer lane at the right,
-                   to "Plan the next step".
-                 - "revision": from under "Review, if switched on", up the inner lane, to
-                   "Write a draft".
-                 A screen reader skips the arrows. The last two loops say in words where
-                 they lead, for a reader who can't see the arrow. -->
+                   back. Its way out stands beside the arrow.
+                 - "repair": out of "Check the result" and back into it. The line it
+                   leaves by runs on down, past its two ways out.
+                 - "revision": from under "Review, if switched on", up the lane at the
+                   right, to "Write a draft". Its way out stands under the arrow.
+                 A screen reader skips the arrows. The last loop says in words where it
+                 leads, for a reader who can't see the arrow. -->
             <figure class="picture stack gap-s0" data-picture="repeats">
               <figcaption class="stack gap-s-3">
                 <p class="tag">Illustration</p>
@@ -221,26 +222,23 @@
                 <p class="at" data-row="plan"><span class="station" data-kind="plan" data-names-step="plan">Plan the next step</span></p>
                 <div class="loop" data-loop="look-ups">
                   <span class="arrow" data-loop-arrow aria-hidden="true"><span class="shaft"></span></span>
-                  <p data-loop-words>At most <b data-limit-value="max_plan_steps"></b> look-ups and searches in all</p>
-                  <p class="way" data-loop-exit><span class="way-label">The next one would be too many</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="handoff">Hand off</span></span></p>
+                  <p data-loop-words>If an account record or the policies are still to be read: a look-up or a search. At most <b data-limit-value="max_plan_steps"></b> in all.</p>
+                  <p class="way" data-loop-exit><span class="way-label">If the question would need one more</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="handoff">Hand off</span></span></p>
                   <p class="chips"><span class="station" data-kind="work" data-names-step="account">Look up the account</span> <span class="station" data-kind="work" data-names-step="search">Search the policies</span></p>
                 </div>
                 <p class="at" data-row="draft"><span class="station" data-kind="work" data-names-step="draft">Write a draft</span></p>
                 <p class="at" data-row="check"><span class="station" data-kind="check" data-names-step="check">Check the result</span></p>
                 <div class="loop" data-loop="repair">
-                  <span class="arrow" data-loop-arrow aria-hidden="true"><span class="turn"></span></span>
-                  <p data-loop-words>The repair asks the answer model once more: at most <b data-limit-sum="repairs"></b> for each draft</p>
-                </div>
-                <div class="loop" data-loop="drafts">
-                  <span class="arrow" data-loop-arrow aria-hidden="true"><span class="branch"></span><span class="rise"></span><span class="arm"></span></span>
-                  <p data-loop-words>A new draft, from the same evidence: no new look-up or search. At most <b data-limit-value="max_plan_steps"></b> drafts for each question, the first included.<span class="visually-hidden"> This loop leads back to “<span data-names-step="plan">Plan the next step</span>”.</span></p>
-                  <p class="way" data-loop-exit><span class="way-label">The question would need one more</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
+                  <span class="arrow" data-loop-arrow aria-hidden="true"><span class="turn"></span><span class="stem"></span></span>
+                  <p data-loop-words>If a reply fails the check: a repair. The answer model gets the evidence again, with its failed reply and the reason. At most <b data-limit-sum="repairs"></b> for each draft.</p>
+                  <p class="way" data-loop-exit><span class="way-label">If evidence is still missing after the last repair</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
+                  <p class="way" data-loop-exit><span class="way-label">If the reply still can't be read</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="handoff">Hand off</span></span></p>
                 </div>
                 <p class="at" data-row="review"><span class="station" data-kind="check" data-names-step="review">Review, if switched on</span></p>
                 <div class="loop" data-loop="revision">
                   <span class="arrow" data-loop-arrow aria-hidden="true"><span class="branch"></span><span class="rise"></span><span class="arm"></span></span>
-                  <p data-loop-words>A revision: a new draft written with answer review's reason. It counts as a draft too.<span class="visually-hidden"> This loop leads back to “<span data-names-step="draft">Write a draft</span>”.</span></p>
-                  <p class="way" data-loop-exit><span class="way-label">Answer review asks for another, and none is left</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
+                  <p data-loop-words>If answer review asks for changes: a revision, a new draft written with answer review's reason.<span class="visually-hidden"> This loop leads back to “<span data-names-step="draft">Write a draft</span>”.</span></p>
+                  <p class="way" data-loop-exit><span class="way-label">If answer review asks again</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
                 </div>
                 <p class="at" data-row="answer"><span class="station" data-kind="end" data-names-step="answer">Answer, or a handoff that the draft wrote</span></p>
               </div>
@@ -250,14 +248,14 @@
               <h4>The repetition limits: settings and detail</h4>
               <div class="limit-row" data-limit="max_plan_steps">
                 <div class="limit-head">
-                  <p class="limit-name" data-limit-name>Look-ups, searches and drafts</p>
+                  <p class="limit-name" data-limit-name>Look-ups and searches</p>
                   <div class="limit-lines meter">
                     <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
                     <p data-when-setting="true">Default: <span data-limit-value></span></p>
                     <p data-when-setting="false">In the code: <span data-limit-value></span></p>
                   </div>
                 </div>
-                <p>Look-ups, searches and drafts have the same limit, so they change together. Without it, a question could repeat a step until the loop stopped with an error.</p>
+                <p>Look-ups and searches share this limit, so they change together. Without it, a question could repeat a step until the loop stopped with an error.</p>
               </div>
               <div class="limit-row" data-limit="max_parse_attempts">
                 <div class="limit-head">
@@ -268,11 +266,17 @@
                     <p data-when-setting="false">In the code: <span data-limit-sum="repairs"></span></p>
                   </div>
                 </div>
-                <p>When a draft's first reply is cut off at its length limit, its repair asks for a larger reply. That happens at most once for each question.</p>
+                <p>The check asks for a repair when a reply:</p>
+                <ul>
+                  <li>can't be read;</li>
+                  <li>cites a chunk that DeployDesk didn't find;</li>
+                  <li>cites no chunk, and doesn't hand off.</li>
+                </ul>
+                <p>The repair gives the reason. When a reply is cut off at its length limit, the check asks again for a larger reply, in place of the draft's next repair. That happens at most once for each question.</p>
               </div>
               <ul class="limit-links">
                 <li><a href="/steps/plan/#rules">The deep dive “Plan the next step” shows the limit on look-ups and searches</a></li>
-                <li><a href="/steps/check/#wrong">The deep dive “Check the result” shows the limit on drafts, the repair, and where a question goes after it</a></li>
+                <li><a href="/steps/check/#wrong">The deep dive “Check the result” shows the repairs, and where a question goes after the last one</a></li>
               </ul>
             </div>
           </div>

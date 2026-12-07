@@ -34,7 +34,7 @@
       "id": "check",
       "name": "Check the result",
       "kind": "check",
-      "does": "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for one repair."
+      "does": "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for up to two repairs."
     },
     {
       "id": "review",
@@ -139,12 +139,6 @@
       "from": "review",
       "to": "decline",
       "label": "Not enough evidence, or no try left"
-    },
-    {
-      "id": "check-plan",
-      "from": "check",
-      "to": "plan",
-      "label": "Evidence missing, drafts left"
     },
     {
       "id": "check-decline",

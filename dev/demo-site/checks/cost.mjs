@@ -29,7 +29,7 @@
  *   gives it.
  * - Part 1, the loops of the picture of the repetition limits. Each loop must be one
  *   element that holds its arrow and its words, and the words must touch the arrow on
- *   screen. So must the way out of a loop, and a way out's own arrow must stand on one row
+ *   screen. So must each way out of a loop, and a way out's own arrow must stand on one row
  *   with the sign it points at. The check measures this at three widths, each at the
  *   default text size and with text twice as large, and the page must not scroll sideways
  *   at any of the six.
@@ -118,9 +118,11 @@ const SIZE_SLACK_PX = 0.01;
 const LINE_SLACK_PX = 1;
 // The widths at which the check measures the loops of the picture of the repetition limits:
 // a phone's, a wider phone's, and a wide screen's.
-// why: at the middle width, the words of a way out leave room on their row for the arrow
-// and none for the sign. An arrow that wraps on its own ends that row there, with its sign
-// on the row below. At the other two widths it doesn't.
+// why: at the middle width, the words of three ways out leave room on their row for the arrow
+// and none for the sign: the look-ups', the repair's handoff, and the revision's. An
+// arrow that wraps on its own ends that row there, with its sign on the row below. On the
+// phone only the way out of the revision does that, and on the wide screen none does.
+// Measure again when a way out's words change.
 const LOOP_WIDTHS = [320, 390, 1440];
 // The text sizes it measures them at: how many times as large as the default, and the words
 // for that in a problem.
@@ -585,8 +587,8 @@ export async function picturesDrawn(page, limits, steps) {
  * - Each loop holds an arrow that shows, marked data-loop-arrow, and words that show,
  *   marked data-loop-words.
  * - The words touch the arrow: they stand no farther from its nearest part than the room
- *   between two lines of the words. A loop's way out, marked data-loop-exit, touches the
- *   arrow too: its words, or the sign of the step it leads to.
+ *   between two lines of the words. Each way out of a loop, marked data-loop-exit, touches
+ *   the arrow too: its words, or the sign of the step it leads to.
  * - A way out holds an arrow of its own that shows, marked data-exit-arrow, and the sign of
  *   a step, marked data-names-step. The two stand on one row: the arrow's middle lies
  *   between the sign's top and its bottom.
@@ -1137,6 +1139,8 @@ export async function proveCost(browser, base, withPage) {
   ]);
 
   // Part 1: the limits and the two pictures.
+  const repairs = NUMBER.format(limits.max_parse_attempts.value - 1);
+  const plantedRepairs = NUMBER.format(limits.max_parse_attempts.value);
   insist("served a changed limits.json",
     await served({name: "limits"}, page => both(page, shown => limitsShown(shown, limits), shown => picturesDrawn(shown, limits, steps))), [
       "request_deadline_seconds: its value in the picture \"time\" shows \"121\". In limits.json: \"120\"",
@@ -1148,8 +1152,8 @@ export async function proveCost(browser, base, withPage) {
       "llm_max_retries: lines in its row that start \"Default:\": 0. A setting changes its limit, so one must show",
       "llm_max_retries: lines in its row that start \"In the code:\": 1. A setting changes its limit, so none must show",
       "The sum call-allowance in the picture \"time\" shows \"90\". From limits.json: \"60\"",
-      "The sum repairs in the picture \"repeats\" shows \"2\". From limits.json: \"1\"",
-      "The sum repairs in a box shows \"2\". From limits.json: \"1\"",
+      `The sum repairs in the picture "repeats" shows "${plantedRepairs}". From limits.json: "${repairs}"`,
+      `The sum repairs in a box shows "${plantedRepairs}". From limits.json: "${repairs}"`,
       "The line's parts on the page: open, wait, wait, wait. From limits.json: open, wait, wait",
     ]);
   // A limit that gains a setting. With no edit to its file, the page must show "Setting:"
@@ -1180,7 +1184,7 @@ export async function proveCost(browser, base, withPage) {
     document.querySelector("[data-picture=\"time\"] [data-by-default-for]").remove();
   }, null, page => limitsShown(page, limits)), [
     "request_deadline_seconds: its value in the picture \"time\" shows \"999\". In limits.json: \"120\"",
-    "The sum repairs in the picture \"repeats\" shows \"7\". From limits.json: \"1\"",
+    `The sum repairs in the picture "repeats" shows "7". From limits.json: "${repairs}"`,
     "The picture \"time\" lacks \"default\", and a setting changes a limit it gives",
   ]);
   insist("with one row moved to the other group's box, one moved out of every box, and one doubled", await edited(ADDRESS, () => {
@@ -1246,33 +1250,35 @@ export async function proveCost(browser, base, withPage) {
     timeline.style.setProperty("--whole", String(2 * Number(timeline.style.getPropertyValue("--whole"))));
     document.querySelector("[data-when-retries]").remove();
     document.querySelector("[data-picture] [data-names-step=\"decline\"]").textContent = "Stop";
-    document.querySelector("[data-picture] .visually-hidden [data-names-step=\"plan\"]").textContent = "Plan";
+    document.querySelector("[data-picture] .visually-hidden [data-names-step=\"draft\"]").textContent = "Draft";
   }, null, page => picturesDrawn(page, limits, steps)), [
     "The line's part 1, open: drawn from 0.0% to 75.0% of the line. From limits.json: from 0.0% to 50.0%",
     "The key's lines for a retry that show: 0. Retries for each model call, in limits.json: 1",
     `A picture names the step decline "Stop". The home page's loop names it "${steps.get("decline")}"`,
-    `A picture names the step plan "Plan", in words that only a screen reader reads. The home page's loop names it "${steps.get("plan")}"`,
+    `A picture names the step draft "Draft", in words that only a screen reader reads. The home page's loop names it "${steps.get("draft")}"`,
   ]);
 
-  // The loops of the picture of the repetition limits. A script moves one loop's words and
-  // two others' ways out away from their arrows, empties the fourth loop's arrow, and takes
-  // one loop's words away.
+  // The three loops of the picture of the repetition limits. A script moves one loop's words
+  // and the last of its two ways out away from its arrow, and empties another loop's arrow.
+  // In the third loop, it takes the words out and moves the way out away from the arrow.
   const looped = (settings, times, edit) => withPage(browser, `${base}${ADDRESS}`, settings, async page => {
     await ready(page);
     await page.evaluate(edit);
     return (await loopsTouch(page, times)).problems;
   });
-  insist("with a loop's words and two others' ways out moved away from their arrows, an arrow emptied, and a loop's words taken out", await looped({}, 1, () => {
+  insist("with a loop's words and its last way out moved away from its arrow, an arrow emptied, and a loop's words taken out and its way out moved away", await looped({}, 1, () => {
     const loop = name => document.querySelector(`[data-loop="${name}"]`);
-    loop("drafts").querySelector("[data-loop-words]").style.setProperty("padding-block-end", "3em");
-    loop("look-ups").querySelector("[data-loop-exit]").style.setProperty("margin-inline-start", "3em");
-    loop("repair").querySelector("[data-loop-arrow]").replaceChildren();
+    loop("repair").querySelector("[data-loop-words]").style.setProperty("margin-inline-start", "3em");
+    // why: the last way out, so the plant shows that the check measures every way out of a
+    // loop, and not only its first.
+    [...loop("repair").querySelectorAll("[data-loop-exit]")].at(-1).style.setProperty("margin-inline-start", "3em");
+    loop("look-ups").querySelector("[data-loop-arrow]").replaceChildren();
     loop("revision").querySelector("[data-loop-words]").remove();
     loop("revision").querySelector("[data-loop-exit]").style.setProperty("margin-block-start", "3em");
   }), [
-    "The loop \"drafts\": its words stand ",
-    "The loop \"look-ups\": its way out stands ",
-    "The loop \"repair\" holds no arrow that shows, marked data-loop-arrow",
+    "The loop \"repair\": its words stand ",
+    "The loop \"repair\": its way out stands ",
+    "The loop \"look-ups\" holds no arrow that shows, marked data-loop-arrow",
     "The loop \"revision\" holds no words, marked data-loop-words",
     "The loop \"revision\": its way out stands ",
   ]);

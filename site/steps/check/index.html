@@ -106,21 +106,20 @@
                   <path class="gold" d="M34 74l13-13 5 5-13 13-7 2z"/>
                 </svg>
                 <div class="stop-text">
-                  <h4>A reply that fails gets one more try</h4>
-                  <p>The step asks the answer model once more, and checks the new reply.</p>
+                  <h4>A reply that fails gets up to two more tries</h4>
+                  <p>The step asks the answer model again, and checks each new reply.</p>
                 </div>
               </li>
               <li class="stop">
-                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A line that splits in three. Each branch ends at a sign. The signs have the colours of a step that checks, of the planning step, and of a step that ends a question.">
-                  <path class="thick" d="M8 48h40M30 48l18-30h28M30 48l18 30h28M48 48h28"/>
-                  <path class="solid" d="M74 10l12 8-12 8zM74 40l12 8-12 8zM74 70l12 8-12 8z"/>
-                  <rect class="page" x="94" y="6" width="58" height="24"/><rect class="gold" x="94" y="6" width="58" height="8"/>
-                  <rect class="page" x="94" y="36" width="58" height="24"/><rect class="plan" x="94" y="36" width="58" height="8"/>
-                  <rect class="page" x="94" y="66" width="58" height="24"/><rect class="stop-sign" x="94" y="66" width="58" height="8"/>
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A line that splits in two. Each branch ends at a sign. The signs have the colours of a step that checks and of a step that ends a question.">
+                  <path class="thick" d="M8 48h22M30 48l18-22h28M30 48l18 22h28"/>
+                  <path class="solid" d="M74 18l12 8-12 8zM74 62l12 8-12 8z"/>
+                  <rect class="page" x="94" y="12" width="58" height="28"/><rect class="gold" x="94" y="12" width="58" height="8"/>
+                  <rect class="page" x="94" y="56" width="58" height="28"/><rect class="stop-sign" x="94" y="56" width="58" height="8"/>
                 </svg>
                 <div class="stop-text">
                   <h4>Code decides where the question goes</h4>
-                  <p>On to answer review, back to planning, or to an end. The answer model has no say in it.</p>
+                  <p>On to answer review, or to an end. The answer model has no say in it.</p>
                 </div>
               </li>
             </ol>
@@ -286,7 +285,6 @@
           </template>
           <template data-template="ways">
             <span class="way-label" data-arrow="check-review">Checked draft</span>
-            <span class="way-label" data-arrow="check-plan">Evidence is missing, and drafts are left</span>
             <span class="way-label" data-arrow="check-decline">Evidence is still missing</span>
             <span class="way-label" data-arrow="check-handoff">Code hands off</span>
           </template>
@@ -311,7 +309,7 @@
           <div class="stack gap-s3">
             <article class="stack gap-s0 case">
               <h3>A reply fails a check</h3>
-              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A reply with a cross on it. An arrow leads to the first request, the failed reply and a short note, held together. A second arrow leads to a page being written.">
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A reply with a cross on it. An arrow leads to the draft's request, the failed reply and a short note, held together. A second arrow leads to a page being written.">
                 <rect class="page" x="4" y="24" width="34" height="48"/>
                 <path class="tick" d="M12 38l18 20M30 38L12 58"/>
                 <path class="thick" d="M44 48h8"/><path class="solid" d="M50 41l10 7-10 7z"/>
@@ -326,11 +324,27 @@
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <ol class="route plain" role="list">
-                  <li class="stop"><div class="stop-text"><p>The step asks the answer model once more. That is the repair.</p></div></li>
-                  <li class="stop"><div class="stop-text"><p>It sends the first request again, with the failed reply and a note. The note asks for readable fields that cite only the chunks shown.</p></div></li>
+                  <li class="stop"><div class="stop-text"><p>The step asks the answer model again. That is a repair.</p></div></li>
+                  <li class="stop"><div class="stop-text">
+                    <p>The repair sends the draft's own request again:</p>
+                    <ul>
+                      <li>the question;</li>
+                      <li>every chunk;</li>
+                      <li>every look-up result.</li>
+                    </ul>
+                  </div></li>
+                  <li class="stop"><div class="stop-text">
+                    <p>With the request go the latest failed reply and a note. The note gives the check's reason, and asks for readable fields that cite only the chunks shown. The reason says one of four things:</p>
+                    <ul>
+                      <li>which cited chunks aren't among those that DeployDesk found;</li>
+                      <li>that the reply cites no chunk and doesn't hand off, so it must cite a chunk or hand off;</li>
+                      <li>which fields don't fit the form asked for;</li>
+                      <li>that the reply isn't valid JSON, the format that the four fields come in.</li>
+                    </ul>
+                  </div></li>
                   <li class="stop"><div class="stop-text"><p>The step runs the three checks on the new reply.</p></div></li>
                 </ol>
-                <p class="note">Each draft gets <span data-limit="repairs">one</span> repair. A repair doesn't count as a draft, or as one of the question's <span data-limit="look-ups">3</span> look-ups and searches.</p>
+                <p class="note">Each draft gets at most <span data-limit="repairs">2</span> repairs. A repair doesn't count as one of the question's <span data-limit="look-ups">3</span> look-ups and searches.</p>
               </div>
             </article>
 
@@ -339,8 +353,8 @@
               <figure class="picture stack gap-s0">
                 <figcaption class="stack gap-s-3">
                   <p class="tag">Illustration</p>
-                  <h4>Where the question goes after a failed repair</h4>
-                  <p>What the new reply lacks decides it. A reply that passes goes on to answer review, like any checked draft.</p>
+                  <h4>Where the question goes after the last repair</h4>
+                  <p>While a repair is left, a reply that fails gets the next one. After the last repair, what the reply lacks decides it. A reply that passes goes on to answer review, like any checked draft.</p>
                 </figcaption>
                 <div class="grid grid-half">
                   <div class="box card stack gap-s-1">
@@ -357,9 +371,7 @@
                     </svg>
                     <h5>Its evidence is still missing</h5>
                     <p>It still cites a chunk that DeployDesk didn't find, or cites none without handing off.</p>
-                    <p class="way"><span class="way-label">Fewer than <span data-limit="drafts">3</span> drafts made</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
-                    <p>There, the step asks for a new draft from the chunks already found, with no new look-up or search.</p>
-                    <p class="way"><span class="way-label">Otherwise</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                    <p class="way"><span class="way-label">Evidence is still missing</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
                   </div>
                 </div>
                 <p class="note">A decline means DeployDesk says it can't answer. A decline also hands the question off.</p>
@@ -373,18 +385,11 @@
                 </figcaption>
                 <ul class="grid bare" role="list">
                   <li class="box card stack gap-s-1">
-                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Three pages.">
-                      <rect class="page" x="4" y="8" width="16" height="32"/><rect class="page" x="24" y="8" width="16" height="32"/><rect class="page" x="44" y="8" width="16" height="32"/>
-                      <path class="soft" d="M7 14h10v3H7zM7 21h10v3H7zM27 14h10v3H27zM27 21h10v3H27zM47 14h10v3H47zM47 21h10v3H47z"/>
-                    </svg>
-                    <h5>Drafts: at most <span data-limit="drafts">3</span></h5>
-                  </li>
-                  <li class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page, and an arrow that leads from it round and back to it.">
                       <rect class="page" x="6" y="8" width="24" height="32"/><path class="soft" d="M10 15h16v3H10zM10 22h16v3H10z"/>
                       <path class="ink" d="M36 16a12 12 0 1 1 0 16"/><path class="solid" d="M32 30l10-1-5 8z"/>
                     </svg>
-                    <h5>Repairs: <span data-limit="repairs">one</span> for each draft</h5>
+                    <h5>Repairs: at most <span data-limit="repairs">2</span> for each draft</h5>
                   </li>
                   <li class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A short page beside a page twice as long.">
@@ -410,7 +415,7 @@
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <p>A reply that was cut off isn't repaired. The step asks again for the whole task, with room for <span data-limit="larger-reply-tokens">1,400</span> tokens.</p>
-                <p class="note">A question gets that larger reply once. It takes the place of the draft's repair.</p>
+                <p class="note">A question gets that larger reply at most once. It takes the place of one of the draft's repairs. If the reply is cut off again, or no repair is left, code hands the question off.</p>
               </div>
             </article>
 

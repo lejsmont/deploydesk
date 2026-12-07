@@ -17,7 +17,7 @@ from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
 from deploydesk.obs import log_request_trace
 from deploydesk.offline.eval import EvalCase, _grade_case
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, CaseResult, EscalationReason
+from deploydesk.schema import Answer, ArrowTakenEvent, CaseResult, EscalationReason, StepEvent
 from deploydesk.tools import ToolResult
 
 
@@ -195,6 +195,31 @@ def test_revision_without_citation_is_rejected_before_second_review() -> None:
     assert "validator_rejection" in run.trace.validation_verdicts
     assert [review.verdict for review in run.trace.reviews] == ["revise"]
     assert len(reviewer.prompts) == 1
+
+
+def test_revision_gets_its_repairs_then_declines() -> None:
+    """Repair a revision from its own prompt, then decline if its citations still fail."""
+
+    answerer = ScriptedClient([_draft(), *[_draft(citation="never-retrieved")] * 3])
+    reviewer = ScriptedClient([_review("revise")])
+    events: list[StepEvent] = []
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve, listener=("revision-rejected", events.append),
+    )
+
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "missing_evidence"
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 2
+    assert run.trace.model_calls["repair"].application_calls == 2
+    assert run.trace.model_calls["review"].application_calls == 1
+    assert all(prompt.startswith(answerer.prompts[1] + "\n\n") for prompt in answerer.prompts[2:])
+    arrows = [event.arrow for event in events if isinstance(event, ArrowTakenEvent)]
+    assert arrows[arrows.index("review-asks-revision"):] == [
+        "review-asks-revision", "draft-check", "check-repair", "check-repair", "check-decline",
+    ]
 
 
 @pytest.mark.parametrize("marker", answer_module.REVISION_BOUNDARY_MARKERS)
@@ -658,13 +683,12 @@ def test_each_code_escalation_reaches_caller_without_review(
     assert run.trace.reviews == []
 
 
-def test_review_counts_stay_within_two_and_generation_within_existing_six_calls() -> None:
-    """A revision plus a validator retry still uses at most three draft cycles."""
+def test_second_review_declines_after_two_drafts_each_with_two_repairs() -> None:
+    """Two repaired drafts can reach answer review, which can ask for one revision."""
 
     answerer = ScriptedClient([
-        "bad JSON", _draft(),
-        "bad JSON", _draft(citation="never-retrieved"),
-        "bad JSON", _draft(text="Third checked draft."),
+        "bad JSON", _draft(citation="never-retrieved"), _draft(),
+        "bad JSON", _draft(citation="never-retrieved"), _draft(text="Checked revision."),
     ])
     reviewer = ScriptedClient([_review("revise"), _review("revise")])
     run = answer_with_trace(
@@ -674,7 +698,8 @@ def test_review_counts_stay_within_two_and_generation_within_existing_six_calls(
 
     assert run.trace.final_decision == "abstained"
     assert run.trace.model_calls is not None
-    assert run.trace.model_calls["draft"].application_calls == 3
-    assert run.trace.model_calls["repair"].application_calls == 3
+    assert run.trace.escalation_reason == "review_rejected"
+    assert run.trace.model_calls["draft"].application_calls == 2
+    assert run.trace.model_calls["repair"].application_calls == 4
     assert run.trace.model_calls["review"].application_calls == 2
     assert len(run.trace.reviews) == 2

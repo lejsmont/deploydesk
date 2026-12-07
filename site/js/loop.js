@@ -70,13 +70,12 @@ export function readLoop(loop) {
  * has no route here, so a new arrow in the page can't be left undrawn without notice.
  *
  * `boxes` maps a step's id to {left, right, top, bottom, cx, cy}. `u` is the font size of
- * a step's name, and every offset is a share of it. `rightLane` is where a line can run
- * down the loop's right side, outside the steps.
+ * a step's name, and every offset is a share of it.
  *
  * why: every arrow has its own bends, as in the prototype that was chosen. When arrows
  * shared a line, a reader couldn't tell which branch the evidence came back along.
  */
-function routesFor(boxes, u, rightLane) {
+function routesFor(boxes, u) {
   const b = boxes;
   const top = (id, dx = 0) => [b[id].cx + dx, b[id].top];
   const bottom = (id, dx = 0) => [b[id].cx + dx, b[id].bottom];
@@ -91,12 +90,12 @@ function routesFor(boxes, u, rightLane) {
   // down the space between the rows it lies.
   const lane = (upper, share) => rows[upper].bottom + (rows[upper + 1].top - rows[upper].bottom) * share;
   // why: two lanes in one space keep the lines of two paths apart. The first space holds
-  // the line from "Read the question" to a handoff above the line that returns to "Plan
-  // the next step".
+  // the line from "Read the question" to a handoff. Under it runs the line from "Read the
+  // question" to "Plan the next step", which bends there on a narrow screen.
   const high12 = lane(0, 0.32), low12 = lane(0, 0.62);
   const high23 = lane(1, 0.38), low23 = lane(1, 0.62);
   // The lanes just above the row of "Check the result", measured up from that row.
-  const checkOut = rows[3].top - u * 1.5, checkIn = rows[3].top - u * 1.2, high34 = rows[3].top - u * 2.4;
+  const checkIn = rows[3].top - u * 1.2, high34 = rows[3].top - u * 2.4;
   // The room between the middle and right columns, where a line can run up or down.
   const channel = (b.plan.right + b.search.left) / 2;
   // A step in the first row sits left of the middle column on a narrow screen. Then its
@@ -123,12 +122,10 @@ function routesFor(boxes, u, rightLane) {
     "check-handoff": [right("check", u * 0.6), [b.handoff.left, b.check.cy + u * 0.6]],
     "account-check": [bottom("account"), [b.account.cx, checkIn], [b.check.cx - u * 1.8, checkIn], top("check", -u * 1.8)],
     "review-decline": [left("review"), [b.decline.cx, b.review.cy], bottom("decline")],
-    "check-plan": [top("check", u * 1.8), [b.check.cx + u * 1.8, checkOut], [rightLane, checkOut],
-      [rightLane, low12], [b.plan.cx + u * 1.8, low12], top("plan", u * 1.8)],
     // The paths the picture leaves out.
     "review-asks-revision": [right("review"), [channel, b.review.cy], [channel, b.draft.cy], right("draft")],
-    // why: the one repair leaves "Check the result" and comes straight back, so it is a
-    // small loop under that step, left of the arrow to answer review.
+    // why: a repair leaves "Check the result" and comes straight back, so it is a small
+    // loop under that step, left of the arrow to answer review.
     "check-repair": [bottom("check", -u * 0.8), [b.check.cx - u * 0.8, b.check.bottom + u * 1.3],
       [b.check.cx - u * 2, b.check.bottom + u * 1.3], bottom("check", -u * 2)],
     "fourth-look-up": [bottom("plan", u * 1.8), [b.plan.cx + u * 1.8, high23], [b.handoff.cx, high23], top("handoff")],
@@ -240,8 +237,7 @@ export function drawLoop(loop, board) {
         cx: left + box.width / 2, cy: top + box.height / 2};
     }
     const u = parseFloat(getComputedStyle(board.steps.values().next().value.element).fontSize);
-    const rightLane = frame.width - parseFloat(getComputedStyle(loop).paddingRight) / 2;
-    const route = routesFor(boxes, u, rightLane);
+    const route = routesFor(boxes, u);
     for (const arrow of drawn) {
       const corners = cutBends(route(arrow), u * 0.9);
       // why: on a phone, the arrow between two steps in a row is about 2 u long, and the

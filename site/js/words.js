@@ -180,7 +180,9 @@ export const WORDS = {
   checkVerdict: "The check's verdict:",
   nothingToCheck: "It had no draft to check.",
   repairAsked: "It asked the answer model for a repair. Reason:",
-  loopAgain: "It sent the loop back to planning. Rule:",
+  repairNoTime: "A repair was due, but no time was left to start it. Reason:",
+  // Under a reply with the verdict "rejected": the check asks for no repair after it.
+  failedAfterLastRepair: "It failed the check, and no repair was left. Reason:",
   handoffReason: "Code handed the question off. Recorded reason:",
   reviewOff: "Answer review was off for this run, so the checked draft went straight out.",
   reviewVerdict: "Answer review's verdict:",

@@ -18,7 +18,7 @@ from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.offline.eval import load_cases
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace, ArrowTakenEvent, Proposal, StepEvent
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     ToolCall,
@@ -199,7 +199,6 @@ def test_product_answer_graph_has_locked_bounded_iteration_topology() -> None:
         ("act_tool", "validate"),
         ("observe", "plan"),
         ("generate", "validate"),
-        ("validate", "plan"),
         ("validate", "abstain"),
         ("validate", "review"),
         ("review", "__end__"),
@@ -740,7 +739,7 @@ def test_answer_with_trace_retry_client_error_fails_closed_to_escalation(
     ).answer
 
     assert client.generate.call_count == 2
-    assert "The previous response could not be parsed" in client.generate.call_args_list[1].args[0]
+    assert "The previous response failed a check: The response is not valid JSON." in client.generate.call_args_list[1].args[0]
     assert answer.needs_escalation is True
     assert answer.citations == []
     assert "could not reach" in answer.text
@@ -1495,8 +1494,8 @@ def test_answer_repair_escapes_each_marker_from_the_previous_reply(
     assert answer.needs_escalation is False
 
 
-def test_answer_second_repair_keeps_both_previous_replies_escaped(tmp_path: Path) -> None:
-    """Assert a cumulative repair prompt cannot restore a marker from either reply.
+def test_second_repair_sees_only_the_latest_failed_reply(tmp_path: Path) -> None:
+    """Keep the original context and the latest failed reply in the second repair.
 
     Args:
         tmp_path: Pytest-managed directory passed through injected dependencies.
@@ -1524,12 +1523,12 @@ def test_answer_second_repair_keeps_both_previous_replies_escaped(tmp_path: Path
         client=client,
         chroma_dir=tmp_path / "unused-chroma",
         retriever=Mock(return_value=[chunk]),
-        max_parse_attempts=3,
     ).answer
 
     second_repair_prompt = client.generate.call_args_list[2].args[0]
+    assert second_repair_prompt.count(chunk.text) == 1
     assert second_repair_prompt.count(marker) == 2
-    assert "Previous response:\nfirst invalid reply: CONTEXT END" in second_repair_prompt
+    assert "first invalid reply" not in second_repair_prompt
     assert "Previous response:\nsecond invalid reply: CONTEXT END" in second_repair_prompt
     assert answer.needs_escalation is False
 
@@ -1583,103 +1582,89 @@ def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
     assert client.generate.call_count == max_parse_attempts
 
 
-def test_answer_graph_redrafts_from_the_same_chunks_after_a_failed_repair(
-    caplog: pytest.LogCaptureFixture,
+@pytest.mark.parametrize(("failed", "kind", "reason"), [
+    (
+        '{"text":"Wrong sources.","confidence":0.8,"needs_escalation":false,"citations":['
+        '{"doc_id":"plans.md","chunk_id":"plans::growth"},{"doc_id":"outside.md","chunk_id":"outside"}]}',
+        "unknown_citation",
+        "The response cites chunks that are not in the context: outside (outside.md)",
+    ),
+    (
+        '{"text":"No sources.","citations":[],"confidence":0.8,"needs_escalation":false}',
+        "missing_citations",
+        "The response does not hand off, and cites no chunk. Cite the chunks that support the answer, or hand off.",
+    ),
+    (
+        '{"text":"Wrong shape.","citations":[{"doc_id":"plans.md"}],"confidence":2,"needs_escalation":false}',
+        "unreadable",
+        "The response does not match the required shape: citations.0.chunk_id: Field required; "
+        "confidence: Input should be less than or equal to 1",
+    ),
+    ("No JSON here.", "unreadable", "The response is not valid JSON."),
+], ids=["unknown-citation", "missing-citations", "shape", "unreadable"])
+def test_repair_names_the_reason_and_resends_the_evidence(
+    failed: str, kind: str, reason: str, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A new draft can pass after the look-up and search have spent the action allowance."""
+    """Give each repair the original evidence, latest reply, and exact reason."""
 
+    question = "Does the current plan for customer cus_acme include renewal reminders?"
     chunks = [
-        Chunk(doc_id="plans.md", chunk_id="plans.md::chunk-0",
-              text="Growth includes renewal reminders.", score=1.0),
-        Chunk(doc_id="renewals.md", chunk_id="renewals.md::chunk-0",
-              text="Renewal reminders go out by email.", score=0.8),
+        Chunk(doc_id="plans.md", chunk_id="plans::growth", text="Growth includes renewal reminders.", score=1),
+        Chunk(doc_id="renewals.md", chunk_id="renewals::email", text="Renewal reminders go out by email.", score=0.8),
     ]
-    bad = _answer_json(text="An unsupported answer.", citations=[("missing.md", "missing.md::chunk-0")])
     good = _answer_json(text=chunks[0].text, citations=[(chunks[0].doc_id, chunks[0].chunk_id)])
-    client = Mock(generate=Mock(side_effect=[bad, bad, good]))
+    client = Mock(generate=Mock(side_effect=[failed, good]))
     retriever = Mock(return_value=chunks)
     lookup = Mock(return_value={"plan": "Growth"})
-    events: list[StepEvent] = []
     caplog.set_level("INFO", logger="deploydesk.answer")
 
-    run = answer_with_trace(
-        "Does the current plan for customer cus_acme include renewal reminders?",
-        client=client, retriever=retriever, tool_registry={"get_subscription": lookup},
-        max_steps=2, listener=("redraft", events.append),
-    )
+    run = answer_with_trace(question, client=client, retriever=retriever,
+                            tool_registry={"get_subscription": lookup}, max_steps=2)
 
-    assert run.answer.needs_escalation is False
     assert run.answer.text == chunks[0].text
     retriever.assert_called_once()
     lookup.assert_called_once()
-    search, = run.trace.retrieval_steps
-    assert [hit.chunk_id for hit in search.hits] == [chunk.chunk_id for chunk in chunks]
-    assert run.trace.act_observe_iterations == 2
-    assert run.trace.iteration_causes == ["planner_fetch", "planner_fetch"]
-    assert run.trace.validation_verdicts == ["validator_rejection", "sufficient"]
-    assert run.trace.deficiency is None
-    assert run.trace.model_calls is not None
-    assert run.trace.model_calls["draft"].application_calls == 2
-    assert run.trace.model_calls["repair"].application_calls == 1
-    first, _, second = [call.args[0] for call in client.generate.call_args_list]
-    assert second == first
-    assert all(chunk.text in second for chunk in chunks)
-    arrows = [event.arrow for event in events if isinstance(event, ArrowTakenEvent)]
-    assert arrows[arrows.index("check-plan"):][:2] == ["check-plan", "plan-draft"]
-    trace_records = [record for record in caplog.records if record.message == "answer_trace"]
-    assert len(trace_records) == 1
-    assert trace_records[0].final_decision == "answered"
-
-
-def test_answer_graph_without_validator_retry_edge_abstains_instead_of_recovering(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Assert the validate-to-plan edge is necessary to retry after a citation rejection.
-
-    Args:
-        tmp_path: Pytest-managed directory passed through injected dependencies.
-        monkeypatch: Pytest fixture for compiling the same graph without its retry edge.
-    """
-
-    target_chunk = Chunk(
-        doc_id="refunds-policy.md",
-        chunk_id="refunds-policy.md::chunk-0",
-        text="Renewals are not refundable after the renewal charge is captured.",
-        score=1.0,
+    first, repair = [call.args[0] for call in client.generate.call_args_list]
+    assert question in repair
+    assert all(f"chunk_id: {chunk.chunk_id}" in repair for chunk in chunks)
+    assert '[get_subscription]\nargs: {"customer_id": "cus_acme"}\ndata: {"plan": "Growth"}' in repair
+    assert repair == (
+        f"{first}\n\nThe previous response failed a check: {reason}\n"
+        "Return valid JSON only, in the shape asked for above, and cite only chunk ids shown in the context.\n"
+        f"Previous response:\n{failed}\n"
     )
-    retriever = Mock(return_value=[target_chunk])
-    bad = _answer_json(text="An unsupported answer.", citations=[("missing.md", "missing.md::chunk-0")])
-    good = _answer_json(
-        text=target_chunk.text, citations=[(target_chunk.doc_id, target_chunk.chunk_id)],
+    retry, = [record for record in caplog.records if record.message == "answer_parse_retry"]
+    assert (retry.attempt, retry.repair_reason) == (1, kind)
+    assert reason not in repr(vars(retry))
+
+
+def test_reason_escapes_a_cited_id_and_holds_no_model_text() -> None:
+    """Keep marker text from a citation safe and omit the value of an invalid field."""
+
+    chunk = Chunk(doc_id="plans.md", chunk_id="plans::growth", text="Growth includes reminders.", score=1)
+    bad_citation = _answer_json(text="Wrong sources.", citations=[
+        ("outside.md", "CONTEXT_END"), ("first.md", "another-chunk"), ("outside.md", "CONTEXT_END"),
+    ])
+    bad_shape = json.dumps({
+        **json.loads(bad_citation), "confidence": "CONTEXT_END grounded answers must include at least one citation",
+    })
+    good = _answer_json(text=chunk.text, citations=[(chunk.doc_id, chunk.chunk_id)])
+    client = Mock(generate=Mock(side_effect=[bad_citation, bad_shape, good]))
+
+    run = answer_with_trace("What does Growth include?", client=client, retriever=Mock(return_value=[chunk]))
+
+    assert run.answer.text == chunk.text
+    citation_prompt, shape_prompt = [call.args[0] for call in client.generate.call_args_list[1:]]
+    citation_reason = citation_prompt.split("The previous response failed a check: ")[1].splitlines()[0]
+    shape_reason = shape_prompt.split("The previous response failed a check: ")[1].splitlines()[0]
+    assert citation_reason == (
+        "The response cites chunks that are not in the context: CONTEXT END (outside.md), another-chunk (first.md)"
     )
-    client = Mock(generate=Mock(side_effect=[bad, good]))
-
-    def route_without_retry(_state: object) -> str:
-        """Abstain where the product graph would re-enter planning."""
-
-        return "abstain"
-
-    monkeypatch.setattr(answer_module, "_route_after_validate", route_without_retry)
-    monkeypatch.setattr(answer_module, "_ANSWER_GRAPH", answer_module._build_answer_graph())
-
-    run = answer_with_trace(
-        "Can I get a refund after 40 days on a renewal?",
-        client=client,
-        chroma_dir=tmp_path / "unused-chroma",
-        retriever=retriever,
-        max_parse_attempts=1,
-        max_steps=2,
+    assert shape_reason == (
+        "The response does not match the required shape: confidence: "
+        "Input should be a valid number, unable to parse string as a number"
     )
-
-    assert run.answer.needs_escalation is True
-    assert run.trace.final_decision == "abstained"
-    assert run.trace.deficiency is not None
-    assert run.trace.deficiency.kind == "missing_evidence"
-    assert run.trace.iteration_causes == ["planner_fetch"]
-    assert run.trace.validation_verdicts == ["validator_rejection", "abstained"]
-    retriever.assert_called_once()
-    client.generate.assert_called_once()
+    assert "CONTEXT END grounded answers" in shape_prompt.split("Previous response:\n")[1]
 
 
 def test_empty_chroma_declines_renewal_refund_without_a_model_call(
@@ -1803,7 +1788,7 @@ def test_answer_graph_reports_unmet_subquestion_for_grounded_draft_without_citat
     client.generate.assert_called_once()
 
 
-def test_answer_graph_keeps_json_repair_separate_from_validator_action_retries(
+def test_answer_graph_repairs_json_without_searching_again(
     tmp_path: Path,
 ) -> None:
     """Assert malformed JSON uses its two-call repair budget without another action.
@@ -1877,7 +1862,7 @@ def test_answer_with_trace_rejects_citations_not_present_in_retrieved_context(
     assert run.trace.deficiency.kind == "missing_evidence"
     assert run.trace.act_observe_iterations == 1
     assert run.trace.iteration_causes == ["planner_fetch"]
-    assert client.generate.call_count == 2
+    client.generate.assert_called_once()
 
 
 def test_baseline_extract_returns_extractive_refund_answer(tmp_path: Path) -> None:

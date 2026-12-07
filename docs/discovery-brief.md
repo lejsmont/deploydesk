@@ -151,8 +151,8 @@ first prompt improvement edit that was approved and kept. I have added more poli
    Code doesn't check that a cited chunk supports the claim it's cited for. When the search found
    nothing, DeployDesk **declines** at once. It says that it found no evidence to answer from, and
    that a billing specialist must answer. When a draft fails either of the last two checks, code
-   asks the answer model once to fix it. If the fix fails, code asks for a new draft from the same
-   chunks. If three drafts fail, DeployDesk declines.
+   asks the answer model to fix it, and says what failed. It asks at most twice for each draft.
+   If the draft still fails, DeployDesk declines.
 5. **Answer review, if it's on.** In **answer review**, a second language model, the
    **answer-review model**, reads the checked draft before it goes out. It checks that the
    draft's claims and its handoff choice follow from the evidence. It can do one of three things:
@@ -161,9 +161,8 @@ first prompt improvement edit that was approved and kept. I have added more poli
    - say that the evidence isn't enough, and DeployDesk declines.
 
    The answer-review model reads at most two drafts for each question. If it doesn't accept the
-   second, DeployDesk declines instead of revising again. DeployDesk also declines when the limit of
-   three drafts allows no revision. If DeployDesk can't reach the answer-review model, or can't use its
-   reply, the draft goes out without answer review.
+   second, DeployDesk declines instead of revising again. If DeployDesk can't reach the
+   answer-review model, or can't use its reply, the draft goes out without answer review.
 6. **Hand off.** DeployDesk says that a billing specialist must answer, and why.
    - Code hands off in these cases:
      - an account look-up fails, so DeployDesk never makes up account facts;

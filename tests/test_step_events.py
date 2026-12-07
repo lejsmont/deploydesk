@@ -197,11 +197,11 @@ def test_mapping_check_rejects_a_planted_node() -> None:
 
 
 def test_mapping_check_rejects_a_planted_route() -> None:
-    """A new route between existing nodes needs its own mapping."""
+    """Restoring the old edge from the check to planning breaks the mapping check."""
 
     builder = answer._build_answer_graph().builder
-    builder.add_edge("gate", "review")
-    with pytest.raises(AssertionError, match="Routes missing from the mapping.*gate.*review"):
+    builder.add_edge("validate", "plan")
+    with pytest.raises(AssertionError, match="Routes missing from the mapping.*validate.*plan"):
         _assert_graph_mapped(builder.compile().get_graph())
 
 
@@ -454,6 +454,50 @@ def test_check_repair_arrow_is_inside_one_check(first: str | Exception, reason: 
     assert all("private provider text" not in event.model_dump_json() for event in events)
 
 
+def test_second_repair_can_pass() -> None:
+    """Keep both repairs in the same check and take the ordinary path when the reply passes."""
+
+    client = Mock(generate=Mock(side_effect=[_UNKNOWN_CITATION, _UNKNOWN_CITATION, _DRAFT]))
+    events: list[StepEvent] = []
+    run = answer_with_trace(_QUESTION, client=client, retriever=_search, listener=("repairs", events.append))
+
+    assert run.answer.text == _CHUNK.text
+    assert run.trace.validation_verdicts == ["sufficient"]
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 1
+    assert run.trace.model_calls["repair"].application_calls == 2
+    arrows = _arrows(events)
+    assert arrows[arrows.index("draft-check") + 1:] == [
+        "check-repair", "check-repair", "check-review", "review-answer",
+    ]
+
+
+@pytest.mark.parametrize(("draft", "arrow", "decision"), [
+    ("broken JSON", "check-handoff", "escalated"),
+    (_UNKNOWN_CITATION, "check-decline", "abstained"),
+], ids=["unreadable", "unknown-citation"])
+def test_after_the_last_repair(draft: str, arrow: str, decision: str) -> None:
+    """Hand off an unreadable reply or decline when a citation still fails."""
+
+    client = Mock(generate=Mock(side_effect=[draft] * 3))
+    events: list[StepEvent] = []
+    run = answer_with_trace(_QUESTION, client=client, retriever=_search, listener=("rejected", events.append))
+
+    assert run.answer.needs_escalation
+    assert run.trace.final_decision == decision
+    assert run.trace.escalation_reason == "parse_budget_exhausted"
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 1
+    assert run.trace.model_calls["repair"].application_calls == 2
+    arrows = _arrows(events)
+    assert arrows[arrows.index("draft-check") + 1:] == ["check-repair", "check-repair", arrow]
+    if arrow == "check-decline":
+        assert run.trace.deficiency is not None
+        assert run.trace.deficiency.kind == "missing_evidence"
+    else:
+        assert run.trace.deficiency is None
+
+
 def test_check_with_no_repair_left_sends_no_repair_arrow() -> None:
     """A check with no calls left hands off without taking the loop arrow."""
 
@@ -499,6 +543,27 @@ def test_no_time_left_path_names_deadline(monkeypatch: pytest.MonkeyPatch, call:
         assert (reply.verdict, reply.repair_reason) == ("no_time_left", "unreadable")
         assert _arrow_event(events, "check-repair").repair_reason == "unreadable"
     assert _finished(events, "check")[0].tokens == []
+
+
+def test_deadline_stops_the_second_repair(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Decline if the clock runs out after the first repair has replied."""
+
+    times = iter([0, 0, 0, 180])
+    monkeypatch.setattr(request_calls, "monotonic", lambda: next(times))
+    events: list[StepEvent] = []
+    generate = Mock(side_effect=[_UNKNOWN_CITATION, _UNKNOWN_CITATION])
+    run = answer_with_trace(_QUESTION, client=Mock(generate=generate), retriever=_search,
+                            listener=("repair-deadline", events.append))
+
+    assert generate.call_count == 2
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency and run.trace.deficiency.kind == "request_deadline_exhausted"
+    assert _arrows(events)[-3:] == ["check-repair", "check-repair", "no-time-left"]
+    check, = _finished(events, "check")
+    assert [reply.verdict for reply in check.result.checked_replies] == ["repair", "no_time_left"]
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 1
+    assert run.trace.model_calls["repair"].application_calls == 1
 
 
 def test_listener_time_counts_toward_request_limit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -596,7 +661,7 @@ def test_empty_search_declines_without_check_events() -> None:
     _assert_order(events, "empty-search")
 
 
-def test_check_rejection_at_limit_takes_check_decline() -> None:
+def test_check_with_no_repair_left_declines_an_unknown_citation() -> None:
     """A rejected citation can still lead from the check to the decline."""
 
     events: list[StepEvent] = []
@@ -605,7 +670,8 @@ def test_check_rejection_at_limit_takes_check_decline() -> None:
                       listener=("check-decline", events.append))
 
     check, = _finished(events, "check")
-    assert check.result.loop_again_rule == "unknown_citation"
+    rejected, = check.result.checked_replies
+    assert rejected.repair_reason == "unknown_citation"
     assert _timeline(events)[-4:] == [
         ("step_finished", "check"), ("arrow_taken", "check-decline"),
         ("step_started", "decline"), ("step_finished", "decline"),
@@ -757,26 +823,21 @@ def test_search_event_tells_unknown_rankings_from_an_empty_pool(
 @pytest.mark.parametrize(("draft", "reason"), [
     (_UNKNOWN_CITATION, "unknown_citation"), (_MISSING_CITATIONS, "missing_citations"),
 ])
-def test_check_rejection_names_the_failed_rule_on_its_way_back_to_plan(draft: str, reason: str) -> None:
-    """Show the check's rejected reply and carry its reason into the next plan."""
+def test_check_rejection_keeps_the_reason_in_the_checked_reply(draft: str, reason: str) -> None:
+    """Show the check's rejected reply and its reason before the decline."""
 
     events: list[StepEvent] = []
-    client = Mock(generate=Mock(side_effect=[draft, _DRAFT]))
+    client = Mock(generate=Mock(side_effect=[draft]))
     answer_with_trace(_QUESTION, client=client, retriever=_search, max_parse_attempts=1,
                       listener=("check-rejected", events.append))
 
-    first_check, second_check = _finished(events, "check")
-    replies = first_check.result.checked_replies
+    check, = _finished(events, "check")
+    replies = check.result.checked_replies
     assert replies is not None
     rejected, = replies
     assert rejected.reply == _finished(events, "draft")[0].result.draft
-    assert (rejected.verdict, rejected.loop_again_rule, rejected.repair_reason) == ("rejected", reason, None)
-    arrow = _arrow_event(events, "check-plan")
-    assert first_check.result.loop_again_rule == arrow.loop_again_rule == reason
-    plans = _finished(events, "plan")
-    assert [(plan.sequence, plan.result.loop_again_rule) for plan in plans
-            if plan.result.loop_again_rule is not None] == [(arrow.sequence + 2, reason)]
-    assert second_check.result.loop_again_rule is None
+    assert (rejected.verdict, rejected.repair_reason) == ("rejected", reason)
+    assert _arrows(events)[-2:] == ["draft-check", "check-decline"]
 
 
 @pytest.mark.parametrize("fail_at", ["draft", "repair"])

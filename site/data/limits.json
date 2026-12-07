@@ -16,7 +16,7 @@
     "setting": null
   },
   "max_parse_attempts": {
-    "value": 2,
+    "value": 3,
     "setting": null
   }
 }

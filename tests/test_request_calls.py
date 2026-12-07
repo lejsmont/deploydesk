@@ -66,12 +66,14 @@ def _retrieve(question: str, k: int, path: Path) -> list[Chunk]:
 
 
 def test_graph_counts_drafts_repairs_and_http_attempts_at_six_call_limit() -> None:
-    """Use all three drafts and their repairs before declining with the last failed check."""
+    """Count the original draft and the revision, each with two repairs."""
 
-    client = CountingClient([_reply("unretrieved")] * 6)
+    bad = _reply("unretrieved")
+    client = CountingClient([bad, bad, _reply("policy::part"), bad, bad, bad])
+    reviewer = CountingClient(['{"verdict":"revise","critique":"Check the policy again.","cited_chunk_ids":[]}'])
     events: list[StepEvent] = []
     run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve,
-                            listener=("draft-limit", events.append))
+                            reviewer_client=reviewer, listener=("draft-limit", events.append))
 
     assert len(client.prompts) == 6
     assert len(run.trace.retrieval_steps) == 1
@@ -80,22 +82,21 @@ def test_graph_counts_drafts_repairs_and_http_attempts_at_six_call_limit() -> No
     assert run.trace.final_decision == "abstained"
     assert run.trace.deficiency is not None
     assert run.trace.deficiency.kind == "missing_evidence"
-    assert run.trace.validation_verdicts == ["validator_rejection"] * 3 + ["abstained"]
+    assert run.trace.validation_verdicts == ["sufficient", "validator_rejection", "abstained"]
     arrows = [event.arrow for event in events if isinstance(event, ArrowTakenEvent)]
     assert arrows == [
         "read-plan", "plan-search", "search-plan", "plan-draft",
-        *["draft-check", "check-repair", "check-plan", "plan-draft"] * 2,
-        "draft-check", "check-repair", "check-decline",
+        "draft-check", "check-repair", "check-repair", "check-review", "review-asks-revision",
+        "draft-check", "check-repair", "check-repair", "check-decline",
     ]
     assert run.trace.model_calls is not None
-    for kind in ("draft", "repair"):
+    for kind, count in (("draft", 2), ("repair", 4), ("review", 1)):
         totals = run.trace.model_calls[kind]
-        assert totals.application_calls == 3
-        assert totals.transport_attempts == 6
-        assert totals.input_tokens == 30
-        assert totals.output_tokens == 9
+        assert totals.application_calls == count
+        assert totals.transport_attempts == count * 2
+        assert totals.input_tokens == count * 10
+        assert totals.output_tokens == count * 3
         assert totals.unknown_usage_calls == 0
-    assert run.trace.model_calls["review"].application_calls == 0
 
 
 def test_completed_answer_counts_repair_and_resets_shared_client_per_request() -> None:
@@ -176,22 +177,22 @@ def test_graph_deadline_stops_before_call_through_terminal_abstain(
     assert run.trace.act_observe_iterations == 1
 
 
-def test_mixed_evidence_repair_and_injected_review_share_deadline_and_counts(
+def test_repairs_and_injected_review_share_deadline_and_counts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Inject a future review call without adding a production reviewer ahead of its task."""
+    """Spend one deadline across two repairs and a review, then refuse the next call."""
 
     import deploydesk.answer as answer_module
     import deploydesk.request_calls as calls_module
 
     now = [0.0]
     monkeypatch.setattr(calls_module, "monotonic", lambda: now[0])
-    client = CountingClient(["invalid", _reply("absent"), "invalid", _reply("policy::part"), "accept"])
+    client = CountingClient(["invalid", _reply("absent"), _reply("policy::part"), "accept"])
     generate = client.generate
 
     def timed_generate(prompt: str) -> str:
         response = generate(prompt)
-        now[0] += 15.0
+        now[0] += 20.0
         return response
 
     monkeypatch.setattr(client, "generate", timed_generate)
@@ -207,12 +208,12 @@ def test_mixed_evidence_repair_and_injected_review_share_deadline_and_counts(
 
     monkeypatch.setattr(answer_module, "_validate_generated_answer", validate_then_review)
     run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve)
-    assert now[0] == 75.0 < 120.0
-    assert len(client.prompts) == 5
+    assert now[0] == 80.0 < 120.0
+    assert len(client.prompts) == 4
     assert run.trace.iteration_causes == ["planner_fetch"]
     assert run.trace.final_decision == "abstained"
     assert run.trace.deficiency.kind == "request_deadline_exhausted"
-    assert run.trace.model_calls["draft"].application_calls == 2
+    assert run.trace.model_calls["draft"].application_calls == 1
     assert run.trace.model_calls["repair"].application_calls == 2
     assert run.trace.model_calls["review"].application_calls == 1
     assert run.trace.model_calls["review"].input_tokens == 10

@@ -61,7 +61,7 @@ const page = document.querySelector("[data-source-page]");
 // them, each with the step whose events hold those calls.
 // why: DeployDesk counts a call by its purpose where it makes the call, and records the
 // call's tokens on the step that was running. A draft is called for in the step "draft",
-// and so is a new draft that answer review asked for. A repair is called for in the step
+// and so is a revision that answer review asked for. A repair is called for in the step
 // "check", and a review in the step "review". See `STORYBOARD` in
 // src/deploydesk/step_events.py, and the three calls of `generate` in
 // src/deploydesk/answer.py and src/deploydesk/reviewer.py.
@@ -84,8 +84,8 @@ function limitSums(limits) {
     // when the wait for a reply fits once for each of them. See `_call_allowance_seconds`
     // in src/deploydesk/request_calls.py.
     "call-allowance": limits.llm_timeout_seconds.value * (limits.llm_max_retries.value + 1),
-    // why: limits.json counts a draft's first call among its model calls, so one fewer is
-    // the repair. See the docstring of `answer_with_trace` in src/deploydesk/answer.py.
+    // why: limits.json counts a draft's first call among its model calls, so the repairs
+    // are one fewer. See the docstring of `answer_with_trace` in src/deploydesk/answer.py.
     "repairs": limits.max_parse_attempts.value - 1,
   };
 }

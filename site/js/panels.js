@@ -90,7 +90,6 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     const citations = draft => `${WORDS.tagCitations} ${draft.citations.length}`;
     const carries = draft => draft.needs_handoff ? WORDS.tagDraftHandsOff : citations(draft);
     if (event.look_up_record) return `${WORDS.tagRecord} ${lookedFor(lookUps[from.pass - 1])}`;
-    if (event.loop_again_rule) return `${WORDS.tagReason} ${event.loop_again_rule}`;
     if (event.repair_reason) return `${WORDS.tagReason} ${event.repair_reason}`;
     if (arrow.from === "draft") {
       if (!event.draft) return WORDS.tagNoDraft;
@@ -205,9 +204,14 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
       const replies = visit.result.checked_replies ?? [];
       const blocks = replies.length ? [] : [words("p", WORDS.nothingToCheck)];
       for (const reply of replies) {
+        // why: the recording can give a reason even when the time check stops the call.
+        const reasonLabel = {
+          repair: WORDS.repairAsked,
+          no_time_left: WORDS.repairNoTime,
+          rejected: WORDS.failedAfterLastRepair,
+        }[reply.verdict] ?? WORDS.tagReason;
         blocks.push(labelled(WORDS.checkVerdict, reply.verdict),
-          reply.repair_reason && labelled(WORDS.repairAsked, reply.repair_reason),
-          reply.loop_again_rule && labelled(WORDS.loopAgain, reply.loop_again_rule),
+          reply.repair_reason && labelled(reasonLabel, reply.repair_reason),
           reply.handoff_reason && labelled(WORDS.handoffReason, reply.handoff_reason));
       }
       if (next?.step === "handoff" && !replies.some(reply => reply.handoff_reason) && trace.escalation_reason) {

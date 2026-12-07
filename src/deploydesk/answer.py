@@ -1,8 +1,8 @@
 """Generate grounded support answers from retrieved chunks.
 
 The compiled LangGraph path calls the answer model with the retrieved chunks and checks each
-draft's citations. A draft that still fails its check after its repair is drafted again from
-the same chunks, without another search, until the draft limit; then DeployDesk declines.
+reply's shape and citations. Each draft can get up to two repairs. If citations still fail,
+DeployDesk declines. If the reply is still unreadable, DeployDesk hands off.
 Answer review, when it is on, accepts a draft, asks for one revision, or declines. The offline
 fallback copies sentences from the chunks without calling a model.
 """
@@ -59,7 +59,6 @@ from deploydesk.schema import (
     EscalationReason,
     IterationCause,
     LookUpRecord,
-    LoopAgainRule,
     ModelCallClass,
     ModelCallTotals,
     RepairReason,
@@ -100,7 +99,14 @@ class _GeneratedAnswerValidation(TypedDict):
     escalation_reason: CheckHandoffReason | None
     reply: NotRequired[DraftReply]
     repair_reason: NotRequired[RepairReason]
-    failed_rule: NotRequired[LoopAgainRule]
+
+
+class _InvalidCitations(ValueError):
+    """Keep unknown citation ids in reply order while preserving the original error message."""
+
+    def __init__(self, citations: list[tuple[str, str]]) -> None:
+        super().__init__(INVALID_CITATION_ERROR)
+        self.citations = citations
 
 
 class _AnswerGraphState(TypedDict):
@@ -127,7 +133,6 @@ class _AnswerGraphState(TypedDict):
     retrieval_steps: list[RetrievalStep]
     act_observe_iterations: int
     iteration_causes: list[IterationCause]
-    retry_pending: bool
     validation_verdicts: list[ValidationVerdict]
     reviews: list[AnswerReview]
     reviewer_client: LLMClient | None
@@ -151,14 +156,19 @@ MIN_TOKEN_OVERLAP = 2
 MIN_COVERAGE = 0.30
 # why: Four sentences are enough for the extractor baseline without turning chunks into summaries.
 MAX_BASELINE_SENTENCES = 4
-# why: The validator classifies this established citation-subset failure without adding a check.
 INVALID_CITATION_ERROR = "answer cited chunks that were not retrieved"
+UNKNOWN_CITATION_REASON = "The response cites chunks that are not in the context: "
+MISSING_CITATIONS_REASON = (
+    "The response does not hand off, and cites no chunk. Cite the chunks that support the answer, or hand off."
+)
+INVALID_SHAPE_REASON = "The response does not match the required shape: "
+INVALID_JSON_REASON = "The response is not valid JSON."
 # why: Two account look-ups and one policy search fit. The limit keeps the graph below
-# LangGraph's recursion limit and makes runaway tool loops impossible. It also limits drafts,
-# so recheck graph depth and model-call counts before changing it.
+# LangGraph's recursion limit, and answer review can ask for a revision only while fewer
+# drafts than this have been written. Recheck both before changing it.
 MAX_PLAN_STEPS = 3
-# why: Re-measure how often repairs recover a usable draft and how much the extra calls cost.
-MAX_PARSE_ATTEMPTS = 2
+# why: Re-measure how often a second repair recovers a usable draft and what the extra call costs.
+MAX_PARSE_ATTEMPTS = 3
 PROMPT_BOUNDARY_MARKERS = ANSWER_SECTION_MARKERS
 REVISION_BOUNDARY_MARKERS = ANSWER_PROMPT_MARKERS
 # why: Both draft prompts request the same Answer fields, which must change together.
@@ -218,7 +228,7 @@ def answer_with_trace(
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
         max_parse_attempts: Number of model calls allowed for each draft, including its first call.
-        max_steps: Limit on drafts and a separate limit on searches and look-ups combined.
+        max_steps: Limit on searches and look-ups combined. A value of one also rules out a revision.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
         proposal_store: Where a pending proposal is saved when the question asks to
@@ -405,11 +415,12 @@ def _format_tool_results(tool_results: list[ToolResult]) -> str:
     return f"TOOL_RESULTS_START\n{rendered_results}\nTOOL_RESULTS_END"
 
 
-def _retry_prompt(prompt: str, raw_response: str) -> str:
-    """Ask the answer model to repair JSON without trusting its previous reply."""
+def _retry_prompt(prompt: str, raw_response: str, reason: str) -> str:
+    """Give the answer model its draft prompt, failed reply, and the check's reason."""
 
     return render_prompt("answer_repair", {
         "raw_response": raw_response,
+        "reason": reason,
     }, trusted={"prompt": TrustedPromptText("prompt", prompt)})
 
 
@@ -422,13 +433,10 @@ def _parse_model_answer(raw_response: str) -> Answer:
 
 def _validate_answer_citations(answer: Answer, chunks: list[Chunk]) -> None:
     valid_citations = {(chunk.doc_id, chunk.chunk_id) for chunk in chunks}
-    invalid = [
-        citation
-        for citation in answer.citations
-        if (citation.doc_id, citation.chunk_id) not in valid_citations
-    ]
+    cited = dict.fromkeys((citation.doc_id, citation.chunk_id) for citation in answer.citations)
+    invalid = [citation for citation in cited if citation not in valid_citations]
     if invalid:
-        raise ValueError(INVALID_CITATION_ERROR)
+        raise _InvalidCitations(invalid)
 
 
 def _supported_chunks(question: str, chunks: list[Chunk]) -> list[Chunk]:
@@ -691,7 +699,6 @@ def _run_answer_graph(
         "retrieval_steps": [],
         "act_observe_iterations": 0,
         "iteration_causes": [],
-        "retry_pending": False,
         "validation_verdicts": [],
         "reviews": [],
         "review_route": None,
@@ -811,12 +818,8 @@ def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "validate"]:
 
 
 def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Plan a look-up or search within its limit, or use the chunks already found for a draft."""
+    """Gather look-ups and search results within their limit, then plan the first draft."""
 
-    if state["retry_pending"]:
-        # why: The check has already counted the drafts. The same question and look-up
-        # results would send the same query to the same index.
-        return {"next_action": "generate", "retry_pending": False, "deficiency": None}
     next_tool_call = _next_tool_call(state["question"], state["tool_results"])
     if next_tool_call is not None:
         if state["act_observe_iterations"] >= state["max_steps"]:
@@ -985,10 +988,10 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Send a draft that still fails its citation check back to plan, or decline at the draft limit."""
+    """Check and repair the draft, then pass it on, hand off, or decline."""
 
     if state["deficiency"] is not None and state["deficiency"].kind == "request_deadline_exhausted":
-        return {"retry_pending": False}
+        return {}
     answer = state["answer"]
     validation_verdicts = state["validation_verdicts"]
     escalation_reason = state["escalation_reason"]
@@ -1020,12 +1023,10 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
         if events is not None:
             _record_checked_reply(events, generated)
         if deficiency is not None:
-            retry_pending = state["calls"].totals["draft"].application_calls < state["max_steps"]
             return {
                 "deficiency": deficiency,
-                "retry_pending": retry_pending,
                 "validation_verdicts": [*validation_verdicts, "validator_rejection"],
-                "escalation_reason": None if retry_pending else escalation_reason,
+                "escalation_reason": escalation_reason,
             }
         if not answer.needs_escalation:
             validation_verdicts = [*validation_verdicts, "sufficient"]
@@ -1074,7 +1075,6 @@ def _deadline_state() -> dict[str, object]:
             kind="request_deadline_exhausted",
             detail="The next model call cannot start within the request time budget.",
         ),
-        "retry_pending": False,
         "escalation_reason": None,
     }
 
@@ -1085,11 +1085,9 @@ def _record_checked_reply(events: StepEvents, generated: _GeneratedAnswerValidat
     reply = generated["reply"]
     handoff_reason = generated["escalation_reason"]
     repair_reason = generated.get("repair_reason")
-    failed_rule = generated.get("failed_rule")
-    if failed_rule is not None:
-        events.result.loop_again_rule = failed_rule
+    if generated["deficiency"] is not None:
         events.checked(CheckedReply(
-            reply=reply, verdict="rejected", loop_again_rule=failed_rule, repair_reason=repair_reason,
+            reply=reply, verdict="rejected", repair_reason=repair_reason,
         ))
     elif handoff_reason is not None:
         events.checked(CheckedReply(
@@ -1124,7 +1122,6 @@ def _abstention_state(
         "answer": answer,
         "trace": run.trace,
         "run": run,
-        "retry_pending": False,
         "validation_verdicts": run.trace.validation_verdicts,
         "deficiency": deficiency,
     }
@@ -1139,11 +1136,9 @@ def _abstain_node(state: _AnswerGraphState) -> dict[str, object]:
     return _abstention_state(state, deficiency, state["validation_verdicts"])
 
 
-def _route_after_validate(state: _AnswerGraphState) -> Literal["plan", "abstain", "review", "end"]:
+def _route_after_validate(state: _AnswerGraphState) -> Literal["abstain", "review", "end"]:
     """Apply code decisions first, then review a checked model-produced draft."""
 
-    if state["retry_pending"]:
-        return "plan"
     if state["deficiency"] is not None:
         return "abstain"
     # why: A finished run came from a code-owned decision that must bypass review.
@@ -1316,24 +1311,25 @@ def _validate_generated_answer(
     calls: RequestCalls,
     events: StepEvents | None,
 ) -> _GeneratedAnswerValidation:
-    """Parse a model response and check its citations, retrying a fixed number of times.
+    """Check each reply, and repair a failed one with the draft prompt, the reply and the reason.
+
+    A cut-off reply gets no repair. In place of one, the check sends the draft prompt alone,
+    with a larger reply limit.
 
     Args:
         client: LLM client used to request a corrected response when needed.
-        prompt: Initial model prompt containing the retrieved context.
+        prompt: The draft's own prompt, with the question, chunks, and look-up results.
         raw_response: First response or named cut-off error from the generation node.
         chunks: Retrieved chunks valid for citations.
-        max_parse_attempts: Maximum model calls allowed for one response.
+        max_parse_attempts: Maximum replies to check for this draft, including the first reply.
         calls: This request's shared model-call accounting.
         events: Where to record the replies and repair arrows, if the caller listens.
 
     Returns:
-        A parsed answer plus any structural citation deficiency left after the
-        established JSON-repair budget is exhausted.
+        A checked answer, a handoff, or the citation problem that requires a decline.
     """
 
     attempts = max(1, max_parse_attempts)
-    retry_prompt = prompt
     response = raw_response
     last_error: Exception | None = None
     reason: RepairReason = "unreadable"
@@ -1358,11 +1354,11 @@ def _validate_generated_answer(
                 reason = _repair_reason(exc)
                 logger.info(
                     "answer_parse_retry",
-                    extra={"attempt": attempt + 1, "max_attempts": attempts},
+                    extra={"attempt": attempt + 1, "max_attempts": attempts, "repair_reason": reason},
                 )
-                retry_prompt = _retry_prompt(retry_prompt, response)
                 if attempt + 1 == attempts:
                     break
+                retry_prompt = _retry_prompt(prompt, response, _repair_reason_text(exc, reason))
             else:
                 logger.info(
                     "answer_completed",
@@ -1427,7 +1423,7 @@ def _validate_generated_answer(
         "escalation_reason": "parse_budget_exhausted",
     }
     if reason == "unknown_citation" or reason == "missing_citations":
-        exhausted["failed_rule"] = reason
+        exhausted["repair_reason"] = reason
     if events is not None:
         exhausted["reply"] = _draft_issue(reason) if draft is None else _draft_content(draft)
     return exhausted
@@ -1465,13 +1461,37 @@ def _draft_issue(reason: RepairReason) -> DraftIssue:
 
 
 def _repair_reason(error: Exception) -> RepairReason:
-    """Name the existing citation failures and group the other parse errors."""
+    """Name the citation failures and group the other parse errors."""
 
-    if str(error) == INVALID_CITATION_ERROR:
+    if isinstance(error, _InvalidCitations):
         return "unknown_citation"
-    if MISSING_GROUNDED_CITATIONS_ERROR in str(error):
-        return "missing_citations"
+    if isinstance(error, ValidationError):
+        # why: pydantic reports the model validator's ValueError at the empty location, as
+        # "Value error, <message>". Matching that, and not str(error), keeps text from the
+        # model's reply from choosing the reason. A pydantic upgrade that rewords it fails
+        # test_repair_names_the_reason_and_resends_the_evidence.
+        for issue in error.errors(include_url=False, include_context=False, include_input=False):
+            if issue["loc"] == () and issue["msg"] == f"Value error, {MISSING_GROUNDED_CITATIONS_ERROR}":
+                return "missing_citations"
     return "unreadable"
+
+
+def _repair_reason_text(error: Exception, reason: RepairReason) -> str:
+    """Explain the check's reason using only citation ids or the shape errors' locations and messages."""
+
+    if isinstance(error, _InvalidCitations):
+        return UNKNOWN_CITATION_REASON + ", ".join(
+            f"{chunk_id} ({doc_id})" for doc_id, chunk_id in error.citations
+        )
+    if reason == "missing_citations":
+        return MISSING_CITATIONS_REASON
+    if isinstance(error, ValidationError):
+        # why: The input and context can repeat untrusted model text.
+        return INVALID_SHAPE_REASON + "; ".join(
+            f"{'.'.join(map(str, issue['loc']))}: {issue['msg']}"
+            for issue in error.errors(include_url=False, include_context=False, include_input=False)
+        )
+    return INVALID_JSON_REASON
 
 
 def _deficiency_from_repair_reason(reason: RepairReason) -> Deficiency | None:
@@ -1586,7 +1606,7 @@ def _build_answer_graph() -> CompiledStateGraph[
     graph.add_conditional_edges(
         "validate",
         _route_after_validate,
-        {"plan": "plan", "abstain": "abstain", "review": "review", "end": END},
+        {"abstain": "abstain", "review": "review", "end": END},
     )
     graph.add_conditional_edges(
         "review", _route_after_review,

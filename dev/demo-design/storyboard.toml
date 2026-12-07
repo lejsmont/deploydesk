@@ -103,7 +103,7 @@ id = "check"
 name = "Check the result"
 kind = "check"
 states = ["waiting", "running", "done"]
-does = "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for one repair."
+does = "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for up to two repairs."
 
 [[step]]
 id = "review"
@@ -241,19 +241,11 @@ taken_when = "Answer review says the evidence isn't enough, or asks for a revisi
 carries = "Why answer review didn't accept the draft."
 
 [[arrow]]
-id = "check-plan"
-from = "check"
-to = "plan"
-label = "Evidence missing, drafts left"
-taken_when = "Evidence is missing, because the draft still cites a chunk that DeployDesk didn't find, or doesn't hand off and cites none. A draft is left."
-carries = "What evidence is missing."
-
-[[arrow]]
 id = "check-decline"
 from = "check"
 to = "decline"
 label = "Evidence still missing"
-taken_when = "Evidence is still missing, and no draft is left."
+taken_when = "Evidence is still missing after the draft's last repair."
 carries = "What was missing."
 
 [[arrow]]
@@ -261,7 +253,7 @@ id = "check-handoff"
 from = "check"
 to = "handoff"
 label = "Code hands off"
-taken_when = "An account look-up failed, or the answer model's reply is still unusable after its repair, or the answer model's call failed."
+taken_when = "An account look-up failed, or the answer model's reply still can't be read after its last repair, or the answer model's call failed."
 carries = "The reason for the handoff."
 
 # ---------------------------------------------------------------------------------------------
@@ -271,21 +263,21 @@ carries = "The reason for the handoff."
 
 [[path]]
 id = "review-asks-revision"
-readme = "review's return arrow, and the check's one repair"
+readme = "review's return arrow, and the check's repairs"
 from = "review"
 to = "draft"
 shown_as = "arrow"
-taken_when = "On its first reading only, answer review asks for one revision, while a draft call is left."
+taken_when = "On its first reading only, answer review asks for one revision."
 carries = "Answer review's notes for the revision."
 
 [[path]]
 id = "check-repair"
-readme = "review's return arrow, and the check's one repair"
+readme = "review's return arrow, and the check's repairs"
 from = "check"
 to = "check"
 shown_as = "loop"
-taken_when = "The answer model's reply is unreadable, is cut off, or cites a chunk that DeployDesk didn't find. The check asks the answer model once more. A cut-off reply is asked for again with a larger reply limit."
-carries = "The reply to repair, sent back to the answer model."
+taken_when = "The answer model's reply is unreadable, cites a chunk that DeployDesk didn't find, or cites none without handing off. The check asks the answer model for a repair, with its reason, at most twice for each draft. For a reply that was cut off, the check asks again with a larger reply limit and no reason. That takes the place of a repair, at most once for each question."
+carries = "The draft's prompt, the reply to repair and the check's reason, sent back to the answer model. After a cut-off reply, the draft's prompt alone."
 
 [[path]]
 id = "fourth-look-up"

@@ -220,7 +220,7 @@
                   <path class="soft" d="M21 16h18v3H21zM21 32h22v3H21z"/><rect class="gold" x="21" y="22" width="22" height="6"/>
                 </svg>
                 <h4>The prompt above</h4>
-                <p>For each new draft.</p>
+                <p>For the first draft.</p>
               </li>
               <li class="box card stack gap-s-1">
                 <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with lines, beside a written draft and a short note.">
@@ -432,7 +432,7 @@
                   <p class="tag">C · Illustration</p>
                   <h4>What the answer model must return</h4>
                   <p>By default the reply may be at most <span data-limit="reply-tokens">700</span> tokens: room for a short answer and its citations, but not for long prose.</p>
-                  <p>Only the prompt asks for these four fields, so a reply can still leave one out or send something else. The next step, Check the result, catches that and asks once more. If the second reply can't be read either, code hands the question off.</p>
+                  <p>Only the prompt asks for these four fields, so a reply can still leave one out or send something else. The next step, Check the result, catches that and asks the answer model to repair the reply, at most twice. If the last reply can't be read either, code hands the question off.</p>
                 </figcaption>
                 <ol class="grid bare" role="list">
                   <li class="box card stack gap-s-1" data-reply-field="text">
@@ -564,7 +564,7 @@
               <p>The reply is unreadable, is cut off at its <span data-limit="reply-tokens">700</span> tokens, or cites a chunk that DeployDesk didn't find.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>The next step, Check the result, deals with it. It can ask the answer model once more.</p>
+                <p>The next step, Check the result, deals with it. It can ask the answer model for up to two repairs.</p>
                 <p><a href="/steps/check/">See the deep dive “Check the result”</a></p>
               </div>
             </article>

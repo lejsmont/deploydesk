@@ -119,6 +119,7 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
     """Yield each builder's ordinary, marker, and absent-section prompt text."""
 
     ordinary = "Sample billing detail"
+    reason = "The response is not valid JSON."
     answer_inputs = _answer_inputs(ordinary)
     judge_inputs = _judge_inputs(ordinary)
     draft_prompt = answer._build_prompt(*answer_inputs[:3])
@@ -128,8 +129,8 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
     )
     yield "answer.draft/ordinary", draft_prompt
     yield "answer.revision/ordinary", revise_prompt
-    yield "answer.repair/ordinary", answer._retry_prompt(draft_prompt, ordinary)
-    yield "answer.repair/revision", answer._retry_prompt(revise_prompt, ordinary)
+    yield "answer.repair/ordinary", answer._retry_prompt(draft_prompt, ordinary, reason)
+    yield "answer.repair/revision", answer._retry_prompt(revise_prompt, ordinary, reason)
     yield "reviewer/ordinary", reviewer._build_prompt(*answer_inputs[:4])
     # why: Both prompts that take a draft get one with a ticket request id. The revision prompt
     # must leave the id out. The answer-review prompt still shows it, and its snapshot records that.
@@ -141,7 +142,7 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
         answer_inputs[4],
     )
     yield "answer.revision/proposal", proposed_revision
-    yield "answer.repair/revision_proposal", answer._retry_prompt(proposed_revision, ordinary)
+    yield "answer.repair/revision_proposal", answer._retry_prompt(proposed_revision, ordinary, reason)
     yield "reviewer/proposal", reviewer._build_prompt(*answer_inputs[:3], draft_with_proposal)
     yield "judge/ordinary", judge_prompt
     yield "judge.repair/ordinary", judge._retry_prompt(judge_prompt, ordinary)
@@ -157,8 +158,8 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
     two_item_revision = answer._build_revise_prompt(question, chunks, tools, draft, critique)
     yield "answer.draft/two_items", two_item_draft
     yield "answer.revision/two_items", two_item_revision
-    yield "answer.repair/two_items", answer._retry_prompt(two_item_draft, ordinary)
-    yield "answer.repair/revision_two_items", answer._retry_prompt(two_item_revision, ordinary)
+    yield "answer.repair/two_items", answer._retry_prompt(two_item_draft, ordinary, reason)
+    yield "answer.repair/revision_two_items", answer._retry_prompt(two_item_revision, ordinary, reason)
     yield "reviewer/two_items", reviewer._build_prompt(question, chunks, tools, draft)
 
     source, chunks_by_id, tool_evidence = _two_judge_items(ordinary)
@@ -186,8 +187,8 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
         revised = answer._build_revise_prompt(ordinary, chunks, tools, answer_inputs[3], ordinary)
         yield f"answer.draft/{section}", base
         yield f"answer.revision/{section}", revised
-        yield f"answer.repair/{section}", answer._retry_prompt(base, ordinary)
-        yield f"answer.repair/revision_{section}", answer._retry_prompt(revised, ordinary)
+        yield f"answer.repair/{section}", answer._retry_prompt(base, ordinary, reason)
+        yield f"answer.repair/revision_{section}", answer._retry_prompt(revised, ordinary, reason)
         yield f"reviewer/{section}", reviewer._build_prompt(ordinary, chunks, tools, answer_inputs[3])
 
     for section in ("no_chunks", "no_tool_calls", "no_tool_evidence", "no_evidence"):
@@ -224,8 +225,8 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
         yield f"proposer.repair/marker_{marker}", propose._retry_prompt(proposer_prompt, marker)
         yield f"answer.draft/marker_{marker}", base
         yield f"answer.revision/marker_{marker}", revised
-        yield f"answer.repair/marker_{marker}", answer._retry_prompt(base, marker)
-        yield f"answer.repair/revision_marker_{marker}", answer._retry_prompt(revised, marker)
+        yield f"answer.repair/marker_{marker}", answer._retry_prompt(base, marker, marker)
+        yield f"answer.repair/revision_marker_{marker}", answer._retry_prompt(revised, marker, marker)
         yield f"reviewer/marker_{marker}", reviewer._build_prompt(question, chunks, tools, draft)
         yield f"judge/marker_{marker}", judged
         yield f"judge.repair/marker_{marker}", judge._retry_prompt(judged, marker)

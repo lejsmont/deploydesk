@@ -236,19 +236,27 @@ It holds three totals, `draft`, `repair` and `review`. Each total has these fiel
 An older trace has `model_calls=null`, and an older total has `expanded_reply_calls=null`. Neither
 means zero cost.
 
-By default, one question makes at most 3 draft calls and 3 repair calls. Answer review adds at
-most 2 review calls. The request deadline can stop it sooner.
+By default, one question makes at most 2 draft calls and 4 repair calls:
+
+- The first draft call writes the draft.
+- The second is a revision, which only answer review can ask for.
+- Each draft gets up to 2 repair calls.
+
+Answer review adds at most 2 review calls. The request deadline can stop a question sooner.
 
 ### When a reply is cut off
 
-When the provider cuts a reply off at the output limit, DeployDesk asks once more, with the larger
+When the provider cuts a reply off at the output limit, DeployDesk asks again, with the larger
 limit in `LLM_TRUNCATION_MAX_OUTPUT_TOKENS`:
 
-- The retry is that draft's repair call. It sends the same full prompt again.
+- The retry takes the place of one of that draft's repairs, and the trace counts it as a repair
+  call. It sends the same full prompt again, with no reason.
 - Each question gets at most one larger retry. Ordinary replies keep their usual limit.
-- If the larger reply is cut off too, or a later reply is cut off, DeployDesk hands the question
-  off. That means it says a billing specialist must answer it. It tells the caller that the answer
-  was too long to return in full. The recorded reason is `answer_truncated`.
+- DeployDesk hands the question off when a reply is cut off and it can't retry. That happens when
+  the question has used its larger retry, or the draft has no repair call left. A handoff means
+  DeployDesk says a billing specialist must answer. It tells the caller that the answer was too
+  long to return in full. The recorded reason is `answer_truncated`.
+- If no time is left for the retry, DeployDesk declines instead.
 - A reply that finished but can't be used is a different case. Its reason is
   `parse_budget_exhausted`.
 
@@ -274,8 +282,8 @@ look-up results, and the draft.
 **What it can decide,** as the verdict in its reply:
 
 - `accept`: the draft goes out.
-- `revise`: the answer model writes the draft again, with the critique. This uses one of the 3
-  draft calls.
+- `revise`: the answer model writes the draft again, with the critique. This is the question's
+  second draft call.
 - `insufficient_evidence`: DeployDesk declines at once, with the reply for missing evidence. Each
   question searches at most once, so another search would find the same chunks
   ([ADR-0057](adr/0057-each-question-searches-once.md)).
@@ -287,8 +295,9 @@ look-up results, and the draft.
   declines the question, and records the reason `review_rejected`. To decline is
   to say it can't answer, so a billing specialist, the person who answers handed-off questions,
   must answer instead.
-- DeployDesk also declines when the first review asks for a revision, but no draft call is left,
-  and when either review gives `insufficient_evidence`.
+- DeployDesk also declines when either review gives `insufficient_evidence`.
+- A Python caller that sets `max_steps` to 1 allows no revision. Then a first review that asks for
+  one declines the question too.
 - Handoffs and declines that code decides never reach answer review. A handoff is DeployDesk
   saying that a billing specialist must answer, and why.
 

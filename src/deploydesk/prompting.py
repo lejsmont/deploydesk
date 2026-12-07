@@ -137,7 +137,7 @@ PROMPT_FIELDS = {
     "answer_draft": frozenset({"json_shape", "question", "context", "tool_context"}),
     "answer_revision": frozenset({"json_shape", "question", "context", "tool_context",
                                   "draft", "critique"}),
-    "answer_repair": frozenset({"prompt", "raw_response"}),
+    "answer_repair": frozenset({"prompt", "raw_response", "reason"}),
     "reviewer": frozenset({"question", "context", "tools", "draft"}),
     "judge": frozenset({"case_id", "question", "needs_escalation", "answer_text",
                         "tool_calls", "retrieved_chunks", "tool_evidence"}),

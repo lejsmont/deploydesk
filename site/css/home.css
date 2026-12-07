@@ -93,8 +93,8 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
    * out the same way in a wide column and on a narrow phone. */
   container-type: inline-size;
   position: relative;
-  /* The room on either side holds the line that returns from "Check the result" to "Plan
-   * the next step", outside the steps. */
+  /* why: the room on either side held a line that no longer exists. It stays, because
+   * removing it changes every step's width: measure the loop again before taking it out. */
   padding: var(--s-1) var(--s-2);
   /* The space between two steps in a row. An arrow needs it, and a wide loop gives more. */
   --loop-gap: max(var(--s2), 9cqi);

@@ -99,12 +99,6 @@ means = "On draft-check: the draft, or why there is none. On check-review: the d
 sent = true
 
 [[field]]
-name = "loop_again_rule"
-events = ["arrow_taken"]
-means = "On the check-plan arrow: which check failed and sent the loop back to planning."
-sent = true
-
-[[field]]
 name = "repair_reason"
 events = ["arrow_taken"]
 means = "On the check-repair arrow: why the check tries to ask the answer model for a repair."
@@ -124,7 +118,6 @@ sent = ["result.ticket_request.action", "result.ticket_request.details"]
 step = "plan"
 means = "The next step it chose, and why the loop came back to planning."
 saved = ["trace.iteration_causes"]
-sent = ["result.loop_again_rule"]
 
 [[result]]
 step = "account"
@@ -156,8 +149,7 @@ means = "The check's verdict, what was missing if anything, the reason for a han
 saved = ["trace.validation_verdicts", "trace.deficiency.kind", "trace.deficiency.detail", "trace.escalation_reason", "trace.model_calls.repair.application_calls"]
 sent = [
     "result.checked_replies.reply", "result.checked_replies.verdict",
-    "result.checked_replies.repair_reason", "result.checked_replies.loop_again_rule",
-    "result.checked_replies.handoff_reason", "result.loop_again_rule",
+    "result.checked_replies.repair_reason", "result.checked_replies.handoff_reason",
 ]
 
 [[result]]
@@ -244,11 +236,6 @@ saved = ["answer.text", "answer.citations.chunk_id", "answer.needs_escalation"]
 [[carries]]
 arrow = "review-decline"
 saved = ["trace.reviews.reason"]
-
-[[carries]]
-arrow = "check-plan"
-saved = ["trace.iteration_causes"]
-sent = ["loop_again_rule"]
 
 [[carries]]
 arrow = "check-decline"

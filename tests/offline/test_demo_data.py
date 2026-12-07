@@ -89,6 +89,21 @@ def recording() -> DemoRecording:
     )
 
 
+def test_old_recording_with_loop_again_rule_loads(recording: DemoRecording) -> None:
+    """Load older event fields from disk format and omit them when writing new events."""
+
+    old = recording.model_dump(mode="json", by_alias=True)
+    old["events"][2]["loop_again_rule"] = None
+    check = old["events"][3]["result"]
+    check["loop_again_rule"] = None
+    check["checked_replies"][0]["loop_again_rule"] = None
+
+    loaded = DemoRecording.model_validate_json(json.dumps(old))
+
+    assert loaded == recording
+    assert "loop_again_rule" not in loaded.model_dump_json()
+
+
 @pytest.fixture
 def recordings(tmp_path: Path, recording: DemoRecording) -> Path:
     """Write temporary examples for a question with an answer key and one without."""

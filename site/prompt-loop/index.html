@@ -149,7 +149,7 @@
                   <path class="gold" d="M28 40l10-10 4 4-10 10-5 1z"/>
                 </svg>
                 <h4>The draft prompt</h4>
-                <p><b>Where:</b> the step <a href="/steps/draft/">Write a draft</a>, for each new draft.</p>
+                <p><b>Where:</b> the step <a href="/steps/draft/">Write a draft</a>, for the first draft.</p>
                 <p><b>What for:</b> it tells the answer model how to write a draft from the question and the chunks found. A chunk is one piece of a policy document.</p>
               </li>
               <li class="box card stack gap-s-1">
@@ -159,7 +159,7 @@
                 </svg>
                 <h4>The repair prompt</h4>
                 <p><b>Where:</b> the step <a href="/steps/check/">Check the result</a>.</p>
-                <p><b>What for:</b> it asks the answer model once more, after a reply that code couldn't read, or that cites a chunk DeployDesk didn't find.</p>
+                <p><b>What for:</b> it asks the answer model to fix a reply that failed a check, and gives the check's reason. Each draft gets up to two repairs.</p>
               </li>
               <li class="box card stack gap-s-1">
                 <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with one line marked as changed, and a pencil.">
