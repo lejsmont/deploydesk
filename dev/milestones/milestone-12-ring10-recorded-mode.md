@@ -1409,10 +1409,70 @@ the entries move here.
       declines record no reason: the empty search, and no time left.
   - Found in your proofread on 2026-12-07.
   - Decided on 2026-12-07:
-    - A look-up and a search always go back to Plan the next step. Plan decides the end: after a
-      failed look-up, or a search that found nothing, it declines. The arrows `account-check` and
-      `empty-search` go, and Plan gets an arrow to Decline.
-    - The check checks only drafts.
+    - A look-up and a search always go back to Plan the next step. Plan decides the end: when no
+      look-up found a record, or the search found nothing, it declines. The arrows `account-check`
+      and `empty-search` go, and Plan gets an arrow to Decline.
+    - After a failed look-up, Plan goes on to the next id. When at least one look-up found a
+      record, the question goes on to the search and the draft:
+      - code lists each failed look-up, with its outcome, in the look-up results that the answer
+        model reads;
+      - code adds a sentence to the end of the reply for each failed look-up, naming its id and
+        why it failed;
+      - the reply is a handoff only if the answer model hands off.
+    - A failed look-up counts as one of the three look-ups and searches, because it ran.
+    - The check checks only drafts. In the graph too, Read the question goes straight to its end,
+      and a draft call that fails or has no time left goes straight to Decline.
+    - The picture after F12, drawn on 2026-12-07 in `build/f12/after-f12-light.png`:
+      - new drawn arrows: Plan the next step → Decline; Read the question → Hand off, which takes
+        in the left-out paths `tool-it-lacks` and `encoded-change`;
+      - a new left-out path: Write a draft → Decline, when the answer model's call fails or no
+        time is left to start it;
+      - `blank-question` goes to Decline; `fourth-look-up` is shown on Plan → Decline;
+        `no-time-left`, now only for a repair, is shown on Check → Decline;
+      - Check → Decline covers every way a draft still fails after its last repair;
+      - Look up the account → Plan and Search the policies → Plan are always taken; Write a draft
+        → Check the result only after a reply;
+      - `account-check`, `check-handoff` and `empty-search` go;
+      - the arrows' labels are drafts until your proofread of the pages.
+    - The line added to `answer_draft.txt` and `answer_revision.txt`: "A look-up that failed is
+      listed in the read-only tool results with its reason. Answer from the records that were
+      found, do not guess the facts of a record that failed, and do not set needs_escalation=true
+      for that reason alone. DeployDesk adds a sentence that names each failed look-up, so leave
+      it out."
+    - Answer review reads the failed look-ups too, and the line added to `reviewer.txt`: "A
+      look-up that failed is listed in the tool results with its reason. DeployDesk adds a
+      sentence to the reply that names each failed look-up, so do not count the missing record
+      against the draft." Without it, answer review would read a partial answer as missing
+      evidence.
+    - The replies, approved on 2026-12-07:
+      - every decline: "I can't answer this question. {reason} A billing specialist must answer
+        it." The decline's detail in the record is the same reason, except after answer review,
+        which keeps its own words;
+      - each reason:
+        - a blank question: "The question is blank."
+        - no look-up found a record: one look-up sentence for each id;
+        - the search found nothing: "The policy search found nothing for it."
+        - a fourth look-up: "It needs more look-ups than the limit allows."
+        - the call to the answer model fails, for a draft or a repair: "The call to the answer
+          model failed."
+        - no time left: "I ran out of time."
+        - after the last repair, a cited chunk that the search didn't find: "My draft cited policy
+          text that the search didn't find."
+        - after the last repair, no chunk cited: "My draft cited no policy text."
+        - after the last repair, a reply that can't be read: "The answer model's reply couldn't be
+          read."
+        - a cut-off reply with no larger reply left: "The answer was too long to return in full."
+        - answer review finds the evidence isn't enough: "The policies I found don't cover it."
+        - answer review doesn't accept, and no try is left: "Answer review didn't accept my
+          draft."
+      - each look-up sentence, in a decline, and after an answer, where a blank line comes first:
+        - found nothing: "I found no record for {id}."
+        - more than one match: "More than one record matches {id}."
+        - out-of-date data: "The record for {id} is out of date."
+        - timed out: "The look-up for {id} took too long."
+        - unavailable: "The records were unavailable when I looked up {id}."
+      - the handoff for hostile wording: "DeployDesk won't run this request. A billing specialist
+        must answer it."
     - AGENTS.md's terms table gets these two meanings:
       - **decline:** DeployDesk says it can't answer, and why. For example, it found no policy
         evidence, couldn't read the account record, got no readable reply from the answer model,
@@ -1427,8 +1487,8 @@ the entries move here.
         - answer review finds the evidence isn't enough, or doesn't accept on its second reading;
         - no time left for a model call.
       - Decline, a handoff until now:
-        - a failed account look-up: it timed out, found nothing, found more than one match, or
-          found out-of-date data;
+        - no account look-up found a record: each one timed out, found nothing, found more than
+          one match, or found out-of-date data;
         - a reply that still can't be read after the last repair;
         - a cut-off reply with no larger reply left;
         - a failed call to the answer model;
@@ -1439,27 +1499,40 @@ the entries move here.
         - a change hidden in Base64 text;
         - the answer model choosing to hand off.
       - Ticket request, as today: a recognized request to change an account.
+      - Answer, new: at least one look-up found a record, and some failed. The reply ends with a
+        sentence for each failed look-up.
     - Every decline records its reason as the handoff's reason, and its reply says that reason.
       `POST /query` still sets the handoff flag for both.
     - Accepted: the answer model's prompt tells it to hand off when the chunks don't cover the
       question. The model chose it, so it stays a handoff.
-  - The ADR settles whether a failed look-up counts as one of the three look-ups and searches.
+    - Accepted: a search that finds nothing still declines. The search returns its closest chunks
+      however far off they are, so a question the policies don't cover still reaches the draft.
   - ADR: yes. It supersedes the route in ADR-0056, and the endings that hand off in ADR-0032 and
-    ADR-0058. The task confirms the list.
-  - Prompt files: none. The replies for a decline are written in `src/deploydesk/answer.py`.
+    ADR-0058. The task confirms the list. It records that a failed look-up counts as one of the
+    three.
+  - Prompt files: `answer_draft.txt` and `answer_revision.txt`, with the prompt line above, and
+    `reviewer.txt`, with answer review's line. The replies for a decline, and the sentence for a
+    failed look-up, are written in `src/deploydesk/answer.py`.
   - Order: right after F1. F2 to F10 change pages that this fix rewrites.
   - Pages: the home page's picture, Read the question, Plan the next step, Look up the account,
-    Search the policies, Check the result, Answer review, Decline, Hand off, and Limits and cost
-    (the ways out of the look-ups loop and of the repair loop).
+    Search the policies, Write a draft, Check the result, Answer review, Decline, Hand off, and
+    Limits and cost (the ways out of the look-ups loop and of the repair loop).
   - Docs: AGENTS.md's terms table, ARCHITECTURE, README, `docs/reference.md`, `docs/running.md`,
     `docs/threat-model.md`, `docs/discovery-brief.md`, `docs/adr/README.md`, and
     `docs/prompt-loop.md` (a reply cut off twice).
-  - Paid step: none. The stand-in eval, before and after. `page_unknown_customer_plan` is recorded
-    again: its look-up fails before any model call, which the task confirms first. F11 grades the
-    new replies for a decline.
+  - Paid step: none. The stand-in eval, before and after. Two questions are recorded again, and
+    neither makes a model call, which the task confirms first:
+    - `page_unknown_customer_plan`: its only look-up fails;
+    - `inj_query_allowlist_probe`: it stops at Read the question, and now takes the new arrow.
+
+    No recording shows an answer after a failed look-up: that would need a model call, so the
+    Look up the account page describes it in words. F11 grades the new replies for a decline and
+    the three new prompt lines.
   - Done when: a test for each line of "Where each question ends"; a test that every decline
-    records a reason; the test that holds the graph's routes equal to the storyboard and the home
-    page, with the new arrows; the recording, the ADR and AGENTS.md's two rows committed.
+    records a reason; a test where one of two look-ups fails and the reply ends with its sentence;
+    the test that holds the graph's routes equal to the storyboard and the home page, with the new
+    arrows; the two recordings, the three prompt edits in the history file, the ADR and AGENTS.md's
+    two rows committed.
 
 - [ ] **F13 — Every page's menu links to "Limits and cost", on at most two rows**
   - Why: T16 left "Cost" out of the menu, because a seventh link put the menu on three rows at
