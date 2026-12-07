@@ -868,7 +868,7 @@ def test_curated_result_sample_is_parseable_while_generated_results_are_ignored(
 def test_case_results_record_missed_and_over_escalation_from_flipped_model_double(
     tmp_path: Path,
 ) -> None:
-    """Assert escalation direction is retained instead of reconstructed from metrics.
+    """Keep each missed or unneeded handoff in its saved result.
 
     Args:
         tmp_path: Pytest-managed directory passed through the injected retriever.
@@ -882,7 +882,7 @@ def test_case_results_record_missed_and_over_escalation_from_flipped_model_doubl
     )
 
     class FlippedEscalationClient:
-        """Return one intentionally inverted escalation decision for a test case."""
+        """Return the opposite handoff decision from the answer key."""
 
         def __init__(self, *, needs_escalation: bool) -> None:
             self._needs_escalation = needs_escalation
@@ -1372,7 +1372,7 @@ def test_product_live_refuses_to_publish_incomplete_provider_usage(
         client: object | None = None,
         usage_reader: eval_module.UsageReader | None = None,
     ) -> CaseResult:
-        """Return the case result where the graph escalated, before usage is summed."""
+        """Return the result with its handoff flag set so the caller can add up usage."""
 
         assert runner == LIVE_RUNNER
         assert chroma_dir == tmp_path / "chroma"
@@ -1646,7 +1646,7 @@ def test_baseline_runner_is_wired_as_separate_eval_row(tmp_path: Path) -> None:
 
 
 def test_escalation_precision_and_recall_are_separate_metrics() -> None:
-    """Assert escalation precision and recall expose different failure modes."""
+    """Measure handoff precision and recall separately when the errors differ."""
 
     results = [
         _case_result("tp", expects_escalation=True, needs_escalation=True),

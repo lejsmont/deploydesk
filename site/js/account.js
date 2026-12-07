@@ -101,7 +101,8 @@ function drawExample({element, recording, visits}) {
     setText(added, facts);
   }
   const answer = marked(element, "data-answer");
-  if (answer) writeMarked(answer, recording.answer.text, valueSpans(recording.answer.text, record));
+  // why: a look-up that failed returned no record, so its reply holds no value to mark.
+  if (answer) writeMarked(answer, recording.answer.text, record ? valueSpans(recording.answer.text, record) : []);
   showPath(element, recording, visits, page.dataset.step);
 }
 

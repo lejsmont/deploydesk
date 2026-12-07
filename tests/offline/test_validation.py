@@ -381,7 +381,7 @@ def _t3c_human_label(
     retrieved_text_supports_answer: str,
     tool_supports_answer: str,
 ) -> dict[str, object]:
-    """Return one evidence-label row with escalation, retrieved-text, and tool verdicts."""
+    """Return one evidence-label row with handoff, retrieved-text, and tool verdicts."""
 
     return {
         "case_id": case_id,
@@ -640,7 +640,7 @@ def test_validation_sample_migrates_escalation_labels_without_old_citation_value
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert a new worksheet keeps old escalation decisions and clears old evidence labels."""
+    """Keep old handoff decisions and clear old evidence labels when making a new worksheet."""
 
     _patch_empty_corpus(monkeypatch)
     results_path, _ = _write_result_dump(tmp_path)
@@ -1756,7 +1756,7 @@ def test_compare_escalation_labels_names_both_disagreement_directions() -> None:
 
 
 def test_validation_report_rejects_an_unfilled_escalation_label(tmp_path: Path) -> None:
-    """Assert a null escalation label stops the report and names its case.
+    """Stop the report and name the question whose handoff label is blank.
 
     Args:
         tmp_path: Pytest-managed directory for the label and judge fixtures.
@@ -2007,7 +2007,7 @@ def test_validation_report_keeps_metadata_when_a_refresh_dump_misses_a_labelled_
 
 
 def test_validation_report_uses_only_the_metadata_rate_case_ids(tmp_path: Path) -> None:
-    """Assert a citation-only audit label does not change the escalation rate.
+    """Score handoffs using only the questions listed for that rate.
 
     Args:
         tmp_path: Pytest-managed directory for the label and judge fixtures.

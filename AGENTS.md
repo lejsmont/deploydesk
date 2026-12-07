@@ -155,8 +155,8 @@ wording rule in another file conflicts with the skill, the skill wins, except ov
 | support agent | The person who asks DeployDesk a customer's question | | |
 | billing specialist | The person who answers a handed-off question, and who approves or rejects a ticket request | billing operator, approver | `actor` |
 | ticket request | A request to create a ticket, saved until a billing specialist decides | saved action, pending action, proposal | `proposal`, `/proposals/` |
-| handoff, hand off | DeployDesk says a billing specialist must answer, and why | escalation, escalate | `needs_escalation` |
-| decline | DeployDesk says it can't answer: it found no evidence, ran out of time before a model call, or answer review didn't accept a draft and no try remains. A decline also sets the handoff flag. | abstain, abstention | the `abstain` step |
+| handoff, hand off | DeployDesk says a billing specialist must answer: for a request for a change, for hostile wording, or because the answer model chose to hand off, as when the chunks don't cover the question | escalation, escalate | `needs_escalation` |
+| decline | DeployDesk says it can't answer, and why. For example, it found no policy evidence, couldn't read the account record, got no readable reply from the answer model, or ran out of time or tries. Every decline is also a handoff, and the handoff carries the decline's reason. | abstain, abstention | the `abstain` step |
 | answer model | The language model that drafts each answer | | `DEPLOYDESK_LLM_MODEL` |
 | answer review | The optional step where the answer-review model reads a draft before it goes out | | the `review` step, `reviewer.py` |
 | answer-review model | The second language model, used only in answer review | the reviewer, reviewer model | `REVIEWER_MODEL` |

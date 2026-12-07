@@ -1,4 +1,7 @@
-"""Cut-off replies get one larger repair call or an explained human handoff."""
+"""Give a cut-off reply one larger repair if time and tries remain.
+
+A second cut-off declines with the reason `answer_truncated`.
+"""
 
 from __future__ import annotations
 

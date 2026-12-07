@@ -86,3 +86,4 @@ docs/adr/0052-demo-site-static-pages-on-cloudflare-workers.md	208	10 ms	Decision
 docs/adr/0057-each-question-searches-once.md	179	$0.035363	Source: dev/reviews/2026-11-29-oos-soc2-recorded-again.md
 docs/adr/0057-each-question-searches-once.md	180	$0.066926	Source: dev/reviews/2026-11-28-recordings.md
 docs/adr/0058-two-repairs-each-told-the-reason.md	173	30 days	Source: data/corpus/late-payment-fees.md
+docs/adr/0059-plan-decides-how-a-question-ends.md	194	1 of 3	Decision: worked example of the configured three-action limit

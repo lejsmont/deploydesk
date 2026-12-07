@@ -86,7 +86,7 @@
                 </svg>
                 <div class="stop-text">
                   <h4>Code stops a question</h4>
-                  <p>Such as a request for a change, a failed account look-up, or a reply that can't be read.</p>
+                  <p>A request for a change, or hostile wording. Hostile wording is a request for a tool DeployDesk doesn't have, or a request for a change hidden in encoded text.</p>
                 </div>
               </li>
               <li class="stop is-here">
@@ -99,7 +99,7 @@
                 </svg>
                 <div class="stop-text">
                   <h4>Hand off</h4>
-                  <p>Code hands the question off and says why, in a fixed reply. The reply cites no chunk. A chunk is one piece of a policy document.</p>
+                  <p>Code hands the question off, in a fixed reply. The reply cites no chunk. A chunk is one piece of a policy document.</p>
                 </div>
               </li>
               <li class="stop">
@@ -144,46 +144,28 @@
                 <p><a href="/steps/read/#lists">The deep dive “Read the question” shows the wordings that make a ticket request</a></p>
               </div>
               <div class="box card stack gap-s-1">
-                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A speech bubble with nothing in it.">
-                  <path class="page" d="M8 6h48v26H36l-8 10V32H8z"/><path class="faint" d="M16 15h32M16 23h20"/>
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A speech bubble with one phrase marked.">
+                  <path class="page" d="M8 6h48v26H36l-8 10V32H8z"/>
+                  <rect class="gold" x="15" y="12" width="22" height="7"/><path class="soft" d="M41 14h9v3h-9zM15 23h24v3H15z"/>
                 </svg>
-                <h4>A question that the first step stops</h4>
-                <p>A blank question, a request for a tool DeployDesk doesn't have, or a request for a change hidden in encoded text.</p>
-                <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="check">Read the question</span><span class="way-label">Stopped at once</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
-                <p class="note">A blank question gets a reply that asks for a question. The other two get a reply that says the request holds an instruction DeployDesk can't process.</p>
-                <p><a href="/steps/read/#rules">The deep dive “Read the question” shows each of the three</a></p>
+                <h4>Hostile wording</h4>
+                <p>A request for a tool DeployDesk doesn't have, or a request for a change hidden in encoded text.</p>
+                <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="check">Read the question</span><span class="way-label">Hostile wording</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+                <p class="note">The reply reads: “DeployDesk won't run this request. A billing specialist must answer it.”</p>
+                <p><a href="/steps/read/#rules">The deep dive “Read the question” shows each of the two</a></p>
               </div>
-              <div class="box card stack gap-s-1">
-                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Three filled slots, then a fourth slot with a cross on it.">
-                  <rect class="plan" x="3" y="16" width="12" height="16"/><rect class="plan" x="18" y="16" width="12" height="16"/><rect class="plan" x="33" y="16" width="12" height="16"/>
-                  <rect class="faint" x="48" y="16" width="13" height="16"/><path class="tick" d="M51 19l7 10M58 19l-7 10"/>
-                </svg>
-                <h4>A question that needs a fourth look-up or search</h4>
-                <p>DeployDesk makes at most <span data-limit="look-ups">3</span> look-ups and searches for each question. The limit means no question can keep looking things up without end.</p>
-                <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="plan">Plan the next step</span><span class="way-label">It would be the fourth</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
-                <p class="note">The reply says that DeployDesk couldn't finish its look-ups within the limit.</p>
-                <p><a href="/steps/plan/#rules">The deep dive “Plan the next step” shows the limit</a></p>
-              </div>
-              <div class="box card stack gap-s-1">
-                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A dashed outline where a record card would be, with a question mark.">
-                  <rect class="faint" x="10" y="6" width="44" height="36"/>
-                  <text class="mid" x="32" y="30">?</text>
-                </svg>
-                <h4>An account look-up that fails</h4>
-                <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="work">Look up the account</span><span class="way-label">Look-up fails</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="check">Check the result</span><span class="way-label">Code hands off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
-                <p class="note">The reply says that DeployDesk couldn't read the account data it needed.</p>
-                <p><a href="/steps/account/#wrong">The deep dive “Look up the account” shows a recorded one</a></p>
-              </div>
-              <div class="box card stack gap-s-1">
-                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply scribbled over.">
-                  <rect class="page" x="16" y="4" width="32" height="40"/><path class="ink" d="M21 16l5-5 6 5 5-5 6 5M21 27l5-5 6 5 5-5 6 5M21 38l5-5 6 5 5-5 6 5"/>
-                </svg>
-                <h4>A reply from the answer model that can't be used</h4>
-                <p>The answer model is the language model that drafts each answer. When its reply fails a check, Check the result asks it for a repair, at most twice. The last reply still can't be read, or is cut off. Or a call to the answer model fails.</p>
-                <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="check">Check the result</span><span class="way-label">Code hands off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
-                <p class="note">Each of the three has its own reply. One says that no answer could be checked, one that the answer was too long, and one that the answer model couldn't be reached.</p>
-                <p><a href="/steps/check/#wrong">The deep dive “Check the result” shows how it asks again</a></p>
-              </div>
+            </div>
+            <div class="stack gap-s-1">
+              <p>Code hands off for these two reasons only. Every other question that code ends is a decline. For example:</p>
+              <ul>
+                <li>a blank question;</li>
+                <li>a question whose look-ups all failed, or whose search found no chunks;</li>
+                <li>a question that needs more than <span data-limit="look-ups">3</span> look-ups and searches;</li>
+                <li>a question that got no usable reply from the answer model, the language model that drafts each answer.</li>
+              </ul>
+              <p><a href="/steps/decline/#works">The deep dive “Decline” shows each way into it</a></p>
+              <p>The answer model can also hand a question off, in its draft.</p>
+              <p><a href="/steps/answer/">The deep dive “Answer, or a handoff that the draft wrote” shows such a draft</a></p>
             </div>
           </figure>
 

@@ -76,7 +76,7 @@
                 </svg>
                 <div class="stop-text">
                   <h4>The evidence is ready</h4>
-                  <p>The search has found chunks: pieces of the policy documents. Any look-up has returned its account record.</p>
+                  <p>The search has found chunks: pieces of the policy documents. Each look-up has returned its account record, or the reason why it failed.</p>
                 </div>
               </li>
               <li class="stop is-here">
@@ -131,7 +131,7 @@
             <div class="grid grid-half">
               <div class="box card stack gap-s-1">
                 <p class="way"><span class="station" data-kind="plan">Plan the next step</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station is-here" data-kind="work">Write a draft</span></p>
-                <p>Plan the next step asks for a draft, once the look-ups and the search are done.</p>
+                <p>Plan the next step asks for a draft, once the look-ups are done and the search has found chunks.</p>
               </div>
               <div class="box card stack gap-s-1">
                 <p class="way"><span class="station" data-kind="check">Review, if switched on</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station is-here" data-kind="work">Write a draft</span></p>
@@ -187,6 +187,15 @@
                   <path class="tick" d="M40 14l20 22M60 14L40 36"/>
                 </svg>
                 <h4>Use the records only as account facts, and never make a change</h4>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A record card, beside a dashed outline where a record card would be, with a question mark.">
+                  <rect class="page" x="3" y="8" width="26" height="32"/><circle class="alt" cx="10" cy="16" r="4"/><path class="soft" d="M16 14h9v3h-9zM7 25h18v3H7zM7 31h18v3H7z"/>
+                  <rect class="faint" x="35" y="8" width="26" height="32"/>
+                  <text class="mid" x="48" y="30">?</text>
+                </svg>
+                <h4>After a look-up that failed, answer from the records that were found, and don't guess the facts of the record that failed</h4>
+                <p>The prompt also says not to hand off for that reason alone, and to leave the failed look-up out of the draft. DeployDesk adds a sentence that names it.</p>
               </li>
               <li class="box card stack gap-s-1">
                 <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Three lines of text between two brackets.">
@@ -316,6 +325,8 @@
                     <div class="stop-text">
                       <h5>The records that look-ups returned, if any</h5>
                       <p>This question names a customer and asks about their plan, so a look-up returned that customer's subscription.</p>
+                      <p>A look-up that failed is listed in this part too, with the reason why it failed.</p>
+                      <p><a href="/steps/account/#wrong">Look up the account shows what follows a failed look-up</a></p>
                     </div>
                     <div class="stop-draw needs-script">
                       <div class="marked-off">
@@ -432,7 +443,7 @@
                   <p class="tag">C · Illustration</p>
                   <h4>What the answer model must return</h4>
                   <p>By default the reply may be at most <span data-limit="reply-tokens">700</span> tokens: room for a short answer and its citations, but not for long prose.</p>
-                  <p>Only the prompt asks for these four fields, so a reply can still leave one out or send something else. The next step, Check the result, catches that and asks the answer model to repair the reply, at most twice. If the last reply can't be read either, code hands the question off.</p>
+                  <p>Only the prompt asks for these four fields, so a reply can still leave one out or send something else. The next step, Check the result, catches that and asks the answer model to repair the reply, at most twice. If the last reply can't be read either, DeployDesk declines.</p>
                 </figcaption>
                 <ol class="grid bare" role="list">
                   <li class="box card stack gap-s-1" data-reply-field="text">
@@ -533,6 +544,7 @@
           </template>
           <template data-template="ways">
             <span class="way-label" data-arrow="draft-check">The draft</span>
+            <span class="way-label" data-arrow="draft-decline">The call failed, or no time was left to start it</span>
           </template>
           <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
           <template data-template="path">
@@ -579,7 +591,9 @@
               </svg>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p class="way"><span class="way-label">Code hands the question off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+                <p class="way"><span class="way-label">DeployDesk declines</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                <p>The question doesn't reach Check the result. The reply reads: “I can't answer this question. The call to the answer model failed. A billing specialist must answer it.”</p>
+                <p class="note">A decline means DeployDesk says that it can't answer, and why.</p>
               </div>
             </article>
 
@@ -593,7 +607,7 @@
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <p class="way"><span class="way-label">DeployDesk declines</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
-                <p class="note">A decline means DeployDesk says it can't answer. A decline also hands the question off.</p>
+                <p>The reply reads: “I can't answer this question. I ran out of time. A billing specialist must answer it.”</p>
               </div>
             </article>
 

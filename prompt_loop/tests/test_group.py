@@ -109,11 +109,12 @@ def test_old_prompts_and_other_models_are_counted_without_grouping(
 
 
 @pytest.mark.parametrize("reason", ["answer_truncated", None])
-def test_failed_code_handoffs_become_flags(
+def test_unneeded_declines_become_flags(
     runtime: SimpleNamespace, reason: str | None, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Save cut-off replies and declines as flags with the code's reason or decline."""
+    """Flag an unneeded decline using its recorded reason or `decline` for older traces."""
     runtime.answers[0].answer.needs_escalation = True
+    runtime.answers[0].trace.final_decision = "abstained"
     runtime.answers[0].trace.escalation_reason = reason
     runtime.judges[0]["escalation_direction"] = "over"
     saved = _run(runtime)
@@ -125,9 +126,10 @@ def test_failed_code_handoffs_become_flags(
     assert lines[:2] == ["No failures to group.", f"Flag: q0: {reason or 'decline'}"]
 
 
-def test_passed_code_handoff_is_passed_without_flag(runtime: SimpleNamespace) -> None:
-    """Code-made handoffs need no attention when the judge passes them."""
+def test_passed_decline_has_no_flag(runtime: SimpleNamespace) -> None:
+    """Keep a decline the judge model passed out of the flags."""
     runtime.answers[0].answer.needs_escalation = True
+    runtime.answers[0].trace.final_decision = "abstained"
     runtime.answers[0].trace.escalation_reason = "answer_truncated"
     runtime.judges[0]["escalation_direction"] = "none"
     saved = _run(runtime)

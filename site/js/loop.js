@@ -12,6 +12,9 @@ const SVG_SPACE = "http://www.w3.org/2000/svg";
 // How a path that the picture leaves out is shown, when it travels another arrow's line:
 // "arrow check-decline" names that arrow.
 const ON_ANOTHER_ARROW = /^arrow (\S+)$/;
+// How far along a straight part of an arrow a tag is tried, as shares of the part: the middle,
+// the quarters and the ends first, then the sixteenths between them, nearest the middle first.
+const TAG_SHARES = [8, 4, 12, 0, 16, 7, 9, 6, 10, 5, 11, 3, 13, 2, 14, 1, 15].map(sixteenth => sixteenth / 16);
 // The order arrows are painted in: a later one lies on top.
 const PAINT_ORDER = {waiting: 0, taken: 1, current: 2};
 
@@ -70,12 +73,13 @@ export function readLoop(loop) {
  * has no route here, so a new arrow in the page can't be left undrawn without notice.
  *
  * `boxes` maps a step's id to {left, right, top, bottom, cx, cy}. `u` is the font size of
- * a step's name, and every offset is a share of it.
+ * a step's name, and every offset is a share of it. `casing` is the width of the casing
+ * that the current arrow's line wears.
  *
  * why: every arrow has its own bends, as in the prototype that was chosen. When arrows
  * shared a line, a reader couldn't tell which branch the evidence came back along.
  */
-function routesFor(boxes, u) {
+function routesFor(boxes, u, casing) {
   const b = boxes;
   const top = (id, dx = 0) => [b[id].cx + dx, b[id].top];
   const bottom = (id, dx = 0) => [b[id].cx + dx, b[id].bottom];
@@ -85,30 +89,44 @@ function routesFor(boxes, u) {
     top: Math.min(...ids.map(id => b[id].top)),
     bottom: Math.max(...ids.map(id => b[id].bottom)),
   });
-  const rows = [row("read", "ticket"), row("account", "plan", "search"), row("draft"), row("decline", "check", "handoff")];
+  // The rows that a lane lies between: the first row, "Hand off" alone, the row of "Plan the
+  // next step", "Write a draft" alone, and the row of "Check the result".
+  const rows = [row("read", "ticket"), row("handoff"), row("account", "plan", "search"), row("draft"), row("decline", "check")];
   // A lane is a height between two rows where a line can run sideways. `share` is how far
   // down the space between the rows it lies.
   const lane = (upper, share) => rows[upper].bottom + (rows[upper + 1].top - rows[upper].bottom) * share;
-  // why: two lanes in one space keep the lines of two paths apart. The first space holds
-  // the line from "Read the question" to a handoff. Under it runs the line from "Read the
-  // question" to "Plan the next step", which bends there on a narrow screen.
-  const high12 = lane(0, 0.32), low12 = lane(0, 0.62);
-  const high23 = lane(1, 0.38);
-  // The lanes just above the row of "Check the result", measured up from that row.
-  const high34 = rows[3].top - u * 2.4;
+  // why: the space under the first row holds one sideways line, the blank question's, on its
+  // way to the loop's left edge. The middle of the space keeps it clear of both rows.
+  const underRead = lane(0, 0.5);
+  // why: on a narrow screen the line from "Read the question" to "Plan the next step" bends
+  // in the space under "Hand off". The line to "Hand off" has ended above that space, at the
+  // middle height of "Hand off", so the two lines never cross.
+  const underHandoff = lane(1, 0.5);
+  // why: the line from "Plan the next step" to "Decline" turns left above the middle of the
+  // space under its row, so its bend stays clear of the top of "Write a draft".
+  const underPlan = lane(2, 0.38);
+  // The lane just above the row of "Check the result", measured up from that row.
+  // why: the blank question's line comes in from the loop's left edge there. At 2.4 times the
+  // name's size above the row, it has room for its bend and for the head of its arrow.
+  const aboveDecline = rows[4].top - u * 2.4;
   // The room between the middle and right columns, where a line can run up or down.
   const channel = (b.plan.right + b.search.left) / 2;
+  // The room outside the left column, in the loop's own padding. A line there lies as far
+  // from the steps as it can while its casing stays inside the loop.
+  // why: a line from the first row to "Decline" must pass the row of "Plan the next step".
+  // Between two of that row's steps it would cross their two arrows, so it passes outside them.
+  const leftEdge = casing / 2;
   // A step in the first row sits left of the middle column on a narrow screen. Then its
   // arrow down to "Plan the next step" bends along a lane.
   const readToPlan = Math.abs(b.read.cx - b.plan.cx) < 1
     ? [bottom("read"), [b.read.cx, b.plan.top]]
-    : [bottom("read"), [b.read.cx, low12], [b.plan.cx, low12], top("plan")];
-  const readToHandoff = [bottom("read", u * 1.2), [b.read.cx + u * 1.2, high12], [channel, high12],
-    [channel, high34], [b.handoff.cx, high34], top("handoff")];
+    : [bottom("read"), [b.read.cx, underHandoff], [b.plan.cx, underHandoff], top("plan")];
   const routes = {
     "read-plan": readToPlan,
     "read-ticket": [right("read"), [b.ticket.left, b.read.cy]],
-    "read-handoff": readToHandoff,
+    // why: it leaves "Read the question" right of the arrow to "Plan the next step", runs
+    // down to the middle height of "Hand off", and turns right into that step's left side.
+    "read-handoff": [bottom("read", u * 1.2), [b.read.cx + u * 1.2, b.handoff.cy], left("handoff")],
     // why: the two arrows between a pair of steps leave and arrive at different heights, so
     // the two directions never share a line.
     "plan-account": [left("plan", -u * 0.8), [b.account.right, b.plan.cy - u * 0.8]],
@@ -116,8 +134,8 @@ function routesFor(boxes, u) {
     "plan-search": [right("plan", -u * 0.8), [b.search.left, b.plan.cy - u * 0.8]],
     "search-plan": [[b.search.left, b.plan.cy + u * 0.8], right("plan", u * 0.8)],
     "plan-draft": [bottom("plan"), [b.plan.cx, b.draft.top]],
-    "plan-decline": [bottom("plan", -u * 1.8), [b.plan.cx - u * 1.8, high23],
-      [b.decline.cx, high23], top("decline")],
+    "plan-decline": [bottom("plan", -u * 1.8), [b.plan.cx - u * 1.8, underPlan],
+      [b.decline.cx, underPlan], top("decline")],
     "draft-check": [bottom("draft"), [b.draft.cx, b.check.top]],
     "check-review": [bottom("check"), [b.check.cx, b.review.top]],
     "review-answer": [bottom("review"), [b.review.cx, b.answer.top]],
@@ -129,9 +147,14 @@ function routesFor(boxes, u) {
     // loop under that step, left of the arrow to answer review.
     "check-repair": [bottom("check", -u * 0.8), [b.check.cx - u * 0.8, b.check.bottom + u * 1.3],
       [b.check.cx - u * 2, b.check.bottom + u * 1.3], bottom("check", -u * 2)],
+    // why: "Decline" takes three lines on its top. The one from "Plan the next step" arrives
+    // at the middle, this one right of it, and the blank question's left of it.
     "draft-decline": [left("draft"), [b.decline.cx + u * 1.2, b.draft.cy], top("decline", u * 1.2)],
-    "blank-question": [bottom("read", -u * 1.2), [b.read.cx - u * 1.2, high12],
-      [b.decline.cx - u * 1.2, high12], top("decline", -u * 1.2)],
+    // why: it leaves "Read the question" left of the arrow to "Plan the next step", and runs
+    // down the loop's left edge. So it passes "Look up the account" on its outer side, and
+    // never reaches the line from "Plan the next step".
+    "blank-question": [bottom("read", -u * 1.2), [b.read.cx - u * 1.2, underRead], [leftEdge, underRead],
+      [leftEdge, aboveDecline], [b.decline.cx - u * 1.2, aboveDecline], top("decline", -u * 1.2)],
   };
   return arrow => {
     const points = routes[arrow.id];
@@ -191,11 +214,13 @@ const pathOf = points => points.map(([x, y], index) => `${index ? "L" : "M"}${fi
  *
  * `loop` is the element that holds the steps and the arrows' layer, and `board` is what
  * `readLoop` returned for it. Returns {tag, clearTags, draw, show}:
- * - `tag(arrowId, words)` makes a tag for one arrow the question takes, and returns a key
- *   for it. `words` may come from a data file, and show as text;
+ * - `tag(arrowId, words, earlier)` makes a tag for one arrow the question takes, and returns
+ *   a key for it. `words` may come from a data file, and show as text. `earlier` holds the
+ *   ids of the arrows the question took before this one: their lines are on show with the tag;
  * - `clearTags()` takes every tag off the picture, before another question's tags are made;
  * - `draw()` measures the steps again, gives every arrow its line, and places each tag
- *   beside its arrow if it fits there, clear of every step. Call it after adding tags;
+ *   beside its arrow if it fits there, clear of every step and every line on show. Call it
+ *   after adding tags;
  * - `show({steps, arrows, tag, current})` shows a state. `steps` maps each step's id to
  *   "waiting", "running", "done" or "skipped". `arrows` maps an arrow's id to "taken" or
  *   "current", and every other arrow is waiting. `tag` is the key of the tag to show, or
@@ -235,7 +260,8 @@ export function drawLoop(loop, board) {
         cx: left + box.width / 2, cy: top + box.height / 2};
     }
     const u = parseFloat(getComputedStyle(board.steps.values().next().value.element).fontSize);
-    const route = routesFor(boxes, u);
+    const casing = parseFloat(getComputedStyle(drawn[0].parts.casing).strokeWidth);
+    const route = routesFor(boxes, u, casing);
     for (const arrow of drawn) {
       const corners = cutBends(route(arrow), u * 0.9);
       // why: on a phone, the arrow between two steps in a row is about 2 u long, and the
@@ -246,16 +272,15 @@ export function drawLoop(loop, board) {
       arrow.parts.head.setAttribute("points", head.map(point => point.map(fixed).join(",")).join(" "));
       arrow.corners = corners;
     }
-    // The straight parts of every arrow that is always drawn, each as the box it covers.
-    const lines = drawn.filter(arrow => !arrow.leftOut).map(arrow => ({
-      arrow: arrow.id,
-      parts: arrow.corners.slice(1).map((end, i) => ({
-        left: Math.min(end[0], arrow.corners[i][0]), right: Math.max(end[0], arrow.corners[i][0]),
-        top: Math.min(end[1], arrow.corners[i][1]), bottom: Math.max(end[1], arrow.corners[i][1]),
-      })),
+    // The straight parts of an arrow's line, each as the box it covers.
+    const partsOf = arrow => arrow.corners.slice(1).map((end, i) => ({
+      left: Math.min(end[0], arrow.corners[i][0]), right: Math.max(end[0], arrow.corners[i][0]),
+      top: Math.min(end[1], arrow.corners[i][1]), bottom: Math.max(end[1], arrow.corners[i][1]),
     }));
     for (const tag of tags) {
-      const others = lines.filter(line => line.arrow !== tag.arrow).flatMap(line => line.parts);
+      // The other lines on show with this tag: every arrow that is always drawn, and each
+      // left-out path that the question has taken by then.
+      const others = drawn.filter(arrow => arrow.id !== tag.arrow && (!arrow.leftOut || tag.earlier.has(arrow.id))).flatMap(partsOf);
       placeTag(tag, board.arrows.get(tag.arrow).corners, boxes, others, frame, u);
     }
   }
@@ -263,12 +288,16 @@ export function drawLoop(loop, board) {
   /**
    * Put one tag beside its arrow, or leave it out when it fits nowhere.
    *
-   * Tries the middle of the arrow's longest straight part, then a quarter and three
-   * quarters along it, then its ends, on either side of the line. A place is used only if
-   * the whole tag stays inside the loop and clear of every step. A place that also lies
-   * clear of every other arrow's line is tried first.
+   * Tries each straight part of the arrow, the longest first. On a part it tries the middle,
+   * then a quarter and three quarters along, then the ends, then the sixteenths between
+   * them, on either side of the line. The first place is used where the whole tag stays
+   * inside the loop, and clear of every step, of the arrow's own other parts and of every
+   * line in `others`: the other lines on show with the tag. A tag that would cover a step or
+   * a line anywhere is left out.
    * why: the tag is placed by measuring it, never by the screen's width. The caption
    * under the loop always holds the same words, so a tag left out loses nothing.
+   * why: a line that runs down the loop's edge has a step beside most of its length. Its
+   * tag fits only in the space between two rows, which the middle and the quarters can miss.
    */
   function placeTag(tag, corners, boxes, others, frame, u) {
     const text = tag.text.getBBox();
@@ -278,20 +307,25 @@ export function drawLoop(loop, board) {
     const parts = corners.slice(1)
       .map((end, i) => ({from: corners[i], to: end, length: Math.hypot(end[0] - corners[i][0], end[1] - corners[i][1])}))
       .sort((a, b) => b.length - a.length);
-    const longest = parts[0];
-    const sideways = Math.abs(longest.to[0] - longest.from[0]) >= Math.abs(longest.to[1] - longest.from[1]);
     const apart = (obstacles, margin) => ([x, y]) => obstacles.every(box => x + width + margin <= box.left
       || x - margin >= box.right || y + height + margin <= box.top || y - margin >= box.bottom);
     const inside = ([x, y]) => x >= gap && y >= gap && x + width <= frame.width - gap && y + height <= frame.height - gap;
-    const clearOfSteps = apart(Object.values(boxes), gap), clearOfLines = apart(others, gap);
-    const candidates = [0.5, 0.25, 0.75, 0, 1].flatMap(share => {
-      const x = longest.from[0] + (longest.to[0] - longest.from[0]) * share;
-      const y = longest.from[1] + (longest.to[1] - longest.from[1]) * share;
-      return sideways
-        ? [[x - width / 2, y - height - fromLine], [x - width / 2, y + fromLine]]
-        : [[x + fromLine, y - height / 2], [x - width - fromLine, y - height / 2]];
-    }).filter(candidate => inside(candidate) && clearOfSteps(candidate));
-    const place = candidates.find(clearOfLines) ?? candidates[0] ?? null;
+    const clearOfSteps = apart(Object.values(boxes), gap);
+    const boxOf = part => ({left: Math.min(part.from[0], part.to[0]), right: Math.max(part.from[0], part.to[0]),
+      top: Math.min(part.from[1], part.to[1]), bottom: Math.max(part.from[1], part.to[1])});
+    const candidates = parts.flatMap(part => {
+      const sideways = Math.abs(part.to[0] - part.from[0]) >= Math.abs(part.to[1] - part.from[1]);
+      // why: a tag beside one part of a bent arrow must not cover the arrow's other parts.
+      const clearOfLines = apart([...others, ...parts.filter(other => other !== part).map(boxOf)], gap);
+      return TAG_SHARES.flatMap(share => {
+        const x = part.from[0] + (part.to[0] - part.from[0]) * share;
+        const y = part.from[1] + (part.to[1] - part.from[1]) * share;
+        return sideways
+          ? [[x - width / 2, y - height - fromLine], [x - width / 2, y + fromLine]]
+          : [[x + fromLine, y - height / 2], [x - width - fromLine, y - height / 2]];
+      }).filter(candidate => inside(candidate) && clearOfSteps(candidate) && clearOfLines(candidate));
+    });
+    const place = candidates[0] ?? null;
     tag.group.toggleAttribute("data-placed", Boolean(place));
     if (!place) return;
     for (const [name, value] of [["x", place[0]], ["y", place[1]], ["width", width], ["height", height], ["rx", height / 2]]) {
@@ -301,13 +335,14 @@ export function drawLoop(loop, board) {
     tag.text.setAttribute("y", fixed(place[1] + height / 2));
   }
 
-  function tag(arrowId, words) {
+  function tag(arrowId, words, earlier = []) {
     const group = svg("g", {class: "arrow-tag"}), box = svg("rect");
     const text = svg("text", {"text-anchor": "middle", "dominant-baseline": "central"});
     setText(text, words);
     group.append(box, text);
     layer.append(group);
-    tags.push({arrow: board.arrows.get(arrowId).drawnOn, group, box, text});
+    const lineOf = id => board.arrows.get(id).drawnOn;
+    tags.push({arrow: lineOf(arrowId), earlier: new Set(earlier.map(lineOf)), group, box, text});
     return tags.length - 1;
   }
 

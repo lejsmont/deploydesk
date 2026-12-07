@@ -101,11 +101,11 @@
               <ol class="loop-steps" role="list">
                 <li class="step" data-step="read" data-kind="check">
                   <a class="step-link" href="/steps/read/"><span class="step-name">Read the question</span></a>
-                  <p class="step-does">Reads the question before any search or model call. A request for a change becomes a ticket request here, and some questions are handed off at once.</p>
+                  <p class="step-does">Reads the question before any search or model call. A request for a change becomes a ticket request here. Code hands off hostile wording at once, and declines a blank question.</p>
                 </li>
                 <li class="step" data-step="plan" data-kind="plan">
                   <a class="step-link" href="/steps/plan/"><span class="step-name">Plan the next step</span></a>
-                  <p class="step-does">Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after each record read and each search that finds chunks.</p>
+                  <p class="step-does">Rules in code, not a model, choose the next step: read an account record, search the policies, write a draft, or decline. It runs again after each look-up and each search, whatever they found.</p>
                 </li>
                 <li class="step" data-step="account" data-kind="work">
                   <a class="step-link" href="/steps/account/"><span class="step-name">Look up the account</span></a>
@@ -130,15 +130,15 @@
                 </li>
                 <li class="step" data-step="answer" data-kind="end">
                   <a class="step-link" href="/steps/answer/"><span class="step-name">Answer, or a handoff that the draft wrote</span></a>
-                  <p class="step-does">The checked draft goes out. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running.</p>
+                  <p class="step-does">The checked draft goes out. If a look-up failed, a sentence at its end names it. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running.</p>
                 </li>
                 <li class="step" data-step="decline" data-kind="end">
                   <a class="step-link" href="/steps/decline/"><span class="step-name">Decline</span></a>
-                  <p class="step-does">DeployDesk says it can't answer, and records what was missing instead of guessing. A decline also sets the handoff flag. The question ends here, and the step stays running.</p>
+                  <p class="step-does">DeployDesk says it can't answer, and why, instead of guessing. It records the reason. A decline also sets the handoff flag. The question ends here, and the step stays running.</p>
                 </li>
                 <li class="step" data-step="handoff" data-kind="end">
                   <a class="step-link" href="/steps/handoff/"><span class="step-name">Hand off</span></a>
-                  <p class="step-does">Code hands the question off and says why, with no answer review. The question ends here, and the step stays running.</p>
+                  <p class="step-does">Code hands off a question with hostile wording at once, and records why. The question ends here, and the step stays running.</p>
                 </li>
                 <li class="step" data-step="ticket" data-kind="end">
                   <a class="step-link" href="/steps/handoff/"><span class="step-name">Hand off, with a saved ticket request</span></a>
@@ -151,7 +151,7 @@
                    and the caption below say what it shows. -->
               <svg class="loop-arrows" aria-hidden="true" focusable="false">
                 <g class="arrow" data-arrow="read-plan" data-from="read" data-to="plan" data-label="A question"
-                   data-taken-when="The first step finds an ordinary question: not a request for a change, and not one of the questions it hands off at once."></g>
+                   data-taken-when="The first step finds an ordinary question: not blank, not a request for a change, and with no hostile wording."></g>
                 <g class="arrow" data-arrow="read-ticket" data-from="read" data-to="ticket" data-label="A request for a change"
                    data-taken-when="The question asks DeployDesk to make a change it recognizes, such as &quot;please issue a refund&quot;."></g>
                 <g class="arrow" data-arrow="read-handoff" data-from="read" data-to="handoff" data-label="Hostile wording"
@@ -187,7 +187,7 @@
                 <g class="arrow" data-arrow="blank-question" data-from="read" data-to="decline" data-left-out data-shown-as="arrow"
                    data-taken-when="The question is blank."></g>
                 <g class="arrow" data-arrow="fourth-look-up" data-from="plan" data-to="decline" data-left-out data-shown-as="arrow plan-decline"
-                   data-taken-when="The next step would be a fourth look-up, and DeployDesk does at most three."></g>
+                   data-taken-when="The next look-up or search would be the fourth, and DeployDesk does at most three."></g>
                 <g class="arrow" data-arrow="no-time-left" data-from="check" data-to="decline" data-left-out data-shown-as="arrow check-decline"
                    data-taken-when="No time is left to start the next repair call."></g>
                 <g class="arrow" data-arrow="review-fails" data-from="review" data-to="answer" data-left-out data-shown-as="arrow review-answer"

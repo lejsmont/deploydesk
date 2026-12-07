@@ -137,7 +137,7 @@
                 <li><b>Wait</b>: the time a call waits while no part of the reply arrives.</li>
                 <li><b>Answer model</b>: the language model that drafts each answer.</li>
                 <li><b>Answer review</b>: an optional step, where a second language model, the answer-review model, reads a draft before it goes out.</li>
-                <li><b>Decline</b>: DeployDesk says it can't answer. A decline also hands the question off.</li>
+                <li><b>Decline</b>: DeployDesk says that it can't answer, and why. Its reply also says that a billing specialist must answer.</li>
                 <li><b>Handoff</b>: DeployDesk says that a billing specialist must answer, and why.</li>
                 <li><b>Billing specialist</b>: the person who answers a handed-off question.</li>
               </ul>
@@ -177,7 +177,7 @@
                 </div>
                 <p>When a model call fails, after any retries it made:</p>
                 <ul>
-                  <li>A call to the answer model: code hands the question off.</li>
+                  <li>A call to the answer model: DeployDesk declines.</li>
                   <li>Answer review's call: the same as when it can't start, above.</li>
                 </ul>
               </div>
@@ -196,8 +196,9 @@
                  Each loop is one element marked data-loop. It holds its arrow, marked
                  data-loop-arrow, and its words, marked data-loop-words. The words start
                  with the condition that the loop repeats on. Every loop also holds a way
-                 out, marked data-loop-exit, for each step that can end the question when
-                 the loop can't repeat. A way out's words start with its condition too. In
+                 out, marked data-loop-exit, to the step that ends the question when the
+                 loop can't repeat: "Decline", for all three. A way out's words start with
+                 its condition too. In
                  a way out, one element holds the arrow, marked data-exit-arrow, and the
                  sign of the step it leads to. So the two wrap as one, and the arrow never
                  ends a row with its sign on the next.
@@ -207,7 +208,7 @@
                  - "look-ups": out from "Plan the next step" to a look-up or a search, and
                    back. Its way out stands beside the arrow.
                  - "repair": out of "Check the result" and back into it. The line it
-                   leaves by runs on down, past its two ways out.
+                   leaves by runs on down, past its way out.
                  - "revision": from under "Review, if switched on", up the lane at the
                    right, to "Write a draft". Its way out stands under the arrow.
                  A screen reader skips the arrows. The last loop says in words where it
@@ -223,7 +224,7 @@
                 <div class="loop" data-loop="look-ups">
                   <span class="arrow" data-loop-arrow aria-hidden="true"><span class="shaft"></span></span>
                   <p data-loop-words>If an account record or the policies are still to be read: a look-up or a search. At most <b data-limit-value="max_plan_steps"></b> in all.</p>
-                  <p class="way" data-loop-exit><span class="way-label">If the question would need one more</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="handoff">Hand off</span></span></p>
+                  <p class="way" data-loop-exit><span class="way-label">If the question would need one more</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
                   <p class="chips"><span class="station" data-kind="work" data-names-step="account">Look up the account</span> <span class="station" data-kind="work" data-names-step="search">Search the policies</span></p>
                 </div>
                 <p class="at" data-row="draft"><span class="station" data-kind="work" data-names-step="draft">Write a draft</span></p>
@@ -231,8 +232,7 @@
                 <div class="loop" data-loop="repair">
                   <span class="arrow" data-loop-arrow aria-hidden="true"><span class="turn"></span><span class="stem"></span></span>
                   <p data-loop-words>If a reply fails the check: a repair. The answer model gets the evidence again, with its failed reply and the reason. At most <b data-limit-sum="repairs"></b> for each draft.</p>
-                  <p class="way" data-loop-exit><span class="way-label">If evidence is still missing after the last repair</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
-                  <p class="way" data-loop-exit><span class="way-label">If the reply still can't be read</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="handoff">Hand off</span></span></p>
+                  <p class="way" data-loop-exit><span class="way-label">If the reply still fails after the last repair</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
                 </div>
                 <p class="at" data-row="review"><span class="station" data-kind="check" data-names-step="review">Review, if switched on</span></p>
                 <div class="loop" data-loop="revision">

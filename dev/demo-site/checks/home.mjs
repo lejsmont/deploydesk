@@ -1,7 +1,9 @@
 /**
  * The home page's own browser checks: the arrows a recorded question lights, Continue, Back,
  * the question picker and a choice in it, the way back from a deep dive, step names that fit
- * their signs, and controls that fit two rows.
+ * their signs, controls that fit two rows, a run that holds no draft where one belongs, a
+ * draft that cites a chunk the policy documents don't hold, and the loop's picture: lines
+ * that cross nothing, and tags that cover nothing.
  *
  * Each check returns a list of problems, and an empty list means it passed. `proveHome`
  * first shows that each check fails on a page planted to break it. `checkHome` then runs
@@ -37,6 +39,10 @@ const BACK_FROM = 4;
 const LATE_TIMER_MS = 500;
 // why: with a third row, the controls cover a quarter of a phone's screen.
 const MOST_ROWS = 2;
+// The sizes the loop's picture is measured at: each width above, and a phone's width with
+// text twice as large. `times` is how many times as large as the default the text is.
+const PICTURE_SIZES = [...WIDTHS.map(width => ({width, times: 1, name: `${width} px`})),
+  {width: WIDTHS[0], times: 2, name: `${WIDTHS[0]} px with text twice as large`}];
 // The step the round trip stops on before it opens a deep dive.
 // why: step 3 is past the first step and before the last in every recording that has at
 // least 4 steps, so a back link that returned to the start or the end would fail.
@@ -296,6 +302,389 @@ export async function continues(page) {
 
 /** Return the ids of the questions in the picker's list, in the list's order. */
 export const offeredBy = page => page.$$eval(`${PICKER} option`, options => options.map(option => option.value));
+
+// The five ways a recording can hold no draft where a draft belongs, each with the ending it
+// leads to: the arrow out of "Write a draft", then the decline's reason, kind and sentence,
+// as DeployDesk records them. The first two never reach the check.
+// why: no recording in site/data/recordings/ holds one, so the check below plants each.
+const DRAFT_ISSUES = [
+  {issue: "model_call_failed", arrow: "draft-decline", reason: "llm_client_error", kind: "no_readable_reply",
+    detail: "The call to the answer model failed."},
+  {issue: "no_time_left", arrow: "draft-decline", reason: "request_deadline_exhausted", kind: "request_deadline_exhausted",
+    detail: "I ran out of time."},
+  {issue: "unreadable", arrow: "draft-check", reason: "parse_budget_exhausted", kind: "no_readable_reply",
+    detail: "The answer model's reply couldn't be read."},
+  {issue: "cut_off", arrow: "draft-check", reason: "answer_truncated", kind: "no_readable_reply",
+    detail: "The answer was too long to return in full."},
+  {issue: "missing_citations", arrow: "draft-check", reason: "parse_budget_exhausted", kind: "unmet_subquestion",
+    detail: "My draft cited no policy text."},
+];
+// Where the planted recording waits in the page, between the check and the page's own scripts.
+const PLANTED_RECORDING = "planted-recording";
+
+/**
+ * Take a recording that reaches "Write a draft", and return a copy that ends as `plant` says.
+ * The copy keeps the events up to that step. The step then holds {issue} in place of a draft,
+ * and so does the arrow out of it. A copy that goes on to the check holds the same value as
+ * the one reply the check read. Every copy ends at "Decline", with the plant's reason.
+ * A plant's `holds` is put there in place of {issue}, to prove that the check below can fail.
+ */
+function withDraftIssue(recording, {issue, arrow, reason, kind, detail, holds = {issue}}) {
+  const planted = structuredClone(recording);
+  const drafted = planted.events.findIndex(event => event.event === "step_finished" && event.step === "draft");
+  const events = planted.events.slice(0, drafted + 1), wrote = events.at(-1);
+  const nothing = Object.fromEntries(Object.keys(wrote.result).map(key => [key, null]));
+  let sequence = wrote.sequence;
+  const stamp = () => ({question_id: wrote.question_id, sequence: sequence += 1, at: wrote.at});
+  const taken = (id, draft = null) =>
+    ({...stamp(), event: "arrow_taken", arrow: id, look_up_record: null, look_up_failure: null, draft, repair_reason: null});
+  const step = (id, result = {}) => [
+    {...stamp(), step: id, pass: 1, event: "step_started"},
+    {...stamp(), step: id, pass: 1, event: "step_finished", tokens: [], result: {...nothing, ...result}},
+  ];
+  wrote.result = {...nothing, draft: holds};
+  // why: a call that failed or never started returned no tokens to count.
+  if (arrow === "draft-decline") wrote.tokens = [];
+  events.push(taken(arrow, holds));
+  if (arrow === "draft-check") {
+    const reply = {reply: holds, verdict: "rejected", repair_reason: issue, handoff_reason: reason};
+    events.push(...step("check", {checked_replies: [reply]}), taken("check-decline"));
+  }
+  events.push(...step("decline"));
+  planted.events = events;
+  planted.answer = {...planted.answer, text: `I can't answer this question. ${detail} A billing specialist must answer it.`,
+    citations: [], needs_escalation: true};
+  planted.trace = {...planted.trace, reviews: [], final_decision: "abstained", escalation_reason: reason, deficiency: {kind, detail}};
+  return planted;
+}
+
+/**
+ * Take a recording, and return a copy that ends as a blank question does: "Read the
+ * question", then the left-out path to "Decline", with the reply for a blank question.
+ */
+function withBlankQuestion(recording) {
+  const planted = structuredClone(recording);
+  const read = planted.events.findIndex(event => event.event === "step_finished" && event.step === "read");
+  const events = planted.events.slice(0, read + 1), last = events.at(-1);
+  const nothing = Object.fromEntries(Object.keys(last.result).map(key => [key, null]));
+  const stamp = number => ({question_id: last.question_id, sequence: last.sequence + number, at: last.at});
+  events.push(
+    {...stamp(1), event: "arrow_taken", arrow: "blank-question", look_up_record: null, look_up_failure: null, draft: null, repair_reason: null},
+    {...stamp(2), step: "decline", pass: 1, event: "step_started"},
+    {...stamp(3), step: "decline", pass: 1, event: "step_finished", tokens: [], result: nothing});
+  planted.events = events;
+  planted.answer = {...planted.answer, text: "I can't answer this question. The question is blank. A billing specialist must answer it.",
+    citations: [], needs_escalation: true};
+  planted.trace = {...planted.trace, reviews: [], final_decision: "abstained", escalation_reason: "blank_question",
+    deficiency: {kind: "blank_question", detail: "The question is blank."}};
+  return planted;
+}
+
+/**
+ * Return the planted recordings that the picture check plays: the two endings that light a
+ * left-out path with a line of its own, which no recording on the site takes. They are a
+ * blank question, and a draft call that fails. `source` is a recording that reaches "Write a draft".
+ */
+const leftOutEndings = source => [withBlankQuestion(source), withDraftIssue(source, DRAFT_ISSUES.find(plant => plant.arrow === "draft-decline"))];
+
+/**
+ * Runs in the page before its scripts. The page then reads the recording kept in the tab's
+ * session storage, when there is one, in place of the recording of the question it names.
+ */
+function servePlanted(key) {
+  const fetchFile = window.fetch;
+  window.fetch = async (...request) => {
+    const planted = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    const url = new URL(String(request[0]), location.href);
+    if (url.pathname !== `/data/recordings/${planted?.question.id}.json`) return fetchFile(...request);
+    return new Response(JSON.stringify(planted), {status: 200, headers: {"content-type": "application/json"}});
+  };
+}
+
+/**
+ * Check that the home page shows a run that holds no draft where a draft belongs: a reply
+ * that can't be read, was cut off or cites no chunk, a call that failed, or no time left to
+ * start it. For each, the page gets a recording planted with it, and opens on its last step.
+ *
+ * Returns {problems, shown}. A problem names the issue, and says that:
+ * - the page couldn't show the recording, with what the step panel reads;
+ * - the panel of "Write a draft" doesn't say what happened;
+ * - the caption of the arrow out of that step doesn't say what the arrow carries;
+ * - the page doesn't end on "Decline" with the reply.
+ * `shown` counts the issues with no problem. `plants` are the issues to plant.
+ */
+export async function draftIssues(page, base, recordings, plants = DRAFT_ISSUES) {
+  await ready(page);
+  const source = (await offeredBy(page)).map(id => recordings.get(id))
+    .find(recording => recording && visitsOf(recording).some(visit => visit.step === "draft"));
+  if (!source) throw new Error("The draft issues check needs a recording, offered on the home page, that reaches Write a draft.");
+  await page.evaluateOnNewDocument(servePlanted, PLANTED_RECORDING);
+  const problems = [];
+  for (const plant of plants) {
+    const planted = withDraftIssue(source, plant), visits = visitsOf(planted);
+    const drafted = visits.find(visit => visit.step === "draft").place, named = `A run with the draft issue ${plant.issue}`;
+    await page.evaluate((key, body) => sessionStorage.setItem(key, body), PLANTED_RECORDING, JSON.stringify(planted));
+    await page.goto(`${base}/?question=${planted.question.id}&step=${visits.length}`, {waitUntil: "load"});
+    await page.waitForFunction(selector =>
+      ["finished", "failed"].includes(document.querySelector(selector)?.dataset.recordingState), {}, PLAYER);
+    const shows = await page.evaluate((selector, place) => {
+      const text = element => element?.textContent.replace(/\s+/g, " ").trim() ?? "";
+      return {
+        state: document.querySelector(selector).dataset.recordingState,
+        panel: text(document.querySelector("[data-step-panel]")).slice(0, 200),
+        draft: text(document.querySelector(`[data-step-panel] > [data-visit="${place}"]`)),
+        caption: text(document.querySelector("[data-arrow-captions]").children[place + 1]),
+        last: text(document.querySelector("[data-step-panel] > [data-current]")),
+      };
+    }, PLAYER, drafted);
+    if (shows.state === "failed") {
+      problems.push(`${named}: the page couldn't show it. The step panel reads "${shows.panel}"`);
+      continue;
+    }
+    const happened = WORDS.draftIssue[plant.issue], carried = WORDS.tagDraftIssue[plant.issue];
+    if (!happened || !shows.draft.includes(happened)) {
+      problems.push(`${named}: the panel of Write a draft doesn't say what happened. It reads "${shows.draft}"`);
+    }
+    if (!carried || !shows.caption.includes(carried)) {
+      problems.push(`${named}: the caption of the arrow out of Write a draft doesn't say what it carries. It reads "${shows.caption}"`);
+    }
+    if (!shows.last.includes(planted.answer.text)) {
+      problems.push(`${named}: the last step doesn't show the reply. Its panel reads "${shows.last}"`);
+    }
+  }
+  await page.evaluate(key => sessionStorage.removeItem(key), PLANTED_RECORDING);
+  const failed = new Set(problems.map(problem => problem.split(":")[0]));
+  return {problems, shown: plants.length - failed.size};
+}
+
+// An id that no chunk of the policy documents has, for a planted draft to cite.
+const UNKNOWN_CHUNK = "outside-search";
+// How a run ends when its draft still cites such an id after its last repair, as DeployDesk
+// records it.
+const UNKNOWN_CITATION = {issue: "unknown_citation", arrow: "draft-check", reason: "parse_budget_exhausted",
+  kind: "missing_evidence", detail: "My draft cited policy text that the search didn't find."};
+
+/**
+ * Press Continue until the question ends. `eachStep`, if given, runs on the page as it opens
+ * and after every press. Returns the player's state at the end.
+ */
+async function continueToEnd(page, eachStep = async () => {}) {
+  await eachStep();
+  while (await page.$eval(CONTINUE, button => button.getAttribute("aria-disabled") !== "true")) {
+    await page.click(CONTINUE);
+    await eachStep();
+  }
+  return page.$eval(PLAYER, player => player.dataset.recordingState);
+}
+
+/**
+ * Check that the home page shows a draft that cites a chunk the policy documents don't hold.
+ * The page gets a recording planted with such a draft, which the check rejects after its last
+ * repair, and Continue is pressed until the question ends.
+ *
+ * Returns the problems. Each says that:
+ * - the page couldn't show the recording, with what the step panel reads;
+ * - the panel of "Write a draft" doesn't show the id as text, marked data-unknown-chunk;
+ * - the id is inside a link;
+ * - the panel doesn't say that the policy documents hold no chunk with that id;
+ * - the question doesn't end on "Decline" with the reply.
+ * `chunk` is the id that the planted draft cites.
+ */
+export async function unknownCitation(page, base, recordings, chunk = UNKNOWN_CHUNK) {
+  await ready(page);
+  const drafts = recording => visitsOf(recording).find(visit => visit.step === "draft")?.result.draft;
+  const source = (await offeredBy(page)).map(id => recordings.get(id))
+    .find(recording => recording && typeof drafts(recording)?.text === "string");
+  if (!source) throw new Error("The unknown citation check needs a recording, offered on the home page, that holds a draft.");
+  const draft = {...drafts(source), needs_handoff: false, citations: [{doc_id: chunk.split("::")[0], chunk_id: chunk}]};
+  const planted = withDraftIssue(source, {...UNKNOWN_CITATION, holds: draft}), visits = visitsOf(planted);
+  const drafted = visits.find(visit => visit.step === "draft").place;
+  await page.evaluateOnNewDocument(servePlanted, PLANTED_RECORDING);
+  await page.evaluate((key, body) => sessionStorage.setItem(key, body), PLANTED_RECORDING, JSON.stringify(planted));
+  await page.goto(`${base}/?question=${planted.question.id}`, {waitUntil: "load"});
+  await page.waitForFunction(selector =>
+    ["ready", "failed"].includes(document.querySelector(selector)?.dataset.recordingState), {}, PLAYER);
+  const state = await continueToEnd(page);
+  const shows = await page.evaluate((place, id, note) => {
+    const text = element => element?.textContent.replace(/\s+/g, " ").trim() ?? "";
+    const panel = document.querySelector(`[data-step-panel] > [data-visit="${place}"]`);
+    const shown = [...panel?.querySelectorAll("[data-unknown-chunk]") ?? []].find(element => element.textContent === id);
+    return {
+      panel: text(document.querySelector("[data-step-panel]")).slice(0, 200),
+      draft: text(panel).slice(0, 300),
+      noted: text(panel).includes(note),
+      shown: Boolean(shown),
+      linked: Boolean(shown?.closest("a")),
+      step: Number(document.querySelector("[data-recording-player]").dataset.recordingStep),
+      last: text(document.querySelector("[data-step-panel] > [data-current]")),
+    };
+  }, drafted, chunk, WORDS.noSuchChunk);
+  await page.evaluate(key => sessionStorage.removeItem(key), PLANTED_RECORDING);
+  const named = `A draft that cites the id ${chunk}`;
+  if (state === "failed") return [`${named}: the page couldn't show it. The step panel reads "${shows.panel}"`];
+  const problems = [];
+  if (!shows.shown) problems.push(`${named}: the panel of Write a draft doesn't show the id as text. It reads "${shows.draft}"`);
+  if (shows.linked) problems.push(`${named}: the id is inside a link`);
+  if (!shows.noted) {
+    problems.push(`${named}: the panel of Write a draft doesn't say that the policy documents hold no such chunk. It reads "${shows.draft}"`);
+  }
+  if (shows.step !== visits.length || !shows.last.includes(planted.answer.text)) {
+    problems.push(`${named}: the question doesn't end on its last step with the reply. Step ${shows.step} of ${visits.length} reads "${shows.last}"`);
+  }
+  return problems;
+}
+
+/**
+ * Make the page's text `times` as large as the default, then wait until the loop has drawn
+ * its lines again.
+ * why: the site's lengths are in rem and em, so a root that is twice as large lays the page
+ * out as a browser does whose default text size is doubled. The page's content security
+ * policy lets a script set a style through the element's own `style`.
+ */
+async function enlarge(page, times) {
+  if (times !== 1) await page.evaluate(size => document.documentElement.style.setProperty("font-size", size), `${times * 100}%`);
+  // why: the loop draws its lines one frame after its size changes. Three frames cover the
+  // frame that notices the change, the frame that draws, and one to spare.
+  await page.evaluate(() => new Promise(resolve => {
+    const wait = left => left ? requestAnimationFrame(() => wait(left - 1)) : resolve();
+    wait(3);
+  }));
+}
+
+/**
+ * Runs in the page. Returns what the loop's picture shows now, measured in px from the
+ * drawing's top left corner:
+ * - `steps`: each step's id, name and box;
+ * - `lines`: each arrow that has a line, with its id, the steps it joins, whether it is on
+ *   show, how thick it is drawn, the corners of its line and the corners of its head;
+ * - `tag`: the words and the box of the tag on show, or null when none is;
+ * - `made`: whether the step on screen has a tag at all, placed or not.
+ */
+function pictureNow() {
+  const layer = document.querySelector("[data-loop] svg"), frame = layer.getBoundingClientRect();
+  const boxOf = element => {
+    const box = element.getBoundingClientRect();
+    return {left: box.left - frame.left, top: box.top - frame.top, right: box.right - frame.left, bottom: box.bottom - frame.top};
+  };
+  const points = text => (text.match(/-?[\d.]+,-?[\d.]+/g) ?? []).map(pair => pair.split(",").map(Number));
+  const steps = [...document.querySelectorAll("[data-loop] [data-step]")].map(step =>
+    ({id: step.dataset.step, name: step.querySelector(".step-name").textContent.replace(/\s+/g, " ").trim(), ...boxOf(step)}));
+  const lines = [...layer.querySelectorAll("[data-arrow]")].filter(arrow => arrow.querySelector("path")?.getAttribute("d")).map(arrow => ({
+    id: arrow.dataset.arrow,
+    from: arrow.dataset.from,
+    to: arrow.dataset.to,
+    shown: getComputedStyle(arrow).display !== "none",
+    // why: the current arrow wears a casing, which is wider than its line.
+    thick: parseFloat(getComputedStyle(arrow.querySelector(arrow.dataset.state === "current" ? ".arrow-casing" : ".arrow-line")).strokeWidth),
+    corners: points(arrow.querySelector(".arrow-line").getAttribute("d")),
+    head: points(arrow.querySelector(".arrow-head").getAttribute("points")),
+  }));
+  const current = layer.querySelector(".arrow-tag[data-current]");
+  const tag = current?.hasAttribute("data-placed") ? {words: current.textContent, ...boxOf(current.querySelector("rect"))} : null;
+  return {steps, lines, tag, made: Boolean(current)};
+}
+
+/** Says whether the straight line from `a` to `b` comes within `margin` px of a box. */
+function lineMeetsBox(a, b, box, margin = 0) {
+  // why: this clips the line to the box, one side at a time. `from` and `to` are the shares
+  // of the line that are still inside, and the line misses the box when none is left.
+  let from = 0, to = 1;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const sides = [[-dx, a[0] - (box.left - margin)], [dx, box.right + margin - a[0]],
+    [-dy, a[1] - (box.top - margin)], [dy, box.bottom + margin - a[1]]];
+  for (const [step, room] of sides) {
+    if (step === 0 && room < 0) return false;
+    if (step < 0) from = Math.max(from, room / step);
+    if (step > 0) to = Math.min(to, room / step);
+    if (from > to) return false;
+  }
+  return true;
+}
+
+/** Says whether two straight lines, `a` to `b` and `c` to `d`, cross, touch or overlap. */
+function linesMeet(a, b, c, d) {
+  const turn = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  const between = (p, q, r) => Math.min(p[0], q[0]) <= r[0] && r[0] <= Math.max(p[0], q[0])
+    && Math.min(p[1], q[1]) <= r[1] && r[1] <= Math.max(p[1], q[1]);
+  const turns = [turn(a, b, c), turn(a, b, d), turn(c, d, a), turn(c, d, b)];
+  if (turns[0] !== turns[1] && turns[2] !== turns[3]) return true;
+  return [[a, b, c], [a, b, d], [c, d, a], [c, d, b]].some((three, index) => turns[index] === 0 && between(...three));
+}
+
+/** Returns the straight parts of a line, each as its two ends. */
+const partsOf = line => line.corners.slice(1).map((end, index) => [line.corners[index], end]);
+
+/**
+ * Report each line of the loop's picture that crosses another line, and each line that runs
+ * over a step other than the two it joins. A path the picture leaves out is checked too,
+ * though it shows only once a question takes it. `picture` is what `pictureNow` returned.
+ */
+export function lineProblems({steps, lines}) {
+  const problems = [];
+  for (const [index, line] of lines.entries()) {
+    for (const other of lines.slice(index + 1)) {
+      if (partsOf(line).some(([a, b]) => partsOf(other).some(([c, d]) => linesMeet(a, b, c, d)))) {
+        problems.push(`The line ${line.id} crosses the line ${other.id}`);
+      }
+    }
+    for (const step of steps) {
+      if (step.id === line.from || step.id === line.to) continue;
+      if (partsOf(line).some(([a, b]) => lineMeetsBox(a, b, step))) problems.push(`The line ${line.id} runs over the step ${step.name}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Report each step, and each line on show, that the tag on show covers. A line is as wide as
+ * the page draws it, and its head counts as part of it. `picture` is what `pictureNow` returned.
+ */
+export function tagProblems({steps, lines, tag}) {
+  if (!tag) return [];
+  const overlaps = box => box.left < tag.right && box.right > tag.left && box.top < tag.bottom && box.bottom > tag.top;
+  const around = corners => ({left: Math.min(...corners.map(corner => corner[0])), right: Math.max(...corners.map(corner => corner[0])),
+    top: Math.min(...corners.map(corner => corner[1])), bottom: Math.max(...corners.map(corner => corner[1]))});
+  const covered = line => partsOf(line).some(([a, b]) => lineMeetsBox(a, b, tag, line.thick / 2)) || overlaps(around(line.head));
+  return [
+    ...steps.filter(overlaps).map(step => `The tag "${tag.words}" covers the step ${step.name}`),
+    ...lines.filter(line => line.shown && covered(line)).map(line => `The tag "${tag.words}" covers the line ${line.id}`),
+  ];
+}
+
+/**
+ * Check the loop's picture at the page's width, with text `times` as large as the default.
+ * The lines are measured once, as the page opens. Then each question in `ids` is opened, and
+ * each recording in `planted`, and Continue is pressed to its end: at every step, the tag on
+ * show must cover no step and no line on show.
+ *
+ * Returns {problems, lines, placed, leftOut}: the problems, each with the question and the
+ * step it was found at, how many lines were measured, and how many steps showed their tag
+ * and how many had it left out.
+ */
+export async function picture(page, base, ids, planted = [], times = 1) {
+  await ready(page);
+  await enlarge(page, times);
+  const first = await page.evaluate(pictureNow);
+  const problems = lineProblems(first);
+  let placed = 0, leftOut = 0;
+  await page.evaluateOnNewDocument(servePlanted, PLANTED_RECORDING);
+  const runs = [...ids.map(id => ({id, body: null})), ...planted.map(recording => ({id: recording.question.id, body: JSON.stringify(recording)}))];
+  for (const {id, body} of runs) {
+    await page.evaluate((key, held) => held === null ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, held), PLANTED_RECORDING, body);
+    await page.goto(`${base}/?question=${id}`, {waitUntil: "load"});
+    await ready(page);
+    await enlarge(page, times);
+    await continueToEnd(page, async () => {
+      const now = await page.evaluate(pictureNow);
+      const step = await page.$eval(PLAYER, player => player.dataset.recordingStep);
+      problems.push(...tagProblems(now).map(problem => `${id}${body === null ? "" : ", planted"}, step ${step}: ${problem}`));
+      if (now.tag) placed += 1;
+      else if (now.made) leftOut += 1;
+    });
+  }
+  await page.evaluate(key => sessionStorage.removeItem(key), PLANTED_RECORDING);
+  return {problems, lines: first.lines.length, placed, leftOut};
+}
 
 /**
  * Report the question that the picker shows as chosen, when the question's wording on the
@@ -949,6 +1338,81 @@ export async function proveHome(browser, base, withPage, expectFailure) {
     throw new Error(`The picker check passed on a choice that changes the speed: ${slowed.join(" | ") || "no failures"}`);
   }
   console.log(`Home page with a choice that changes the speed failed as expected: ${slowed.join(" | ")}`);
+  // why: every recording on the site holds a draft wherever one belongs, so the draft issues
+  // check plants its own. Two plants show that it reads the page. The first is an issue the
+  // page has no words for, so its panel and its caption can't say what happened. The second
+  // names an issue and also holds a draft's text, with no citations. The page takes it for a
+  // draft and can't read it, so the player stops, and the check must say so.
+  const wordless = {...DRAFT_ISSUES.find(plant => plant.arrow === "draft-check"), issue: "planted_issue"};
+  const {problems: unshown} = await withPage(browser, `${base}/`, {}, withPolicy(page =>
+    draftIssues(page, base, recordings, [wordless])));
+  const unsaid = ["the panel of Write a draft doesn't say what happened", "the caption of the arrow out of Write a draft doesn't say what it carries"];
+  if (!unsaid.every(words => unshown.some(problem => problem.startsWith(`A run with the draft issue planted_issue: ${words}`)))) {
+    throw new Error(`The draft issues check passed on an issue the page has no words for: ${unshown.join(" | ") || "no failures"}`);
+  }
+  console.log(`Home page given a draft issue it has no words for failed as expected: ${unshown.join(" | ")}`);
+  const unreadable = {...DRAFT_ISSUES[0], holds: {issue: DRAFT_ISSUES[0].issue, text: ""}};
+  // why: no policy check here. The page's own error is the failure this plant asks for.
+  const {problems: stopped} = await withPage(browser, `${base}/`, {}, page => draftIssues(page, base, recordings, [unreadable]));
+  if (!stopped.some(problem => problem.includes("the page couldn't show it"))) {
+    throw new Error(`The draft issues check passed on a page that can't read the planted draft: ${stopped.join(" | ") || "no failures"}`);
+  }
+  console.log(`Home page that can't read a planted draft issue failed as expected: ${stopped.join(" | ")}`);
+  // why: the unknown citation check must read the page. So its planted draft cites a chunk
+  // that the policy documents hold. The page then shows a link, and the check must say that
+  // it found no id shown as text.
+  const [held] = [...recordings.values()].flatMap(recording => recording.trace.retrieved_chunk_ids);
+  const linked = await withPage(browser, `${base}/`, {}, withPolicy(page => unknownCitation(page, base, recordings, held)));
+  if (!linked.some(problem => problem.includes("doesn't show the id as text"))) {
+    throw new Error(`The unknown citation check passed on a draft that cites a chunk of the policy documents: ${linked.join(" | ") || "no failures"}`);
+  }
+  console.log(`Home page given a draft that cites a chunk of the policy documents failed as expected: ${linked.join(" | ")}`);
+  // why: no planted page holds a loop, so the two proofs of the picture check change the
+  // home page's own drawing. At the widest screen, because a tag fits beside more arrows there.
+  // First, the line to the ticket step is drawn across the picture at the height of "Plan
+  // the next step". The check must say that it crosses a line and runs over that step.
+  const crossed = await withPage(browser, `${base}/`, {width: WIDTHS.at(-1)}, withPolicy(async page => {
+    await ready(page);
+    await page.evaluate(() => {
+      const layer = document.querySelector("[data-loop] svg"), frame = layer.getBoundingClientRect();
+      const plan = document.querySelector('[data-loop] [data-step="plan"]').getBoundingClientRect();
+      const height = plan.top + plan.height / 2 - frame.top;
+      layer.querySelector('[data-arrow="read-ticket"] .arrow-line').setAttribute("d", `M0,${height} L${frame.width},${height}`);
+    });
+    return lineProblems(await page.evaluate(pictureNow));
+  }));
+  if (!crossed.some(problem => problem.includes("read-ticket") && problem.includes("crosses the line"))
+      || !crossed.includes("The line read-ticket runs over the step Plan the next step")) {
+    throw new Error(`The lines check passed on a line drawn across the picture: ${crossed.join(" | ") || "no failures"}`);
+  }
+  console.log(`Home page with a line drawn across the picture failed as expected: ${crossed.join(" | ")}`);
+  // Second, the first tag that the page places is moved onto the middle of another line. The
+  // check must say that the tag covers that line.
+  const covering = await withPage(browser, `${base}/`, {width: WIDTHS.at(-1)}, withPolicy(async page => {
+    await ready(page);
+    let moved = null;
+    await continueToEnd(page, async () => {
+      if (moved) return;
+      moved = await page.evaluate(() => {
+        const layer = document.querySelector("[data-loop] svg");
+        const tag = layer.querySelector(".arrow-tag[data-current][data-placed] rect");
+        // why: a waiting arrow is on show, and isn't the arrow that the tag rides beside.
+        const line = layer.querySelector('[data-arrow]:not([data-left-out])[data-state="waiting"] .arrow-line');
+        if (!tag || !line) return null;
+        const middle = line.getPointAtLength(line.getTotalLength() / 2);
+        tag.setAttribute("x", middle.x - Number(tag.getAttribute("width")) / 2);
+        tag.setAttribute("y", middle.y - Number(tag.getAttribute("height")) / 2);
+        return line.closest("[data-arrow]").dataset.arrow;
+      });
+      if (moved) moved = {line: moved, problems: tagProblems(await page.evaluate(pictureNow))};
+    });
+    if (!moved) throw new Error("The proof of the tags check needs a question that shows a tag while another arrow waits.");
+    return moved;
+  }));
+  if (!covering.problems.some(problem => problem.endsWith(`covers the line ${covering.line}`))) {
+    throw new Error(`The tags check passed on a tag moved onto the line ${covering.line}: ${covering.problems.join(" | ") || "no failures"}`);
+  }
+  console.log(`Home page with a tag moved onto a line failed as expected: ${covering.problems.join(" | ")}`);
 }
 
 /**
@@ -1018,6 +1482,16 @@ export async function checkHome(browser, base, withPage) {
     .find(({check}) => check);
   if (!withCheck) throw new Error("No recording offered on the home page reaches the check.");
   await visit("Repair reason labels", `${base}/?question=${withCheck.id}`, {}, page => repairLabels(page, withCheck.check.place));
+  await visit("Draft issues", `${base}/`, {}, page => draftIssues(page, base, recordings),
+    result => `passed. Planted runs with no draft that the page showed: ${result.shown}`);
+  await visit("Draft that cites an unknown chunk", `${base}/`, {}, page => unknownCitation(page, base, recordings));
+  // why: every recording on the site ends on a drawn arrow, so the picture check also plays
+  // the two endings that light a left-out path with a line of its own.
+  const endings = leftOutEndings(recordings.get(withCheck.id));
+  for (const size of PICTURE_SIZES) {
+    await visit(`Picture, ${size.name}`, `${base}/`, {width: size.width}, page => picture(page, base, played, endings, size.times),
+      result => `passed. Lines: ${result.lines}. Steps that showed their tag: ${result.placed}. Steps whose tag was left out: ${result.leftOut}`);
+  }
   // why: at the widest screen, because a tag fits beside more arrows there, and the tag is
   // one of the parts that Back must put back.
   for (const id of played) await visit(`${id}, Back`, `${base}/?question=${id}`, {width: WIDTHS.at(-1)}, back);
@@ -1035,7 +1509,13 @@ export async function checkHome(browser, base, withPage) {
     failed = true;
     console.error(`Home — Deep dives opened: FAILED. ${problem}`);
   }
-  for (const width of WIDTHS) await visit(`Step names, ${width} px`, `${base}/`, {width}, names);
+  for (const size of PICTURE_SIZES) {
+    await visit(`Step names, ${size.name}`, `${base}/`, {width: size.width}, async page => {
+      await ready(page);
+      await enlarge(page, size.times);
+      return names(page);
+    });
+  }
   await visit(`Controls, ${WIDTHS[0]} px`, `${base}/`, {width: WIDTHS[0]}, controlRows, result => `passed. Rows: ${result.rows}`);
   return failed;
 }

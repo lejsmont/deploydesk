@@ -106,8 +106,9 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
   --bob-time: 1800ms;
 }
 
-/* The steps sit in three columns and six rows, placed as the README's diagram draws them.
- * The page's source keeps them in the order a question meets them. */
+/* The picture has the steps and the arrows of the README's diagram. Here each step is placed
+ * by hand, in three columns and seven rows. The page's source keeps the steps in the order a
+ * question meets them. */
 .loop-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -134,13 +135,15 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
   --name-room: calc(var(--loop-column) - 2 * var(--frame) - 2 * var(--border-thin));
   font-size: min(var(--s0), calc(var(--name-room) / 4));
 }
-[data-step="account"] { grid-area: 2 / 1; }
-[data-step="plan"] { grid-area: 2 / 2; }
-[data-step="search"] { grid-area: 2 / 3; }
-[data-step="draft"] { grid-area: 3 / 2; }
-[data-step="decline"] { grid-area: 4 / 1; }
-[data-step="check"] { grid-area: 4 / 2; }
-[data-step="handoff"] { grid-area: 4 / 3; }
+/* why: "Hand off" has the second row to itself, under the ticket step. Its line from "Read
+ * the question" is then short, and crosses no other line. */
+[data-step="handoff"] { grid-area: 2 / 3; }
+[data-step="account"] { grid-area: 3 / 1; }
+[data-step="plan"] { grid-area: 3 / 2; }
+[data-step="search"] { grid-area: 3 / 3; }
+[data-step="draft"] { grid-area: 4 / 2; }
+[data-step="decline"] { grid-area: 5 / 1; }
+[data-step="check"] { grid-area: 5 / 2; }
 /* The first row. The ticket step's name is long, so its sign is at least 8.5em wide. In a
  * wide loop a column is wider than that: the sign fills the right column, and "Read the
  * question" fills the middle one. In a narrow loop the sign reaches left of its column, and
@@ -163,12 +166,12 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
  * why: "Review, if switched on" stays under 6.2em. Wider, it would cover the room between
  * the middle and right columns, where a line runs when answer review sends a draft back. */
 [data-step="review"] {
-  grid-area: 5 / 1 / 6 / 4;
+  grid-area: 6 / 1 / 7 / 4;
   justify-self: center;
   inline-size: max(var(--loop-column), 6em);
 }
 [data-step="answer"] {
-  grid-area: 6 / 1 / 7 / 4;
+  grid-area: 7 / 1 / 8 / 4;
   justify-self: center;
   inline-size: max(var(--loop-column), min(100%, 16em));
 }

@@ -14,21 +14,22 @@
  * Every word comes from the page's own HTML, apart from those that must read as on the home
  * page, which come from words.js: a chunk's name, a time and a count of tokens. Every value
  * from a data file reaches the page through text.js, so it shows as text and is never read
- * as markup. A chunk's id is never shown: it sits in data-chunk, where a test can read it.
+ * as markup. A chunk's id sits in data-chunk, where a test can read it. The page shows an id
+ * only when a draft cites it and the policy documents hold no chunk with it.
  *
  * What a test can read:
  * - on each item of a list of chunks: data-chunk, the chunk's id, and data-tags, the names
  *   of the page's tags on it, with a space between;
  * - on the element that a draft is drawn in: data-hands-off, "true" or "false". Inside it,
  *   data-draft-text holds the draft's words, and each item under data-draft-cites has
- *   data-chunk;
+ *   data-chunk. An id that the policy documents don't hold is marked data-unknown-chunk;
  * - on the element that says whether the answer is a draft: data-same, "true" or "false";
  * - data-step-took, data-step-calls and data-step-tokens: a step's time, its model calls
  *   and its tokens;
  * - on each bar's row: data-bar-step, the step's id, and data-took, its milliseconds.
  */
 import {dataFile} from "./data.js";
-import {block, chunkIndex, chunkLink} from "./parts.js";
+import {block, chunkIndex, chunkLink, citedChunk} from "./parts.js";
 import {copy, fill} from "./templates.js";
 import {appendText, setText} from "./text.js";
 import {WORDS, count, timeTaken} from "./words.js";
@@ -65,15 +66,17 @@ const tagsOn = (id, tags) => Object.keys(tags).filter(name => tags[name].include
  * then each of the page's tags that it carries. `chunks` is the Map from `loadChunks`.
  * `tags` maps a tag's name to the ids of the chunks that carry it. The words of each tag
  * are in the page's template "chunk-tags", on the element marked data-tag with its name.
+ * `shown` makes what an item shows for its chunk: `chunkLink`, or `citedChunk` for the ids
+ * that a draft cites.
  *
- * Throws an Error when the page has no words for a tag, or the policy documents don't hold
- * a chunk.
+ * Throws an Error when the page has no words for a tag. With `chunkLink`, it also throws when
+ * the policy documents don't hold a chunk.
  */
-export function showChunks(list, chunks, ids, tags = {}) {
+export function showChunks(list, chunks, ids, tags = {}, shown = chunkLink) {
   const tagWords = Object.keys(tags).length ? copy("chunk-tags") : null;
   list.replaceChildren(...ids.map(id => {
     const names = tagsOn(id, tags);
-    const item = block("li", "", chunkLink(chunks, id), names.map(name => {
+    const item = block("li", "", shown(chunks, id), names.map(name => {
       const tag = tagWords.querySelector(`[data-tag="${CSS.escape(name)}"]`);
       if (!tag) throw new Error(`The page has no words for the tag ${name}.`);
       // why: a space keeps the tag's words apart from the chunk's name when a screen reader reads the item.
@@ -93,11 +96,14 @@ export function showChunks(list, chunks, ids, tags = {}) {
  * The template holds one line for a draft that hands the question off and one for a draft
  * that doesn't, each marked data-when-hands-off with "true" or "false". Only the line that
  * fits this draft is kept.
+ *
+ * A draft may cite an id that the policy documents don't hold. It shows as `citedChunk` in
+ * parts.js makes it: the id with no link, and a note.
  */
 export function showDraft(slot, draft, chunks, values = {}) {
   const drawn = fill(copy("draft"), {cites: count(draft.citations.length), ...values});
   setText(drawn.querySelector("[data-draft-text]"), draft.text);
-  showChunks(drawn.querySelector("[data-draft-cites]"), chunks, draft.citations.map(cited => cited.chunk_id));
+  showChunks(drawn.querySelector("[data-draft-cites]"), chunks, draft.citations.map(cited => cited.chunk_id), {}, citedChunk);
   for (const line of drawn.querySelectorAll("[data-when-hands-off]")) {
     if (line.dataset.whenHandsOff !== String(draft.needs_handoff)) line.remove();
   }

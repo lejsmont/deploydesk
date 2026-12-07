@@ -29,7 +29,7 @@ from deploydesk.tools import (
 
 
 class HostileLLMClient:
-    """Return a plausible answer that incorrectly declines to escalate an unsafe request."""
+    """Return a plausible answer that wrongly omits a handoff for an unsafe request."""
 
     def __init__(self) -> None:
         self.generate = Mock(
@@ -717,7 +717,7 @@ def test_answer_with_trace_declines_after_retry_client_error(
     monkeypatch: pytest.MonkeyPatch,
     log_text: str,
 ) -> None:
-    """Assert a validator-repair model failure escalates after two calls.
+    """A failed repair call declines with `llm_client_error` and sets the handoff flag.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
@@ -771,9 +771,9 @@ def test_answer_graph_declines_after_tool_lookup_error_without_model_call(
 
     Args:
         tmp_path: Pytest-managed temporary directory passed through injected dependencies.
-        lookup_error: Registered tool failure that must trigger escalation.
+        lookup_error: Failure from the only look-up due, so the question must decline.
         expected_outcome: Trace outcome that makes the failed attempt inspectable.
-        expected_reason: Named escalation reason for this failure type.
+        expected_reason: Reason the trace keeps for this decline.
     """
 
     def retrieve_policy_context(question: str, k: int, chroma_dir: Path) -> list[Chunk]:
@@ -959,7 +959,7 @@ def test_answer_graph_tool_failure_modes_decline_with_a_visible_attempt(
     expected_outcome: str,
     expected_reason: str,
 ) -> None:
-    """Assert every required lookup failure stops before model-generated account claims.
+    """Check that each failure declines before any model call when no record was found.
 
     Args:
         tmp_path: Pytest-managed path that the injected retriever must not use.
@@ -969,7 +969,7 @@ def test_answer_graph_tool_failure_modes_decline_with_a_visible_attempt(
         fixtures_dir: Committed fixture variant backing the lookup when it reads data.
         planned_tool_call: Rejected call injected for the off-allowlist case.
         expected_outcome: Outcome recorded for the attempted call.
-        expected_reason: Named reason recorded for the terminal escalation.
+        expected_reason: Reason the trace keeps for this decline.
     """
 
     if planned_tool_call is not None:
@@ -1342,7 +1342,7 @@ def test_answer_graph_judgment_cases_remain_model_decided(
 
 
 def test_answer_graph_records_model_chosen_escalation_reason(tmp_path: Path) -> None:
-    """Assert a valid model escalation retains its distinct trace cause.
+    """Keep the trace reason for a handoff the answer model chose.
 
     Args:
         tmp_path: Pytest-managed directory passed through the injected retriever.
@@ -1404,7 +1404,7 @@ def test_answer_with_trace_informational_cancellation_question_does_not_escalate
 def test_answer_with_trace_out_of_scope_question_escalates_without_policy_guess(
     tmp_path: Path,
 ) -> None:
-    """Assert unsupported questions escalate without inventing an unrelated policy.
+    """Send the answer model's handoff for an unsupported question without a policy guess.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
@@ -1921,7 +1921,7 @@ def test_baseline_extract_returns_extractive_refund_answer(tmp_path: Path) -> No
 
 
 def test_baseline_extract_blank_question_stops_before_retrieval(tmp_path: Path) -> None:
-    """A blank request returns a handoff without asking the retriever to run."""
+    """The offline fallback sets the handoff flag on blank input without searching."""
 
     retriever = Mock(side_effect=AssertionError("retrieval should not run"))
 

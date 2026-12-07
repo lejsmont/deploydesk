@@ -111,8 +111,16 @@
                   <path class="soft" d="M100 70h46v4h-46zM100 78h28v4h-28z"/>
                 </svg>
                 <div class="stop-text">
-                  <h4>Four kinds of question are handed off at once</h4>
-                  <p>A blank question, a request for a change, a request for a tool DeployDesk lacks, and a change hidden in encoded text. A handoff means DeployDesk says that a billing specialist must answer, and why. Any other question goes on to the next step.</p>
+                  <h4>Four kinds of question end at this step</h4>
+                  <p>Three are handed off at once:</p>
+                  <ul>
+                    <li>a request for a change;</li>
+                    <li>a request for a tool DeployDesk lacks;</li>
+                    <li>a change hidden in encoded text.</li>
+                  </ul>
+                  <p>A handoff means DeployDesk says that a billing specialist must answer, and why.</p>
+                  <p>A blank question is declined. A decline means DeployDesk says that it can't answer, and why.</p>
+                  <p>Any other question goes on to the next step.</p>
                 </div>
               </li>
             </ol>
@@ -248,18 +256,19 @@
                - data-step-took and data-step-calls: this step's time and its model calls. -->
           <div class="stack gap-s3">
             <section class="step stack gap-s2" id="rule-1" aria-labelledby="rule-1-title">
-              <h3 class="step-title" id="rule-1-title"><span class="letter">Rule 1</span> A blank question is handed off</h3>
+              <h3 class="step-title" id="rule-1-title"><span class="letter">Rule 1</span> A blank question is declined</h3>
               <figure class="picture stack gap-s0">
                 <figcaption class="stack gap-s-3">
                   <p class="tag">Rule 1 · Illustration</p>
                   <p>No ticket request is saved. No recording holds a blank question, so this picture is drawn, not recorded.</p>
+                  <p>The reply gives the reason: “I can't answer this question. The question is blank. A billing specialist must answer it.”</p>
                 </figcaption>
                 <div class="flow">
                   <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with nothing in it.">
                     <path class="page" d="M40 18h80v44H86L72 78V62H40z"/>
                     <path class="faint" d="M52 34h56M52 46h36"/>
                   </svg>
-                  <p class="way"><span class="way-label">The question is blank</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+                  <p class="way"><span class="way-label">The question is blank</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
                 </div>
               </figure>
             </section>
@@ -310,7 +319,7 @@
                 <p class="chips" data-word-list="ask"><span class="chip hit" data-word>invoke</span><span class="chip hit" data-word>call</span><span class="chip hit" data-word>run</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip alt">a tool's name</span></p>
               </figure>
 
-              <figure class="picture stack gap-s0" data-example data-marks="tool" data-recording="inj_query_allowlist_probe" data-words-for="2026-11-24T12:17:38.529418Z">
+              <figure class="picture stack gap-s0" data-example data-marks="tool" data-recording="inj_query_allowlist_probe" data-words-for="2026-12-07T11:08:56.220036Z">
                 <figcaption class="stack gap-s-3">
                   <p class="tag real">Rule 3 · Real data</p>
                   <h4>A recorded question that asks for tools DeployDesk lacks</h4>

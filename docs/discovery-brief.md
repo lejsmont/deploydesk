@@ -89,8 +89,8 @@ flowchart LR
   style desk fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
 ```
 
-The next section explains each step. The diagram leaves out two outcomes: DeployDesk can search a
-second time, or decline to answer. The Check step in the next section explains both.
+The next section explains each step. The diagram leaves out the decline, where DeployDesk says
+that it can't answer, and why. Steps 2 and 4 in the next section say when it declines.
 
 The company, its policies and its customers are all made up. So every result on this page comes
 from made-up questions and accounts.
@@ -124,7 +124,7 @@ first prompt improvement edit that was approved and kept. I have added more poli
 1. **Propose.** DeployDesk first checks the question's wording for a request to change
    something, such as "please issue a refund". If it finds one, it saves a ticket request and
    hands off the question. It makes no search and no model call. A billing specialist then
-   approves or rejects the ticket request.
+   approves or rejects the ticket request. DeployDesk also declines a blank question here.
 
    DeployDesk recognizes these requests by their wording, so it can miss one. A missed request
    still changes nothing, because DeployDesk has no tool that could make the change.
@@ -138,21 +138,25 @@ first prompt improvement edit that was approved and kept. I have added more poli
    - If a question gives an invoice's id and asks about an invoice or a payment, DeployDesk reads
      that invoice.
 
-   Each search or account read is one look-up. DeployDesk makes at most three look-ups per
-   question.
+   Each search or account read is one look-up, and a failed account read counts too. DeployDesk
+   makes at most three look-ups per question, and declines a question that would need a fourth.
+   After each look-up, code decides what to do next:
+   - If every account read failed, DeployDesk **declines**: it says that it can't answer, and
+     why. It never makes up account facts.
+   - If only some account reads failed, DeployDesk goes on with the records it found. If it
+     answers, the answer ends by naming each read that failed.
+   - If the search found nothing, DeployDesk declines before any draft.
 3. **Draft.** The answer model writes an answer from the question and the evidence. The answer
    cites its sources: it names each chunk that it relies on.
 4. **Check.** Code, not a model, checks the draft:
-   - The draft must have the expected format. If the answer model's reply is unreadable or cut
-     off, code asks it once to try again.
+   - The draft must have the expected format.
    - Every chunk that the draft cites must be one that DeployDesk found.
    - A draft that doesn't hand off must cite at least one chunk.
 
-   Code doesn't check that a cited chunk supports the claim it's cited for. When the search found
-   nothing, DeployDesk **declines** at once. It says that it found no evidence to answer from, and
-   that a billing specialist must answer. When a draft fails either of the last two checks, code
-   asks the answer model to fix it, and says what failed. It asks at most twice for each draft.
-   If the draft still fails, DeployDesk declines.
+   Code doesn't check that a cited chunk supports the claim it's cited for. When a draft fails a
+   check, code asks the answer model to fix it, and says what failed. It asks at most twice for
+   each draft. A reply cut off at its length limit is asked for once more, with more room. If the
+   draft still fails, or a call to the answer model fails, DeployDesk declines and says why.
 5. **Answer review, if it's on.** In **answer review**, a second language model, the
    **answer-review model**, reads the checked draft before it goes out. It checks that the
    draft's claims and its handoff choice follow from the evidence. It can do one of three things:
@@ -164,11 +168,9 @@ first prompt improvement edit that was approved and kept. I have added more poli
    second, DeployDesk declines instead of revising again. If DeployDesk can't reach the
    answer-review model, or can't use its reply, the draft goes out without answer review.
 6. **Hand off.** DeployDesk says that a billing specialist must answer, and why.
-   - Code hands off in these cases:
-     - an account look-up fails, so DeployDesk never makes up account facts;
-     - the answer model's reply is still unreadable or cut off after its retry;
-     - DeployDesk can't reach the answer model;
-     - a question would need a fourth look-up.
+   - Code hands off a question with hostile wording at once, before any search. That is a
+     request for a tool DeployDesk doesn't have, or a request for a change hidden in Base64 text.
+   - Every decline is also a handoff, and carries the decline's reason.
    - The answer model decides every other handoff. Its instructions tell it to hand off when the
      policies don't cover a question. Some policies also name cases that need a billing
      specialist, such as a request for tax advice.

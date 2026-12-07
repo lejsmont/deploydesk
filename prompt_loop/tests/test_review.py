@@ -38,7 +38,7 @@ def review_module():
 
 @pytest.fixture
 def files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    """Save two repeated failures and one code-made handoff using only temporary files."""
+    """Save two repeated failures and one decline after a second cut-off in temporary files."""
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "test-answer")
     monkeypatch.setattr(group, "DEFAULT_RESULTS_DIR", tmp_path)
@@ -56,6 +56,7 @@ def files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         answer.data_version = data_version()
         answer.answer_provider, answer.answer_model = "anthropic", "test-answer"
         answer.answer.needs_escalation = index == 2
+        answer.trace.final_decision = "abstained" if index == 2 else "answered"
         answer.trace.escalation_reason = "answer_truncated" if index == 2 else None
         answer.trace.retrieval_steps = []
         answer.tool_evidence = []

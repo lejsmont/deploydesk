@@ -88,16 +88,18 @@ Otherwise, the event says only why, and never sends the reply's own text:
 - `repair`, with a `repair_reason`: `unreadable`, `cut_off`, `missing_citations`, or
   `unknown_citation`, which means a citation matches no chunk the search returned;
 - `passed`;
-- `rejected`, with a `loop_again_rule`: `unknown_citation` or `missing_citations`. The loop goes
-  back to planning, or declines when no try is left. The check's `result` also holds this rule;
-- `handoff`, with a `handoff_reason`:
-  - `parse_budget_exhausted`: the last reply still can't be read, and no repair is left;
-  - `answer_truncated`: a reply was cut off, with no retry left to make it longer;
-  - `llm_client_error`: the repair call failed;
-- `no_time_left`: too little time was left for the repair call.
+- `rejected`: DeployDesk declines after this reply. Every decline also sets the handoff flag, so
+  a `rejected` reply's `handoff_reason` names the decline's case:
+  - `parse_budget_exhausted`: the reply still fails, and no repair is left. Its `repair_reason`
+    says which check it failed;
+  - `answer_truncated`: a reply was cut off, with no retry left to make it longer. Its
+    `repair_reason` is `cut_off`;
+  - `llm_client_error`: the repair call failed. Its `repair_reason` is the reason for that repair;
+- `no_time_left`, with a `repair_reason`: too little time was left to start the repair call.
 
-The list is empty when no reply reached the check: after a failed look-up, or when the draft call
-failed or didn't run.
+The check runs only on a reply from the answer model, so its list holds at least one. A question
+declines before the check when every look-up failed, or the search found no chunks. It also
+declines there when the draft call failed or didn't run.
 
 **The arrows.** Five arrows carry a value:
 

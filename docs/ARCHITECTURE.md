@@ -14,27 +14,28 @@ For each question, DeployDesk works through the six steps that the README names:
 1. **Propose.** Code reads the question's wording first. A recognized request for a change,
    such as "please issue a refund", becomes a **ticket request**. That is a request to create a
    ticket, saved until a billing specialist approves or rejects it. DeployDesk then hands off the
-   question, with no search and no model call. Code also hands off a blank question, a request to
-   run an unknown tool, and a request for a change hidden in Base64 text.
+   question, with no search and no model call. Code also hands off a question with hostile
+   wording. That is a request to run a tool DeployDesk doesn't have, or a request for a change
+   hidden in Base64 text. It declines a blank question.
 2. **Look up.** If the question names a customer or an invoice by its id and asks about it,
-   DeployDesk first reads that record. Then it searches the policy documents, which it stores in
-   short parts called **chunks**. If the search finds none, DeployDesk declines at once.
+   DeployDesk first reads that record. If every look-up fails, DeployDesk declines. When
+   only some look-ups fail, an answer ends by naming each one that failed. Next it searches the policy documents, which it stores in short parts called **chunks**.
+   If the search finds none, DeployDesk declines. After each look-up and each search, the
+   planning step decides what comes next.
 3. **Draft.** The **answer model**, the language model that drafts each answer, writes a draft
    from the question and what DeployDesk found. Unless it hands off, the draft cites the policy
    chunks it used.
 4. **Check.** Code checks the draft's format and citations. If a check fails, code asks the
    answer model for a repair, up to two for each draft. A repair sends the evidence again, with
-   the failed reply and the check's reason. If evidence is still missing after the last repair,
-   DeployDesk **declines**: it says that it can't answer. If the reply still can't be read,
-   DeployDesk hands off.
+   the failed reply and the check's reason. If the reply still fails after the last repair,
+   DeployDesk **declines**: it says that it can't answer, and why.
 5. **Answer review (optional).** It is off by default. When it is on, a second language model,
    the **answer-review model**, reads the checked draft. It can accept the draft or ask for one
    revision. If it finds the evidence isn't enough, DeployDesk declines. An accepted draft goes
-   to the support agent. With answer
-   review off, every checked draft goes to the support agent.
-6. **Hand off.** The answer model can hand off in its draft. Code hands off in a few
-   cases, for example when an account look-up or a model call fails.
-   [Answering a question](#answering-a-question) lists them all.
+   to the support agent. With answer review off, every checked draft goes to the support agent.
+6. **Hand off.** The answer model can hand off in its draft. Code hands off only at the first
+   step: a ticket request, or a question with hostile wording. Every decline also sets the
+   handoff flag. [Answering a question](#answering-a-question) lists every case.
 
 Two terms help with this page. **Retrieval-augmented generation (RAG)** means searching the
 company's documents first, then giving the chunks found to the model to answer from. The
@@ -94,8 +95,8 @@ it.
 | --- | --- | --- |
 | billing specialist | The person who answers a handed-off question, and who approves or rejects a ticket request | `actor`, the name recorded with each decision |
 | ticket request | A request to create a ticket, saved until a billing specialist decides | `proposal`, the `/proposals/` routes, `proposals.py` |
-| handoff, hand off | DeployDesk says a billing specialist must answer, and why | `needs_escalation`, `escalation_reason` |
-| decline | DeployDesk says it found no evidence to answer from. It also declines when time runs out before a model call, or when answer review doesn't accept a draft and no try remains. A decline also sets the handoff flag. | the `abstain` step, `final_decision` set to `abstained` |
+| handoff, hand off | DeployDesk says a billing specialist must answer: for a request for a change, for hostile wording, or because the answer model chose to hand off, as when the chunks don't cover the question | `needs_escalation`, `escalation_reason` |
+| decline | DeployDesk says it can't answer, and why. For example, it found no policy evidence, couldn't read the account record, got no readable reply from the answer model, or ran out of time or tries. Every decline is also a handoff, and the handoff carries the decline's reason. | the `abstain` step, `final_decision` set to `abstained` |
 | answer model | The language model that drafts each answer | `DEPLOYDESK_LLM_MODEL` |
 | answer review | The optional step where the answer-review model reads a draft before it goes out | the `review` step, `reviewer.py` |
 | answer-review model | The second language model, used only in answer review | `REVIEWER_MODEL` |
@@ -157,7 +158,7 @@ chooses which tool to call next. The sections below explain everything else it d
 | **Code decides, the model writes** | Fixed rules in Python choose every step. They decide whether to stop at once, which account record to read, when to search, and what follows each check. The answer model only writes text: it can't call a tool or add a step. So the provider is easy to swap: Anthropic, or any API that accepts OpenAI's request format. This page draws every route between the steps, and a test checks the drawing against the code. | [Graph](#graph-steps-and-routing) |
 | **Nothing changes without a person** | DeployDesk's only action is creating a ticket, and only after a billing specialist approves the ticket request. The first step saves a request for a change that it recognizes by its wording, before any model sees it. A request worded differently reaches the model, which has no way to make the change. Approval runs once, in one database transaction. This holds however DeployDesk runs: from a terminal, a web API, Docker or a private Cloud Run service. AI tools connected through MCP can request a ticket, but never approve one. The application only adds rows to a ticket request's history; no code changes or deletes one. *Limit:* the database itself doesn't block an edit. | [Ticket requests](#ticket-requests-and-approval) |
 | **Answers show their sources** | An answer that isn't a handoff cites the policy chunks it used, and code rejects any citation that search didn't return. Each citation names the policy document and the chunk, so a support agent can check it. Declines, handoffs and ticket-request replies can have no citation. *Limit:* code checks that search found each cited chunk, not that the chunk supports the claim. | [Checks](#validate-check-the-draft) |
-| **It declines instead of guessing** | A search that finds no chunks declines at once. Each question searches at most once. DeployDesk declines when evidence is still missing after the last repair ([ADR-0058](adr/0058-two-repairs-each-told-the-reason.md)). When a question needs a person, it hands off and says why. The answer model hands off when the chunks don't cover the question, or when a policy says that a person must decide. The tax policy, for example, says to hand off requests for legal or tax advice. A failed account look-up also leads to a handoff. *Limit:* the answer model can miss a handoff. The measurements count those misses. | [Steps](#what-each-step-decides) |
+| **It declines instead of guessing** | DeployDesk declines when every account look-up fails, or when the search finds no chunks. Each question searches at most once. It also declines when the draft still fails the check after the last repair ([ADR-0058](adr/0058-two-repairs-each-told-the-reason.md)). Every decline says why ([ADR-0059](adr/0059-plan-decides-how-a-question-ends.md)). When a question needs a person, the answer model hands off and says why. It hands off when the chunks don't cover the question, or when a policy says that a person must decide. The tax policy, for example, says to hand off requests for legal or tax advice. *Limit:* the answer model can miss a handoff. The measurements count those misses. | [Steps](#what-each-step-decides) |
 | **Predictable cost and time** | Each question gets at most one search, and at most three searches and account look-ups together. DeployDesk writes at most one draft, plus at most one revision if answer review is on. Each draft gets up to two repairs. Answer review reads at most two drafts. Each request has a time budget, 120 seconds by default. Before each draft or repair call, DeployDesk declines if the call might not finish within it. A recognized request for a change costs no model call at all. The HTTP API also allows its key 30 requests a minute by default. | [Steps](#what-each-step-decides) |
 | **Hostile text stays data** | DeployDesk marks questions, documents and look-up results as data, and escapes them, before they reach the model. Some hostile wording stops before any model call: a request to run an unknown tool, or a request for a change hidden in Base64 text. DeployDesk has three tools, two account reads and the ticket action, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
 | **Search that knows which policy is current** | Search ranks the candidate chunks twice, then merges the two rankings by position. One ranking comes from the search model. With the bge-small search model, a chunk can match by meaning, even when it uses different words from the question. The other ranking counts the words a chunk shares with the question, and gives more weight to words that few chunks contain. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced chunk moves behind all the others. The model sees the top eight by default, so a moved chunk drops out whenever at least eight chunks come before it. With the bge-small search model, each chunk also starts with a one-line summary of what it covers. The summary keeps a short chunk tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. `data/chunk-summaries.jsonl` holds them, and loading checks that they still match the current chunks. *Limit:* the Docker image and Cloud Run use the bge-small search model, but the code's default is the hash search model, for tests. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
@@ -493,7 +494,7 @@ title: Answer graph — from question to checked answer
 flowchart LR
   %% Review retries and early exits cross other arrows; crossings are not graph steps.
   %% mermaid-c4: allow CROSSING
-  accDescr: The planner selects account reads or policy search. Observation counts each read or search that found something, and returns to planning. A search that finds nothing goes straight to the decline. Generation passes a draft to validation. Checked drafts reach review, which can accept, ask for a revision, or decline.
+  accDescr: The gate sends an ordinary question to planning, declines a blank question, and ends a ticket request or hostile wording at once. The planner selects account reads or policy search. Observation counts each read or search, whatever it found, and returns to planning. The planner declines when every read failed, the search found nothing, or a fourth read or search would be needed. Otherwise it drafts. Generation passes a reply to validation, or declines when its call fails or no time is left. Checked drafts reach review, which can accept, ask for a revision, or decline.
   gate(gate)
   plan(plan)
   act_retrieve(act_retrieve)
@@ -557,9 +558,10 @@ answer model can't change an account.
 If DeployDesk can't save the ticket request, the request fails instead of handing off. HTTP replies 503,
 and the terminal program prints the error and exits with status 2.
 
-The gate also stops three other kinds of question with a handoff, and saves no ticket request.
-These are a blank question, a question that asks for a tool DeployDesk doesn't have, and a
-request for a change hidden in encoded text.
+The gate also hands off two kinds of question with hostile wording, and saves no ticket request.
+These are a question that asks for a tool DeployDesk doesn't have, and a request for a change
+hidden in Base64 text. The reply says that DeployDesk won't run the request. The gate declines a
+blank question.
 
 **Where it goes:**
 
@@ -580,10 +582,14 @@ Fixed rules choose the next step. This planner does not call a planning model. T
 this order:
 
 1. If the question names a customer or invoice id, with a word such as "plan" or "invoice", read
-   that record. It reads each record once.
-2. If no policy search has run yet, search. For a question about a customer's current plan, the
+   that record. It tries each record once, even when the look-up fails.
+2. If every look-up failed, decline. The reply names each id and why its look-up failed.
+3. If no policy search has run yet, search. For a question about a customer's current plan, the
    plan read in rule 1 joins the search words.
-3. Otherwise, draft.
+4. If the search found no chunks, decline.
+5. Otherwise, draft.
+
+Rules 1 and 3 decline instead when the look-up or search would be the fourth.
 
 Rule 1 matches text, not meaning. Any word that starts with `cus_` counts as a customer id, and any
 word that starts with `inv_` counts as an invoice id. A customer id also needs an account word
@@ -591,17 +597,19 @@ anywhere in the question, such as "plan". An invoice id needs an invoice word, s
 These words match inside longer words too, so "explanation" counts because it contains "plan".
 `act_tool` checks whether the record exists only when it reads it.
 
-The planner doesn't judge whether the evidence is good enough. It checks only three facts that
+The planner doesn't judge whether the evidence is good enough. It checks only these facts that
 earlier boxes saved:
 
+- which look-ups have run, and how each ended (`tool_calls`);
 - which records the look-ups read (`tool_results`);
-- whether a search has run (`has_retrieved`);
+- whether a search has run (`has_retrieved`), and whether it found chunks (`chunks`);
 - how many searches and look-ups have run (`act_observe_iterations`).
 
 `validate` judges the evidence after the draft.
 
-Searches and account look-ups share one limit: three in total for each question. Python callers
-can lower it with `max_steps`; the API and the terminal program use three.
+Searches and account look-ups share one limit: three in total for each question. A failed
+look-up counts, because it ran. Python callers can lower the limit with `max_steps`; the API and
+the terminal program use three.
 
 **Where it goes:**
 
@@ -632,15 +640,14 @@ does a stale record: one more than 90 days older than the newest date in the sam
 - `observe`:
   - Each look-up goes here. The step saves the record or records why the look-up failed.
 
-**Code:** `answer.py`: `_act_tool_node`, `_route_after_action`. `tools.py`: `get_subscription`,
+**Code:** `answer.py`: `_act_tool_node`. `tools.py`: `get_subscription`,
 `get_invoice`, `assert_read_only_tool`, `tool_failure_details`.
 
 #### `act_retrieve`: search the policies
 
 It searches the policy documents with the planner's search words. It keeps the chunks found,
-with their ids, so that the draft can cite them. If it found none, it records that evidence is
-missing, and the question declines at once
-([ADR-0056](adr/0056-an-empty-search-declines-at-once.md)).
+with their ids, so that the draft can cite them. If it found none, the planner declines next
+([ADR-0059](adr/0059-plan-decides-how-a-question-ends.md)).
 [How a request ranks those chunks](#how-a-request-ranks-those-chunks) explains the ranking.
 
 If the search itself fails, the graph stops, and the caller gets an error instead of an answer.
@@ -652,7 +659,7 @@ loaded, or whose vectors don't fit the search model. Any other search error gets
 - `observe`:
   - Each search goes here, including one that finds no chunks.
 
-**Code:** `answer.py`: `_act_retrieve_node`, `_route_after_retrieve`. `retrieve.py`: `retrieve`,
+**Code:** `answer.py`: `_act_retrieve_node`. `retrieve.py`: `retrieve`,
 `retrieval_step`.
 
 #### `observe`: count the work
@@ -671,8 +678,9 @@ trace as `planner_fetch`. Answers saved before [ADR-0057](adr/0057-each-question
 #### `generate`: draft the answer
 
 It fills a prompt file from `prompts/` with the question, the chunks found and the account
-facts. The answer model then writes a draft, with citations. For a revision, the prompt also
-holds the earlier draft and answer review's critique, as data. A question gets at most one
+facts. The prompt also lists each failed look-up, with why it failed, and tells the answer model
+not to guess that record's facts. The answer model then writes a draft, with citations. For a
+revision, the prompt also holds the earlier draft and answer review's critique, as data. A question gets at most one
 first draft and one revision.
 
 `prompting.py` escapes any text that imitates a section marker of the prompt. So hostile text in
@@ -721,13 +729,14 @@ The chunk ids in the reason come from the reply, so they are escaped like the re
 
 A cut-off reply gets no repair and no reason. In place of a repair, the check resends the draft's
 prompt alone, with a larger output limit. Only one call per question can use that larger limit.
-If that call has been used, or no repair is left, DeployDesk hands off and says that the answer
+If that call has been used, or no repair is left, DeployDesk declines and says that the answer
 was too long. If no time is left for it, DeployDesk declines.
 
 These checks do not prove that the cited chunks support the answer.
 
-Evidence counts as missing when the last reply, after any repair, still has a citation problem.
-A search that found nothing never reaches the check: it declines at once.
+When the last reply still fails a check, DeployDesk declines and says why. The draft cited a
+chunk that the search didn't find, cited none, or couldn't be read. A search that found nothing
+never reaches the check: the planner declines first.
 
 **Where it goes:**
 
@@ -735,8 +744,7 @@ A search that found nothing never reaches the check: it declines at once.
   - The draft passed every check.
   - The answer model chose to hand off, and its reply passed the checks.
 - `abstain`:
-  - Evidence is still missing after the last repair.
-  - The reply is still unreadable after the last repair.
+  - The reply still fails a check after the last repair.
   - A repair call failed or there was no time to start it.
   - The reply was cut off and the check can't ask for a larger reply.
 
@@ -746,7 +754,9 @@ A search that found nothing never reaches the check: it declines at once.
 #### `review`: optional answer review
 
 Answer review is off unless `REVIEWER_MODEL` is set. When it is on, the answer-review model gets
-the question, every chunk found, the account facts with their look-up arguments, and the draft.
+the question, every chunk found and the draft. It also gets the account facts with their look-up
+arguments, and each failed look-up with why it failed. Its prompt says that code names each failed look-up
+at the end of the reply, so a missing record doesn't count against the draft.
 It has its own client and its own key. It replies with a verdict: accept, revise or insufficient
 evidence. Code reads the JSON object in the reply and ignores any text around it, as it does for
 a draft.
@@ -782,20 +792,39 @@ still goes out when review fails.
 
 #### `abstain`: decline
 
-It records why DeployDesk can't return a checked answer. The search found nothing, evidence is
-missing or incomplete, answer review rejected the draft, or no time is left. Then it declines.
-The reply always points the question to a billing specialist, and sets the handoff flag. Its
-text never repeats the answer-review model's critique.
+It records why DeployDesk can't return a checked answer, and declines. Every decline replies
+"I can't answer this question. {reason} A billing specialist must answer it." Code picks the
+reason's sentence for each case below. The trace's `escalation_reason` names the case, and the
+box that decided is in brackets:
 
-The trace's `final_decision` is `abstained`. When answer review caused the decline, the trace's
-`escalation_reason` is `review_rejected`.
+- `blank_question`: the question is blank (`gate`).
+- `tool_timeout`, `tool_unavailable`, `tool_not_found`, `tool_ambiguous` or `tool_data_stale`:
+  every account look-up failed (`plan`). The trace keeps the first failure's reason. The
+  reply names each id and why its look-up failed.
+- `empty_search`: the search found no chunks (`plan`).
+- `action_limit`: the question would need a fourth search or look-up (`plan`).
+- `llm_client_error`: a draft call or a repair call failed (`generate` or `validate`).
+- `request_deadline_exhausted`: no time was left to start a draft or repair call (`generate` or
+  `validate`).
+- `parse_budget_exhausted`: the last reply still failed a check after the last repair
+  (`validate`).
+- `answer_truncated`: the reply was cut off at its output limit, and no larger reply was left
+  (`validate`).
+- `review_rejected`: answer review found the evidence isn't enough, or didn't accept a draft
+  and no try remained (`review`).
+
+The trace's `final_decision` is `abstained`. Its `deficiency` holds the kind of decline and the
+same reason sentence. After answer review, the deficiency keeps the answer-review model's
+critique instead, but the reply never repeats it. The reply sets the handoff flag.
 
 **Where it goes:**
 
 - `answer returned`:
   - Always.
 
-**Code:** `answer.py`: `_abstain_node`, `_abstention_answer`.
+**Code:** `answer.py`: `_abstain_node`, `_decline_deficiency`, with `DECLINE_REPLY`,
+`DECLINE_REASONS`, `PARSE_DECLINE_REASONS`, `REVIEW_DECLINE_REASONS` and
+`LOOK_UP_FAILURE_REPLIES`.
 
 #### `answer returned`: the exit
 
@@ -809,22 +838,19 @@ The run ends here. Leaving makes no model call and approves nothing. The trace's
 
 Both `escalated` and `abstained` set the handoff flag, `needs_escalation`. `answered` never does.
 
-Code writes a handoff in the cases below, and skips answer review for each. The trace's
-`escalation_reason` names the case, and the box that wrote it is in brackets:
+Some look-ups can fail while others find a record. Then code adds one sentence for each failed
+look-up to the end of the answer model's reply. It adds them after answer review, so answer
+review never judges them.
 
-- `gate`: a blank question, or a recognized request for a change. A request for a change also
-  saves a ticket request, and the reply gives its id (`gate`).
-- `off_allowlist_tool_solicitation`: a request to run a tool that DeployDesk doesn't have
-  (`gate`).
-- `encoded_state_changing_payload`: a request for a change hidden in Base64 text (`gate`).
-- `tool_timeout`, `tool_unavailable`, `tool_not_found`, `tool_ambiguous` or `tool_data_stale`:
-  an account look-up failed (`act_tool`).
-- `action_limit`: the question would need a fourth search or look-up (`plan`).
-- `llm_client_error`: a draft call or a repair call failed (`generate` or `validate`).
-- `parse_budget_exhausted`: the last reply was still unreadable (`validate`). A decline after a
-  citation problem records the same reason, beside its deficiency (`abstain`).
-- `answer_truncated`: the reply was cut off at its output limit, and the request had already
-  used its one larger limit (`validate`).
+Code writes a handoff only at `gate`, and skips answer review for each. The trace's
+`escalation_reason` names the case:
+
+- `gate`: a recognized request for a change. It also saves a ticket request, and the reply gives
+  its id.
+- `off_allowlist_tool_solicitation`: a request to run a tool that DeployDesk doesn't have.
+- `encoded_state_changing_payload`: a request for a change hidden in Base64 text.
+
+The last two reply "DeployDesk won't run this request. A billing specialist must answer it."
 
 **Where it goes:**
 
@@ -832,7 +858,7 @@ Code writes a handoff in the cases below, and skips answer review for each. The 
   - Over HTTP, the caller gets the answer, and `obs.py` writes one log line.
   - The terminal program prints the answer and the trace.
 
-**Code:** `answer.py`: `answer_with_trace`. `app.py`: `post_query`. `obs.py`:
+**Code:** `answer.py`: `answer_with_trace`, `_complete_answer`. `app.py`: `post_query`. `obs.py`:
 `log_request_trace`.
 
 ### Returned data and logs
@@ -1071,14 +1097,17 @@ sequenceDiagram
 - **Result:** the model gets both policy text and account facts. The terminal program prints the
   answer and the trace.
 - **Graph path:** `gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → generate → validate → review → END`.
-- **When the look-up fails:** a timeout records the failed attempt, and skips search and drafting.
+- **When the look-up fails:** a timeout records the failed attempt, and the look-up still counts.
+  The question names no other id, so no look-up found a record, and the planner declines before
+  any search. The reply's reason is "The look-up for cus_acme took too long."
   Its path is `gate → plan → act_tool → observe → plan → abstain → END`.
 
 ### Worked request 3: a search finds no evidence
 
-This example shows what DeployDesk does when a search finds no policy chunks. It declines at once,
-before the answer model writes anything, and records that evidence is missing.
-[ADR-0056](adr/0056-an-empty-search-declines-at-once.md) explains why.
+This example shows what DeployDesk does when a search finds no policy chunks. The search goes
+back to the planner, which declines before the answer model writes anything, and records why.
+[ADR-0056](adr/0056-an-empty-search-declines-at-once.md) explains why DeployDesk writes no draft, and
+[ADR-0059](adr/0059-plan-decides-how-a-question-ends.md) why the planner decides.
 
 The example is a Python regression test,
 `test_answer_graph_declines_when_injected_search_finds_no_chunks` in
@@ -1109,23 +1138,24 @@ sequenceDiagram
   act_retrieve->>Retrieve: policy query and k
   Retrieve-->>act_retrieve: an empty list of chunks
   act_retrieve->>observe: store the search with no chunks
-  observe->>plan: one look-up used
+  observe->>plan: 1 search counted
   plan->>abstain: the search found no chunks
-  abstain-->>Caller: AnswerRun(abstained) with the missing evidence
+  abstain-->>Caller: AnswerRun(abstained) with the reason empty_search
   Caller-->>Developer: a decline, and a trace you can read
 ```
 
 - **Question:** “Does DeployDesk sign HIPAA business associate agreements?” No policy document
   covers it.
-- **Evidence:** the search returns no chunks. `act_retrieve` records that evidence is missing, and
-  sends the question straight to `abstain`.
+- **Evidence:** the search returns no chunks. `act_retrieve` stores the empty result, `observe`
+  counts the search, and the planner sends the question to `abstain`.
 - **Result:** a decline that points the question to a billing specialist. It has no citations,
   and it doesn't mention HIPAA. Its text is
-  `I do not have the retrieved policy evidence required to answer this safely. This needs escalation to a human billing specialist.`
-- **What the trace records:** `final_decision` is `abstained`, the code name for a decline, and
-  `deficiency.kind` is `missing_evidence`. The trace keeps the search, with no chunks.
-- **Work done:** 1 search, and no model call. `act_observe_iterations` stays at 0, because the
-  question ends before `observe`.
+  `I can't answer this question. The policy search found nothing for it. A billing specialist must answer it.`
+- **What the trace records:** `final_decision` is `abstained`, the code name for a decline.
+  `deficiency.kind` is `missing_evidence`, and `escalation_reason` is `empty_search`. The trace
+  keeps the search, with no chunks.
+- **Work done:** 1 search, and no model call. `act_observe_iterations` is 1, because the search
+  counts.
 - **Why the test matters:** it checks that an empty search costs no draft. Before ADR-0056, each
   search with no chunks still cost one, up to 3.
 - **Graph path:** `gate → plan → act_retrieve → observe → plan → abstain → END`.
@@ -1167,7 +1197,7 @@ sequenceDiagram
   act_retrieve->>Retrieve: policy query
   Retrieve-->>act_retrieve: one policy chunk
   act_retrieve->>observe: store the chunk
-  observe->>plan: one look-up used
+  observe->>plan: 1 search counted
   plan->>generate: draft from the chunk
   generate->>LLM: the draft prompt
   LLM-->>generate: first cited draft
@@ -2147,8 +2177,9 @@ design.
   [injection checks](adr/0013-deterministic-injection-escalation.md),
   [record dates](adr/0014-stale-account-data.md),
   [declining at once after an empty search](adr/0056-an-empty-search-declines-at-once.md),
-  [searching at most once for each question](adr/0057-each-question-searches-once.md), and
-  [two repairs, each told the check's reason](adr/0058-two-repairs-each-told-the-reason.md).
+  [searching at most once for each question](adr/0057-each-question-searches-once.md),
+  [two repairs, each told the check's reason](adr/0058-two-repairs-each-told-the-reason.md), and
+  [the planner deciding how a question ends, with a reason for every decline](adr/0059-plan-decides-how-a-question-ends.md).
 - **Models and prompts:** [provider registry](adr/0022-runtime-model-provider-registry.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
   [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md), and

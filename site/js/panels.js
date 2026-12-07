@@ -6,7 +6,7 @@
  * never read as markup. A chunk shows as its document's title and its number, never as its
  * id.
  */
-import {block, chunkLink as linkToChunk, data, facts, labelled, marked, recordFacts, recordLink, words} from "./parts.js";
+import {block, chunkLink as linkToChunk, citedChunk, data, facts, labelled, marked, recordFacts, recordLink, words} from "./parts.js";
 import {appendText} from "./text.js";
 import {costOf, pricesFor, runCost, searchParts} from "./run.js";
 import {WORDS, count, dollars, keyWords, ordinal, runTimeTaken, sayTheSame, timeTaken} from "./words.js";
@@ -44,6 +44,14 @@ export function fitQuotes(root) {
 }
 
 /**
+ * Says whether a recording's `draft` value holds a draft: its text, its citations and its
+ * handoff choice. The other value it can hold is {issue}, which names what happened when no
+ * draft could be read: the reply was unreadable, was cut off or cited no chunk, the call
+ * failed, or no time was left to start it.
+ */
+const isDraft = value => typeof value?.text === "string";
+
+/**
  * Makes everything the page shows for one recording. `recording` is the recording, `visits`
  * its visits from run.js, `board` the loop from loop.js, `chunks` the Map from `chunkIndex`
  * in parts.js, `titles` a Map from each policy document's id to its title, and `answerKey`
@@ -59,7 +67,8 @@ export function fitQuotes(root) {
  *   one, marked data-answer-key, and the facts of the run, marked data-this-recording. The
  *   facts end with a link to the page "Limits and cost", marked data-cost-page.
  *
- * Throws an Error when the recording names a chunk that policies.json doesn't hold.
+ * Throws an Error when the search's chunks, the answer's citations or the answer key name a
+ * chunk that policies.json doesn't hold. A draft may cite such an id, and its panel says so.
  */
 export function describeRun({recording, visits, board, chunks, titles, answerKey}) {
   const {trace, answer, header} = recording;
@@ -93,9 +102,11 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     if (event.repair_reason) return `${WORDS.tagReason} ${event.repair_reason}`;
     if (arrow.from === "draft") {
       if (!event.draft) return WORDS.tagNoDraft;
+      // The arrow carries no draft, only what happened to the reply or to the call.
+      if (!isDraft(event.draft)) return WORDS.tagDraftIssue[event.draft.issue] ?? WORDS.tagNoDraft;
       return `${WORDS.tagDraft} · ${carries(event.draft)}`;
     }
-    if (event.draft) return carries(event.draft);
+    if (event.draft) return isDraft(event.draft) ? carries(event.draft) : WORDS.tagDraftIssue[event.draft.issue] ?? WORDS.tagNoDraft;
     if (arrow.to === "account") return lookedFor(trace.tool_calls[visit.pass - 1]);
     if (arrow.to === "search") {
       const [, added] = searchParts(trace.retrieval_steps[visit.pass - 1].query);
@@ -110,13 +121,14 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
       const found = `${WORDS.tagChunks} ${trace.retrieved_chunk_ids.length}`;
       return records ? `${found} · ${WORDS.tagRecords} ${records}` : found;
     }
-    if (arrow.from === "account") return `${WORDS.tagLookUpFailed} ${lookUps[from.pass - 1].outcome}`;
+    if (arrow.from === "account") return `${WORDS.tagLookUpFailed} ${event.look_up_failure ?? lookUps[from.pass - 1].outcome}`;
     if (arrow.to === "answer") {
       return answer.needs_escalation ? WORDS.tagHandoffDraft : `${WORDS.tagAnswer} · ${citations(answer)}`;
     }
     if (arrow.to === "ticket") return WORDS.tagTicket;
-    if (arrow.to === "decline" && trace.deficiency) return `${WORDS.tagMissing} ${trace.deficiency.kind}`;
-    if (trace.escalation_reason && arrow.to === "handoff") return `${WORDS.tagReason} ${trace.escalation_reason}`;
+    // why: a recording made before every decline kept its reason holds only the decline's kind.
+    const reason = trace.escalation_reason ?? (arrow.to === "decline" ? trace.deficiency?.kind : null);
+    if (reason && (arrow.to === "decline" || arrow.to === "handoff")) return `${WORDS.tagReason} ${reason}`;
     const review = trace.reviews.at(-1);
     return review ? `${WORDS.tagReason} ${review.verdict}` : "";
   }
@@ -138,26 +150,40 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
   /** What each step found, by the step's id. Each returns the blocks its panel shows. */
   const found = {
     read(visit, next) {
-      if (visit.result.ticket_request) return [words("p", WORDS.readTicket)];
+      // why: the words follow the arrow the question took next, by its id. Whether the picture
+      // draws that arrow says nothing about what this step found.
       const arrow = next && board.arrows.get(next.arrow.arrow);
-      if (!arrow?.leftOut) return [words("p", WORDS.readOrdinary)];
-      return [words("p", WORDS.readStopped), words("p", arrow.takenWhen),
-        trace.escalation_reason && labelled(WORDS.recordedReason, trace.escalation_reason)];
+      const reason = trace.escalation_reason && labelled(WORDS.recordedReason, trace.escalation_reason);
+      const byArrow = {
+        "read-plan": () => [words("p", WORDS.readOrdinary)],
+        "read-ticket": () => [words("p", WORDS.readTicket)],
+        "read-handoff": () => [words("p", WORDS.readHandsOff), words("p", arrow.takenWhen), reason],
+        "blank-question": () => [words("p", WORDS.readBlank), reason],
+      };
+      if (!arrow) return [words("p", visit.result.ticket_request ? WORDS.readTicket : WORDS.readOrdinary)];
+      return byArrow[arrow.id]?.() ?? [words("p", arrow.takenWhen), reason];
     },
     plan(visit, next) {
       if (!next) return [words("p", WORDS.planEnds)];
       const arrow = board.arrows.get(next.arrow.arrow);
+      // why: two arrows lead from here to "Decline", for three reasons. The sentence that the
+      // recording kept says which one applied.
+      const why = next.step === "decline" && (trace.deficiency?.detail ?? trace.escalation_reason);
       return [words("p", `${WORDS.planNext} ${stepName(next.step)}.`),
-        words("p", arrow.leftOut ? arrow.takenWhen : arrow.label, "small muted")];
+        words("p", arrow.leftOut ? arrow.takenWhen : arrow.label, "small muted"),
+        why && labelled(WORDS.planDeclineReason, why)];
     },
     account(visit) {
       const lookUp = lookUps[visit.pass - 1], record = visit.result.look_up_record;
+      // why: a recording made before a step's result named the failure holds it only as the
+      // look-up's outcome.
+      const failure = visit.result.look_up_failure ?? lookUp.outcome;
       return [
         words("p", `${WORDS.lookUp} ${keyWords(lookUp.name)}`),
         facts([...Object.entries(lookUp.args).map(([key, value]) => [keyWords(key), value]), [WORDS.outcome, lookUp.outcome]]),
         ...record
           ? [words("h3", WORDS.record), recordFacts(record.data), block("p", "", recordLink(lookUp, WORDS.seeRecord))]
-          : [words("p", WORDS.noRecord)],
+          : [words("p", WORDS.lookUpFailed[failure] ?? WORDS.noRecord)],
       ];
     },
     search(visit) {
@@ -193,10 +219,12 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     draft(visit) {
       const draft = visit.result.draft;
       if (!draft) return [words("p", WORDS.noDraft)];
+      if (!isDraft(draft)) return [words("p", WORDS.draftIssue[draft.issue] ?? WORDS.noDraft)];
       return [
         words("p", WORDS.theDraft), ...quote(draft.text, {long: true}),
         words("p", `${WORDS.cites} ${count(draft.citations.length)}`),
-        draft.citations.length && block("ul", "chunks small", draft.citations.map(cited => block("li", "", chunkLink(cited.chunk_id)))),
+        // why: the answer model wrote these ids, and one of them may name no chunk.
+        draft.citations.length && block("ul", "chunks small", draft.citations.map(cited => block("li", "", citedChunk(chunks, cited.chunk_id)))),
         words("p", draft.needs_handoff ? WORDS.draftHandsOff : WORDS.draftAnswers),
       ];
     },
@@ -212,7 +240,7 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
         }[reply.verdict] ?? WORDS.tagReason;
         blocks.push(labelled(WORDS.checkVerdict, reply.verdict),
           reply.repair_reason && labelled(reasonLabel, reply.repair_reason),
-          reply.handoff_reason && labelled(WORDS.declineReason, reply.handoff_reason));
+          reply.handoff_reason && labelled(WORDS.checkDeclines, reply.handoff_reason));
       }
       return blocks;
     },
@@ -226,12 +254,20 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
         ? labelled(WORDS.reviewFailed, trace.review_failure_reason) : words("p", WORDS.reviewNone)];
     },
     answer() {
-      return [words("p", answer.needs_escalation ? WORDS.handoffOut : WORDS.answerOut)];
+      const failed = lookUps.filter(lookUp => lookUp.outcome !== "ok").length;
+      return [words("p", answer.needs_escalation ? WORDS.handoffOut : WORDS.answerOut),
+        failed && words("p", `${WORDS.failedLookUpsNamed} ${count(failed)}`)];
     },
     decline() {
+      const reason = trace.escalation_reason ?? trace.deficiency?.kind, detail = trace.deficiency?.detail;
+      // why: the reply gives the decline's reason in a sentence, and the recording keeps the
+      // same sentence as the decline's detail. After answer review the detail is answer
+      // review's own words, which the reply leaves out. So the detail shows only then.
+      const apart = detail && !answer.text.includes(detail);
       return [
-        trace.deficiency && labelled(WORDS.declined, trace.deficiency.kind),
-        trace.deficiency?.detail && quote(trace.deficiency.detail),
+        reason && labelled(WORDS.declined, reason),
+        apart && words("p", reason === "review_rejected" ? WORDS.declineReviewWords : WORDS.declineDetail),
+        ...apart ? quote(detail, {long: true}) : [],
         words("p", WORDS.reply), ...quote(answer.text, {long: true}),
       ];
     },

@@ -1,9 +1,11 @@
-"""Generate grounded support answers from retrieved chunks.
+"""Answer support questions from retrieved chunks and account look-ups.
 
-The compiled LangGraph path calls the answer model with the retrieved chunks and checks each
-reply's shape and citations. Each draft can get up to two repairs before DeployDesk declines.
-Answer review, when it is on, accepts a draft, asks for one revision, or declines. The offline
-fallback copies sentences from the chunks without calling a model.
+The compiled LangGraph path runs each question through fixed steps. After every look-up and
+search, the plan step chooses what comes next: another look-up, the search, a draft, or a
+decline. The answer model drafts from the chunks, and code checks each reply's shape and
+citations. Each draft can get up to two repairs before DeployDesk declines. Answer review, when
+it is on, accepts a draft, asks for one revision, or declines. Every decline says why. The
+offline fallback copies sentences from the chunks without calling a model.
 """
 
 from __future__ import annotations
@@ -640,7 +642,7 @@ def _escalation_answer(
     confidence: float = 0.0,
     proposal_id: UUID | None = None,
 ) -> Answer:
-    """Build an answer that stops and asks for a human, optionally naming a pending proposal."""
+    """Build a reply that sets the handoff flag, naming the saved ticket request if there is one."""
 
     return Answer(
         text=text,
@@ -860,7 +862,7 @@ def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "abstain", "e
 
 
 def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Gather look-ups and search results within their limit, then plan the first draft."""
+    """Choose the next look-up or search within their limit, a decline, or the first draft."""
 
     next_tool_call = _next_tool_call(state["question"], state["tool_calls"])
     if next_tool_call is not None:
@@ -1105,7 +1107,7 @@ def _complete_answer(
 
 
 def _deadline_state() -> dict[str, object]:
-    """Send an exhausted model-call time budget to the existing terminal abstain node."""
+    """Decline when no time is left to start a draft or repair call."""
 
     return {
         "deficiency": _decline_deficiency("request_deadline_exhausted", "request_deadline_exhausted"),
@@ -1295,7 +1297,7 @@ def _validate_max_steps(max_steps: int) -> None:
 
 
 def _action_limit_decline() -> dict[str, object]:
-    """Return the terminal planner state when another action would exceed its budget."""
+    """Decline when the next look-up or search would go past the question's limit."""
 
     return {
         "deficiency": _decline_deficiency("action_limit", "action_limit"),

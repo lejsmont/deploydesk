@@ -210,7 +210,8 @@ class StepResult(BaseModel):
     """Carry findings that the step itself can report to the player.
 
     A search without known rankings uses null. A search that found nothing uses an empty list.
-    The check uses an empty list when it read no reply.
+    A finished check holds at least one reply. A recording made before ADR-0059 may hold an
+    empty list.
     """
 
     ticket_request: TicketRequestContent | None = None
@@ -460,9 +461,11 @@ class AnswerTrace(BaseModel):
             second review failed or could not start.
         deficiency: The kind and explanation when DeployDesk declined.
         final_decision: Terminal loop decision: answered, escalated, or abstained.
-        escalation_reason: Stable discriminator for a gate, injection, tool,
-            limit, parse, client, or model-selected escalation. ``None`` means
-            the completed path did not have one of those escalation causes.
+        escalation_reason: Why the question ended in a handoff or a decline. Code names
+            each decline's case and its own handoffs at the gate; ``model_chosen`` marks the
+            answer model's handoff. In a trace from the request graph, ``None`` means DeployDesk
+            answered. Traces saved before
+            ADR-0059 also hold ``None`` for a decline after an empty search or with no time left.
     """
 
     # why: Old artifacts never counted calls; None must not be reported as zero paid work.

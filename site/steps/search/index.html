@@ -751,18 +751,21 @@
 
             <article class="stack gap-s0 case">
               <h3>The search finds no chunks</h3>
-              <svg class="pict" viewBox="0 0 160 60" role="img" aria-label="A question mark, an arrow, a search index with no chunk in it, an arrow, and a stop sign.">
+              <svg class="pict" viewBox="0 0 160 60" role="img" aria-label="A question mark, an arrow, a search index with no chunk in it, an arrow, a sign in the colour of the planning step, an arrow, and a stop sign.">
                 <circle class="gold" cx="14" cy="30" r="12"/><text class="on-gold" x="14" y="34.5">?</text>
-                <path class="thick" d="M30 30h10"/><path class="solid" d="M38 22l12 8-12 8z"/>
-                <rect class="page" x="56" y="4" width="48" height="52"/>
-                <rect class="faint" x="62" y="11" width="36" height="9"/><rect class="faint" x="62" y="25.5" width="36" height="9"/><rect class="faint" x="62" y="40" width="36" height="9"/>
-                <path class="thick" d="M109 30h8"/><path class="solid" d="M115 22l12 8-12 8z"/>
-                <path class="stop-sign" d="M142 18h8l8 8v8l-8 8h-8l-8-8v-8z"/>
+                <path class="thick" d="M29 30h4"/><path class="solid" d="M32 23l10 7-10 7z"/>
+                <rect class="page" x="46" y="4" width="36" height="52"/>
+                <rect class="faint" x="51" y="11" width="26" height="9"/><rect class="faint" x="51" y="25.5" width="26" height="9"/><rect class="faint" x="51" y="40" width="26" height="9"/>
+                <path class="thick" d="M85 30h4"/><path class="solid" d="M88 23l10 7-10 7z"/>
+                <rect class="page" x="102" y="14" width="28" height="32"/><rect class="plan" x="102" y="14" width="28" height="8"/>
+                <path class="soft" d="M107 29h18v3h-18zM107 36h10v3h-10z"/>
+                <path class="thick" d="M133 30h3"/><path class="solid" d="M135 23l10 7-10 7z"/>
+                <path class="stop-sign" d="M150 22h6l4 5v6l-4 5h-6l-4-5v-6z"/>
               </svg>
               <p>This happens when the search index holds no chunks.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>DeployDesk declines at once, because it found no evidence. No model writes a draft.</p>
+                <p>The empty result goes back to Plan the next step, which declines. No model writes a draft. The reply reads: “I can't answer this question. The policy search found nothing for it. A billing specialist must answer it.”</p>
               </div>
             </article>
 

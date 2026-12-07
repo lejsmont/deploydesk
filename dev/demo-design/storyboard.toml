@@ -56,7 +56,7 @@ reduced_motion = "The same."
 
 [arrow_states.current]
 means = "The arrow into the step that is running now."
-looks = "A solid line in the running step's colour, inside a casing of ink (--line). Thin dashes in that colour's label colour run along its middle towards the step, once every --flow-time. The caption under the loop shows the arrow's label, a colon, and what travels along the arrow, such as \"No search yet: The question · plan=Growth\". When the two say the same, as \"A question\" and \"The question\" do, it shows the label alone. A tag with what travels rides beside the line where it fits, clear of every step."
+looks = "A solid line in the running step's colour, inside a casing of ink (--line). Thin dashes in that colour's label colour run along its middle towards the step, once every --flow-time. The caption under the loop shows the arrow's label, a colon, and what travels along the arrow, such as \"No search yet: The question · plan=Growth\". When the two say the same, as \"A question\" and \"The question\" do, it shows the label alone. A tag with what travels rides beside the line where it fits, clear of every step and every line."
 reduced_motion = "The same solid line in its casing, with the same caption and tag. No dashes show, and nothing runs."
 
 # ---------------------------------------------------------------------------------------------
@@ -68,14 +68,14 @@ id = "read"
 name = "Read the question"
 kind = "check"
 states = ["waiting", "running", "done"]
-does = "Reads the question before any search or model call. A request for a change becomes a ticket request here, and some questions are handed off at once."
+does = "Reads the question before any search or model call. A request for a change becomes a ticket request here. Code hands off hostile wording at once, and declines a blank question."
 
 [[step]]
 id = "plan"
 name = "Plan the next step"
 kind = "plan"
 states = ["waiting", "running", "done"]
-does = "Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after each record read and each search that finds chunks."
+does = "Rules in code, not a model, choose the next step: read an account record, search the policies, write a draft, or decline. It runs again after each look-up and each search, whatever they found."
 
 [[step]]
 id = "account"
@@ -118,21 +118,21 @@ id = "answer"
 name = "Answer, or a handoff that the draft wrote"
 kind = "end"
 states = ["waiting", "running"]
-does = "The checked draft goes out. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running."
+does = "The checked draft goes out. If a look-up failed, a sentence at its end names it. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running."
 
 [[step]]
 id = "decline"
 name = "Decline"
 kind = "end"
 states = ["waiting", "running"]
-does = "DeployDesk says it can't answer, and records what was missing instead of guessing. A decline also sets the handoff flag. The question ends here, and the step stays running."
+does = "DeployDesk says it can't answer, and why, instead of guessing. It records the reason. A decline also sets the handoff flag. The question ends here, and the step stays running."
 
 [[step]]
 id = "handoff"
 name = "Hand off"
 kind = "end"
 states = ["waiting", "running"]
-does = "Code hands the question off and says why, with no answer review. The question ends here, and the step stays running."
+does = "Code hands off a question with hostile wording at once, and records why. The question ends here, and the step stays running."
 
 [[step]]
 id = "ticket"
@@ -142,14 +142,14 @@ states = ["waiting", "running"]
 does = "The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running."
 
 # ---------------------------------------------------------------------------------------------
-# The 14 arrows in the README's diagram, in the order the README lists them.
+# The 14 arrows in the README's diagram. The home page lists them in this order.
 
 [[arrow]]
 id = "read-plan"
 from = "read"
 to = "plan"
 label = "A question"
-taken_when = "The first step finds an ordinary question: not a request for a change, and not one of the questions it hands off at once."
+taken_when = "The first step finds an ordinary question: not blank, not a request for a change, and with no hostile wording."
 carries = "The question."
 
 [[arrow]]
@@ -299,16 +299,16 @@ carries = "The reason for the decline. No ticket request is saved."
 
 # ---------------------------------------------------------------------------------------------
 # Three left-out paths that travel an arrow the diagram draws, for a reason its label doesn't name.
-# The animation shows each on that arrow, with its own tag. The inventory found them in the
-# routing code (dev/demo-design/inventory.md, section 1), and the README now lists them.
+# The animation shows each on that arrow, with its own tag. The README lists all three. The
+# inventory found the last two in the routing code (dev/demo-design/inventory.md, section 1).
 
 [[path]]
 id = "fourth-look-up"
-readme = "the decline when a question would need a fourth look-up, which takes the arrow \"Every look-up failed, or no chunks\""
+readme = "the decline when a question would need a fourth look-up or search, which takes the arrow \"Every look-up failed, or no chunks\""
 from = "plan"
 to = "decline"
 shown_as = "arrow plan-decline"
-taken_when = "The next step would be a fourth look-up, and DeployDesk does at most three."
+taken_when = "The next look-up or search would be the fourth, and DeployDesk does at most three."
 carries = "The reason for the decline: the look-up limit."
 
 [[path]]

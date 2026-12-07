@@ -446,7 +446,7 @@ become a saved answer. It ignores the server's other messages, such as its start
     line.
   - `answer review on`: the line records a review verdict, a review call, or a review that was
     skipped. The loop measures answers with answer review off.
-  - `blank question`: the question was empty. The service hands it off before any model call, so
+  - `blank question`: the question was empty. The service declines it before any model call, so
     there is nothing to grade.
   - `unreadable`: the line is cut off, or a field has the wrong type or an impossible value, such
     as a confidence above 1.
@@ -635,7 +635,7 @@ messages, such as its startup lines.
     line.
   - `answer review on`: the line records a review verdict, a review call, or a review that was
     skipped. The loop measures answers with answer review off.
-  - `blank question`: the question was empty. The service hands it off before any model call, so
+  - `blank question`: the question was empty. The service declines it before any model call, so
     there is nothing to grade.
   - `unreadable`: the line is cut off, or a field has the wrong type or an impossible value, such
     as a confidence above 1.
@@ -787,9 +787,9 @@ make loop-group
   - **No verdict:** the judge model gave no usable reply.
   - **Passed:** the judge model found nothing wrong.
   - **Flag:** the judge model failed it, but code made its handoff, not the answer model. So the
-    loop saves a flag for a person, never a target for a prompt edit. A reply cut off twice
-    (`answer_truncated`) is one example, and a decline is another. A decline is DeployDesk saying
-    that it can't answer. The flag keeps the reason.
+    loop saves a flag for a person, never a target for a prompt edit. A decline is one example:
+    DeployDesk saying that it can't answer, as after a reply cut off twice (`answer_truncated`).
+    Code's handoff of hostile wording is another. The flag keeps the reason.
 - **How it groups the rest:** every other answer is a failure. It goes in one group for each kind
   of failure the judge model found. The kinds are:
   - a missed handoff;

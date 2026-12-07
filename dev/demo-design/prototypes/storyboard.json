@@ -4,13 +4,13 @@
       "id": "read",
       "name": "Read the question",
       "kind": "check",
-      "does": "Reads the question before any search or model call. A request for a change becomes a ticket request here, and some questions are handed off at once."
+      "does": "Reads the question before any search or model call. A request for a change becomes a ticket request here. Code hands off hostile wording at once, and declines a blank question."
     },
     {
       "id": "plan",
       "name": "Plan the next step",
       "kind": "plan",
-      "does": "Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after each record read and each search that finds chunks."
+      "does": "Rules in code, not a model, choose the next step: read an account record, search the policies, write a draft, or decline. It runs again after each look-up and each search, whatever they found."
     },
     {
       "id": "account",
@@ -46,19 +46,19 @@
       "id": "answer",
       "name": "Answer, or a handoff that the draft wrote",
       "kind": "end",
-      "does": "The checked draft goes out. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running."
+      "does": "The checked draft goes out. If a look-up failed, a sentence at its end names it. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running."
     },
     {
       "id": "decline",
       "name": "Decline",
       "kind": "end",
-      "does": "DeployDesk says it can't answer, and records what was missing instead of guessing. A decline also sets the handoff flag. The question ends here, and the step stays running."
+      "does": "DeployDesk says it can't answer, and why, instead of guessing. It records the reason. A decline also sets the handoff flag. The question ends here, and the step stays running."
     },
     {
       "id": "handoff",
       "name": "Hand off",
       "kind": "end",
-      "does": "Code hands the question off and says why, with no answer review. The question ends here, and the step stays running."
+      "does": "Code hands off a question with hostile wording at once, and records why. The question ends here, and the step stays running."
     },
     {
       "id": "ticket",

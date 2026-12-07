@@ -209,7 +209,9 @@ async function start() {
     part("answer-sources").replaceChildren(...run.answerSources);
     part("run-facts").replaceChildren(...run.runFacts);
     picture.clearTags();
-    tags = visits.map((visit, index) => run.tags[index] ? picture.tag(visit.arrow.arrow, run.tags[index]) : null);
+    // why: a tag must cover no line on show with it, and a left-out path shows once taken.
+    const takenBefore = index => visits.slice(0, index).flatMap(visit => visit.arrow ? [visit.arrow.arrow] : []);
+    tags = visits.map((visit, index) => run.tags[index] ? picture.tag(visit.arrow.arrow, run.tags[index], takenBefore(index)) : null);
     picture.draw();
     fitQuotes(document);
     at = Math.min(place, visits.length);

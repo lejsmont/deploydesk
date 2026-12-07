@@ -74,22 +74,23 @@ flowchart LR
    something, such as "please issue a refund". If it recognizes one, it saves a **ticket
    request**: a request to create a ticket, kept until a billing specialist approves or rejects
    it. Then it hands off the question and stops. It makes no search and no model call, and it
-   changes nothing itself. Most other questions go on to step 2. A few stop here, and DeployDesk hands
-   them off: a blank question, for example, or a request for a tool it doesn't
-   have.
+   changes nothing itself. Most other questions go on to step 2. A few stop here. DeployDesk hands
+   off a question with hostile wording, such as a request for a tool it doesn't have. It declines a
+   blank question.
 2. **Look up.** DeployDesk searches the policy documents, which it stores in short parts called
    **chunks**. If the question gives a customer's id and asks about the account, DeployDesk can
    also read that customer's subscription. If the question gives an invoice's id and asks about
    the invoice, DeployDesk can read that invoice.
-   Both of these account tools can only read. If the search finds no chunks, DeployDesk declines at
-   once.
+   Both of these account tools can only read. DeployDesk declines if the search finds no chunks,
+   or if every account look-up fails. When only some look-ups fail, DeployDesk goes on with the
+   records it found. If it answers, the answer ends by naming each look-up that failed.
 3. **Draft.** The **answer model**, a language model, writes an answer from the question and
    what DeployDesk found. The answer names its sources, unless it hands off the question (step 6).
 4. **Check.** Code checks the draft's format. It also checks that every source the draft cites
    is one that DeployDesk found. It doesn't check whether the cited wording supports each claim.
    If a check fails, code asks the answer model to repair the draft, and tells it why. A draft
-   gets up to two repairs. If evidence is still missing after the last one, DeployDesk
-   **declines**: it says that it can't answer.
+   gets up to two repairs. If the draft still fails after the last one, DeployDesk
+   **declines**: it says that it can't answer, and why.
 5. **Answer review (optional).** If **answer review** is on, a second language model, the
    **answer-review model**, reads the checked answer before it goes out. That model can accept
    the answer or ask for one revision. If it finds the evidence isn't enough, DeployDesk
@@ -101,8 +102,7 @@ flowchart LR
      goes out without answer review.
    - Answer review is off by default.
 6. **Hand off.** Some questions need a person. They are outside billing, or need legal or tax
-   advice, or an account look-up failed. For these, DeployDesk hands off the question and says
-   why. The answer model decides whether its draft hands off, and it sometimes misses a
+   advice. For these, DeployDesk hands off the question and says why. The answer model decides whether its draft hands off, and it sometimes misses a
    handoff.
 
 The diagram leaves out the repairs after a failed check, and the decline.
@@ -188,9 +188,8 @@ Here is what each part means:
   - `iterations` counts the searches and account look-ups that the answer steps ran. The offline
     fallback skips those steps and runs one search of its own, so it shows 0.
   - `decision=answered` means DeployDesk answered, and didn't hand off the question.
-  - `deficiency` names what was missing when DeployDesk declines: evidence for
-    the answer, evidence for one part of it, or time before the request's
-    deadline. Here it is `none`.
+  - `deficiency` names why DeployDesk declined, such as no evidence for the answer, no account
+    record found, or no time left before the request's deadline. Here it is `none`.
   - `confidence` is a score from 0 to 1, not a measured probability. Here it comes mostly from how
     many of the question's words the best chunk shares.
 
@@ -351,7 +350,7 @@ title: How DeployDesk decides, step by step
 ---
 %%{init: {"flowchart": {"curve": "basis", "nodeSpacing": 60, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: DeployDesk reads the question. A request for a change is saved as a ticket request and handed off at once. Otherwise it plans, looks up the account or searches the policies up to three times, writes a draft and checks it. If answer review is switched on, a second model then reads the checked draft. An accepted draft goes out: an answer, or a handoff that the draft wrote. A search that finds nothing is declined at once. A draft that still lacks evidence, or that answer review still doesn't accept, is declined. Code hands off when an account look-up or the model's reply fails.
+  accDescr: DeployDesk reads the question. A request for a change is saved as a ticket request and handed off at once. A question with hostile wording is handed off at once too. Otherwise it plans, looks up the account or searches the policies up to three times, writes a draft and checks it. Each look-up and search goes back to planning. If every look-up failed, or the search found nothing, DeployDesk declines. If answer review is switched on, a second model then reads the checked draft. An accepted draft goes out: an answer, or a handoff that the draft wrote. A draft that still fails its check, or that answer review still doesn't accept, is declined.
 
   read["Read the question"]
   plan["Plan the next step"]
@@ -394,20 +393,27 @@ flowchart LR
 
 - **Read the question.** A request for a change that DeployDesk recognizes, such as "please
   issue a refund", becomes a ticket request before any search or model call. DeployDesk then
-  hands the question off at once, with the ticket request's id.
+  hands the question off at once, with the ticket request's id. Code also hands off at once a
+  question with hostile wording. Such a question asks for a tool DeployDesk doesn't have, or
+  hides a request for a change in Base64 text. It declines a blank question.
 - **Plan the next step.** Rules in code, not a model, choose the next step, in this order:
-  1. If the question names a customer or invoice id, and asks about that account or invoice,
-     read its record.
-  2. If no policy search has run yet, search the policies.
-  3. Otherwise, write a draft.
+  1. If the question names a customer or invoice id and asks about that account or invoice,
+     read its record. DeployDesk reads each id once.
+  2. If every look-up has run and none found a record, decline.
+  3. If no policy search has run yet, search the policies.
+  4. If the search found no chunks, decline.
+  5. Otherwise, write a draft.
 
   The planner doesn't judge whether the evidence is good enough. After the draft, the check looks
   for missing evidence: an answer that doesn't hand off but cites no chunk. It also looks for a
   citation to a chunk that DeployDesk didn't find. Only answer review, if switched on, reads whether the
   chunks support each claim.
-- **Look up the account, or search the policies.** A record or chunks found go back to planning.
-  Searches and account look-ups share one limit: DeployDesk does **at most three look-ups per
-  question.**
+- **Look up the account, or search the policies.** Every look-up and every search goes back to
+  planning. When an account look-up fails, the reason goes back in place of a record. DeployDesk
+  doesn't try a failed look-up again, and the look-up still counts. Searches and account look-ups
+  share one limit: DeployDesk does **at most three look-ups per question.** DeployDesk declines a
+  question that would need a fourth. The prompt tells the answer model not to guess the account
+  facts of a record that a look-up didn't find.
 - **Write a draft.** The answer model writes an answer from the question and the evidence. In
   the draft, it can say that a person must answer.
 - **Check the result.** Code, not a model, checks the draft. Every source that the draft cites
@@ -423,21 +429,23 @@ flowchart LR
   out without it.
 - **Answer, decline or hand off.**
   - A checked draft that goes out is the answer. If the draft says that a person must answer, the
-    answer is a handoff.
-  - DeployDesk declines when evidence is still missing after the last repair. It also declines
-    when answer review finds the evidence isn't enough, or asks for a revision when none is left.
-    It records what was missing instead of guessing.
-  - If no time is left for a draft or a repair, DeployDesk declines too.
-  - A search that finds no chunks declines at once.
-  - Code hands off, with no answer review, when an account look-up fails. So DeployDesk never
-    invents account facts. Code also hands off when the reply still can't be read after its
-    last repair, or when the model call fails.
+    answer is a handoff. If a look-up failed, code adds a sentence to the end that names it.
+  - DeployDesk declines when it can't answer, and its reply says why. It records the same reason.
+    It declines when:
+    - the question is blank;
+    - every look-up failed, or the search found no chunks;
+    - a question would need a fourth look-up;
+    - the draft still fails its check after the last repair, or a call to the answer model fails;
+    - answer review finds the evidence isn't enough, or asks for a revision when none is left;
+    - no time is left to start a draft or a repair.
+  - Code hands off at once, with no answer review, only at the first step: a request for a change,
+    or a question with hostile wording.
 
 To stay readable, the picture leaves out:
 
 - review's return arrow, and the check's repairs;
-- the decline when a question would need a fourth look-up, which takes the arrow "Every
-  look-up failed, or no chunks";
+- the decline when a question would need a fourth look-up or search, which takes the arrow
+  "Every look-up failed, or no chunks";
 - the decline when the answer model's call for a draft fails, or no time is left to start it;
 - the decline when no time is left for a repair, which takes the arrow "Draft still fails";
 - a checked draft that goes out without answer review, because review failed or couldn't start,

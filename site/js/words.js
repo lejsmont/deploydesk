@@ -119,12 +119,20 @@ export const WORDS = {
   tagRecords: "Account records:",
   tagDraft: "The draft",
   tagNoDraft: "No draft",
+  // What a draft's arrow carries when it carries no draft: the answer model's reply couldn't
+  // be used, or the call for it never returned one. Each key is a value a recording can hold.
+  tagDraftIssue: {
+    unreadable: "A reply that can't be read",
+    cut_off: "A reply that was cut off",
+    missing_citations: "A reply that cites no chunk",
+    no_time_left: "No time left for the call",
+    model_call_failed: "The call failed",
+  },
   tagCitations: "Citations:",
   tagDraftHandsOff: "hands off",
   tagAnswer: "The answer",
   tagHandoffDraft: "The handoff that the draft wrote",
   tagReason: "Reason:",
-  tagMissing: "Missing:",
 
   // The step panel.
   panelBefore: "The question is ready",
@@ -148,14 +156,25 @@ export const WORDS = {
 
   // What each step found.
   readTicket: "It found a request for a change. So it saved a ticket request, and handed the question off.",
-  readStopped: "It found a reason to hand the question off at once.",
-  readOrdinary: "It found no request for a change and no reason to hand the question off, so the loop goes on.",
+  readHandsOff: "It found a reason to hand the question off at once.",
+  readBlank: "It found a blank question. So DeployDesk declines at once, before any search or model call.",
+  readOrdinary: "It found a question that isn't blank, with no request for a change and no hostile wording. So the loop goes on.",
   planNext: "It chose the next step:",
   planEnds: "It ended the question here.",
+  // Under "It chose the next step: Decline.": the sentence that the recording kept.
+  planDeclineReason: "The reason it recorded:",
   lookUp: "Look-up:",
   outcome: "Outcome",
   record: "The record it returned",
   noRecord: "It returned no record.",
+  // Why a look-up failed. Each key is a value a recording can hold.
+  lookUpFailed: {
+    not_found: "It returned no record: the account records hold none with this id.",
+    ambiguous: "It returned no record: more than one record has this id, and it can't tell which one is meant.",
+    stale: "It returned no record: the record with this id is out of date.",
+    unavailable: "It returned no record: the account records couldn't be read.",
+    timeout: "It returned no record: the look-up took too long.",
+  },
   seeRecord: "See this record among the account records",
   searchedFor: "It searched for:",
   searchedQuestion: "It searched for the question as asked.",
@@ -174,7 +193,17 @@ export const WORDS = {
   noChunks: "The search found no chunks.",
   theDraft: "The draft:",
   noDraft: "The answer model returned no draft.",
+  // What happened when the step holds no draft. Each key is a value a recording can hold.
+  draftIssue: {
+    unreadable: "The answer model replied, but its reply can't be read as a draft.",
+    cut_off: "The answer model's reply was cut off at its length limit, so it holds no whole draft.",
+    missing_citations: "The answer model's reply cites no chunk, and doesn't hand the question off, so it fails the check.",
+    no_time_left: "No time was left to start the answer model's call, so no draft was written.",
+    model_call_failed: "The call to the answer model failed, so no draft was written.",
+  },
   cites: "Chunks it cites:",
+  // Beside an id that a draft cites, when the policy documents hold no chunk with that id.
+  noSuchChunk: "The policy documents hold no chunk with this id.",
   draftHandsOff: "The draft says that a billing specialist must answer.",
   draftAnswers: "The draft doesn't hand the question off.",
   checkVerdict: "The check's verdict:",
@@ -183,7 +212,8 @@ export const WORDS = {
   repairNoTime: "A repair was due, but no time was left to start it. Reason:",
   // Under a reply with the verdict "rejected": the check asks for no repair after it.
   failedAfterLastRepair: "The reply failed the check. Reason:",
-  declineReason: "DeployDesk declined. Recorded reason:",
+  // Under the same reply: where the check sends the question, and the reason it recorded.
+  checkDeclines: "So the check sent the question to Decline. Recorded reason:",
   handoffReason: "Code handed the question off. Recorded reason:",
   reviewOff: "Answer review was off for this run, so the checked draft went straight out.",
   reviewVerdict: "Answer review's verdict:",
@@ -192,7 +222,12 @@ export const WORDS = {
   reviewNone: "The recording holds no answer review for this step.",
   answerOut: "The checked draft went out as the answer. It shows under \"The answer\".",
   handoffOut: "The checked draft went out as a handoff. It shows under \"The answer\".",
-  declined: "DeployDesk declined. What was missing:",
+  // After either: the reply ends with one sentence for each of these look-ups.
+  failedLookUpsNamed: "At its end, the reply names each look-up that failed. Failed look-ups:",
+  declined: "DeployDesk declined. Recorded reason:",
+  // Over the decline's detail, when the reply doesn't hold it.
+  declineReviewWords: "What answer review said about the draft:",
+  declineDetail: "The detail it recorded:",
   reply: "The reply:",
   recordedReason: "Recorded reason:",
   ticketSaved: "The ticket request it saved:",
@@ -267,7 +302,7 @@ export const RECORD_WORDS = {
   ticketTemplate: "Ticket template",
   ticketTemplateIntro: "When a billing specialist approves a ticket request, DeployDesk makes the ticket from these fields, the request and the customer's id.",
   failures: "Records that make a look-up fail",
-  failuresIntro: "Tests point a look-up at these records, to check that DeployDesk hands the question off when a look-up fails. DeployDesk's own look-ups never read them.",
+  failuresIntro: "Tests point a look-up at these records, to check what DeployDesk does when a look-up fails. DeployDesk's own look-ups never read them.",
   oneId: "Two records with one id",
   oneIdIntro: "A look-up that finds two records stops, because it can't tell which one is meant. Ids match whatever their capital letters.",
   outOfDate: "Out of date",

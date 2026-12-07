@@ -85,7 +85,7 @@
                 </svg>
                 <div class="stop-text">
                   <h4>Answer, or a handoff that the draft wrote</h4>
-                  <p>The checked draft goes out as it is. This step adds nothing, and calls no model.</p>
+                  <p>The checked draft goes out as it is, and this step calls no model. Code adds words in one case only: when a look-up failed, one sentence at the end names it.</p>
                 </div>
               </li>
               <li class="stop">
@@ -122,13 +122,17 @@
 
         <section class="part stack gap-s3" id="works" data-part="how" aria-labelledby="works-title">
           <h2 id="works-title">How a checked draft goes out, on two recorded questions</h2>
-          <p class="lead">Two ways lead into the step. The checked draft goes out unchanged, as an answer or as a handoff.</p>
+          <div class="stack gap-s-1">
+            <p class="lead">Two ways lead into the step. The checked draft goes out as an answer or as a handoff.</p>
+            <p class="lead">Its words stay unchanged, unless a look-up failed. Then code adds a blank line to the end of the reply, and one sentence for each failed look-up.</p>
+            <p><a href="/steps/account/#wrong">Look up the account shows an answer after a failed look-up</a></p>
+          </div>
 
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
               <h3>Two ways into the step</h3>
-              <p>Both come from the step before, Review, if switched on. Answer review is the optional step where a second language model reads a draft before it goes out. It is off by default. When it is off, that step passes each checked draft on unchanged.</p>
+              <p>Both come from the step before, Review, if switched on. Answer review is the optional step where a second language model reads a draft before it goes out. It is off by default. When it is off, that step passes each checked draft on.</p>
             </figcaption>
             <div class="grid grid-half">
               <div class="box card stack gap-s-1">

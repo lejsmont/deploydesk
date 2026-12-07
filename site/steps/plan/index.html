@@ -61,9 +61,9 @@
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
               <h3>Rules in code, not a model, choose the next step</h3>
-              <p>The step chooses one of three things to do next. It runs again after each look-up that returns a record, and after each search that finds chunks.</p>
+              <p>The step chooses one of four things to do next. It runs again after each look-up and after each search, whatever they found.</p>
             </figcaption>
-            <div class="grid">
+            <div class="grid grid-half">
               <div class="box card stack gap-s-1">
                 <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A sign in the colour of the planning step. An arrow leads from it to a record card, and an arrow leads back.">
                   <rect class="page" x="8" y="28" width="42" height="40"/><rect class="plan" x="8" y="28" width="42" height="9"/>
@@ -75,7 +75,7 @@
                   <path class="soft" d="M130 34h16v3h-16zM116 48h30v3h-30zM116 56h30v3h-30z"/>
                 </svg>
                 <p><span class="station" data-kind="work">Look up the account</span></p>
-                <p>A look-up reads one account record. The record comes back to this step.</p>
+                <p>A look-up reads one account record. The record comes back to this step. When the look-up fails, the reason comes back in its place.</p>
               </div>
               <div class="box card stack gap-s-1">
                 <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A sign in the colour of the planning step. An arrow leads from it to 6 pieces of policy, and an arrow leads back.">
@@ -102,6 +102,22 @@
                 <p><span class="station" data-kind="work">Write a draft</span></p>
                 <p>The answer model, the language model that drafts each answer, writes from the question and the evidence.</p>
               </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A sign in the colour of the planning step. An arrow leads from it to a sign in the colour of a step that ends a question. No arrow leads back.">
+                  <rect class="page" x="8" y="28" width="42" height="40"/><rect class="plan" x="8" y="28" width="42" height="9"/>
+                  <path class="soft" d="M14 46h30v4H14zM14 55h18v4H14z"/>
+                  <path class="thick" d="M56 48h38"/><path class="solid" d="M92 40l12 8-12 8z"/>
+                  <rect class="page" x="110" y="28" width="42" height="40"/><rect class="stop-sign" x="110" y="28" width="42" height="9"/>
+                  <path class="soft" d="M116 46h30v4h-30zM116 55h18v4h-18z"/>
+                </svg>
+                <p><span class="station" data-kind="end">Decline</span></p>
+                <p>DeployDesk says that it can't answer, and why. The step chooses this when:</p>
+                <ul>
+                  <li>every look-up failed;</li>
+                  <li>the search found no chunks;</li>
+                  <li>the next look-up or search would be the fourth.</li>
+                </ul>
+              </div>
             </div>
             <p class="note">The answer model only writes text. It can't choose a look-up or add a step.</p>
           </figure>
@@ -110,18 +126,18 @@
         <section class="part stack gap-s3" id="rules" data-part="how" aria-labelledby="rules-title">
           <h2 id="rules-title">How it chooses, on two recorded questions</h2>
           <div class="stack gap-s-1">
-            <p class="lead">The step tries three rules in this order. The first rule that fits decides.</p>
+            <p class="lead">The step tries five rules in this order. The first rule that fits decides.</p>
             <p class="lead">It doesn't judge whether the evidence is good enough. The answer model decides that, when it writes the draft.</p>
           </div>
 
-          <!-- The three rules, then the limit. A list of words is marked data-word-list with
+          <!-- The five rules, then the limit. A list of words is marked data-word-list with
                the kind of id it goes with, and each word in it data-word. The script reads
                the two lists to mark those words in a recorded question, so a word is changed
                here and nowhere else. -->
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
-              <h3>The three rules</h3>
+              <h3>The five rules</h3>
             </figcaption>
             <ol class="route down" role="list">
               <li class="stop">
@@ -142,7 +158,19 @@
               </li>
               <li class="stop">
                 <div class="stop-text">
-                  <h4>Rule 2: no search has run yet</h4>
+                  <h4>Rule 2: every look-up has run, and none found a record</h4>
+                  <p>Then the step declines. The reply names each look-up that failed, and why. A question that needs no look-up skips this rule.</p>
+                  <p><a href="/steps/account/#wrong">Look up the account</a> shows a recorded question that ends this way.</p>
+                </div>
+                <div class="stop-draw stack gap-s-1">
+                  <div class="box card stack gap-s-1">
+                    <p class="way"><span class="way-label">Every look-up failed</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                  </div>
+                </div>
+              </li>
+              <li class="stop">
+                <div class="stop-text">
+                  <h4>Rule 3: no search has run yet</h4>
                   <p>Then the step searches the policies. When the question asks about the customer's current plan, the search also includes the plan that the account look-up found.</p>
                 </div>
                 <div class="stop-draw stack gap-s-1">
@@ -154,8 +182,19 @@
               </li>
               <li class="stop">
                 <div class="stop-text">
-                  <h4>Rule 3: otherwise</h4>
-                  <p>The look-ups and the search are done, so the step asks for a draft.</p>
+                  <h4>Rule 4: the search found no chunks</h4>
+                  <p>Then the step declines, and the answer model is never called. The reply reads: “I can't answer this question. The policy search found nothing for it. A billing specialist must answer it.”</p>
+                </div>
+                <div class="stop-draw stack gap-s-1">
+                  <div class="box card stack gap-s-1">
+                    <p class="way"><span class="way-label">No chunks</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                  </div>
+                </div>
+              </li>
+              <li class="stop">
+                <div class="stop-text">
+                  <h4>Rule 5: otherwise</h4>
+                  <p>No look-up is due, and the search found chunks. So the step asks for a draft.</p>
                 </div>
                 <div class="stop-draw stack gap-s-1">
                   <div class="box card stack gap-s-1">
@@ -172,13 +211,13 @@
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
               <h3>Look-ups and searches share one limit</h3>
-              <p>A question gets at most 3 look-ups and searches in all. Rules 1 and 2 check the limit before they act. If the next one would be the fourth, code hands the question off. The limit means no question can keep looking things up without end, so each question's time and cost have a ceiling.</p>
+              <p>A question gets at most 3 look-ups and searches in all. A look-up that failed counts, and so does a search that found no chunks. Rules 1 and 3 check the limit before they act. If the next one would be the fourth, the step declines. The limit means no question can keep looking things up without end.</p>
             </figcaption>
             <div class="flow">
               <p class="tally" role="img" aria-label="Three filled slots, then a fourth slot with a cross on it."><i class="on"></i><i class="on"></i><i class="on"></i><i class="over"></i></p>
-              <p class="way"><span class="way-label">It would be the fourth</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+              <p class="way"><span class="way-label">It would be the fourth</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
             </div>
-            <p class="note">A handoff means DeployDesk says that a billing specialist must answer, and why. A billing specialist is the person who answers a handed-off question.</p>
+            <p class="note">The reply reads: “I can't answer this question. It needs more look-ups than the limit allows. A billing specialist must answer it.” A billing specialist is the person who answers a handed-off question.</p>
           </figure>
 
           <!-- The two recorded questions. For each, the script draws one card for each time
@@ -189,7 +228,9 @@
                  data-pass with the number of that pass. Each has data-arrow, the arrow the
                  question took out of that pass, data-step, the step it led to, and
                  data-used, the look-ups and searches finished before it;
-               - in a pass, data-rule-state on each rule: "passed", "decided" or "unreached";
+               - in a pass, data-rule-state on each rule: "passed", "decided" or "unreached".
+                 The rule that decided has data-rule-arrow, the arrow it leads to, and, when
+                 two rules lead to one arrow, data-rule-after: the arrow into the pass;
                - data-pass-rows: the same passes as a table's rows, each marked data-pass;
                - data-used-in-all: the look-ups and searches the question used. -->
           <div class="stack gap-s3">
@@ -254,9 +295,15 @@
 
           <!-- What the script copies into each worked example.
                "pass" is one time the step ran. Each rule names, in data-rule-arrow, the arrow
-               a question takes when that rule decides, by the arrow's id in a recording. The
-               script marks the rule that decided, and the rules before and after it, with
-               the words of "verdicts". A rule's detail shows only when that rule decided.
+               a question takes when that rule decides, by the arrow's id in a recording.
+               Rules 2 and 4 lead to the same arrow, so each also names, in data-rule-after,
+               the arrow that leads into a pass it can decide: rule 2 follows a look-up, and
+               rule 4 a search. The script marks the rule that decided, and the rules before
+               and after it, with the words of "verdicts". A rule's detail shows only when
+               that rule decided.
+               The line marked data-rule-limit is the limit, which rules 1 and 3 check. When
+               the limit decided, a recording doesn't say which of the two rules met it. So
+               the script then shows that line alone, and leaves it out of every other pass.
                "limit" holds one slot for each look-up or search a question may make.
                "path" is the path a question took, the same path as a table, and the facts of
                its recording. -->
@@ -265,9 +312,12 @@
               <h5>Pass <span data-field="pass"></span></h5>
               <p class="meter">Look-ups and searches so far: <b data-field="used"></b> of <span data-field="most"></span> <span class="slots" data-slots aria-hidden="true"></span></p>
               <ol class="bare rules" role="list">
+                <li data-rule data-rule-limit data-rule-arrow="fourth-look-up"><span class="rule-says"><b class="rule-name">The limit</b> A look-up or the search is due, and it would be the fourth.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>The reason in the reply: <span data-slot="detail"></span></span></li>
                 <li data-rule data-rule-arrow="plan-account"><span class="rule-says"><b class="rule-name">Rule 1</b> A look-up the question needs hasn't run.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>Look-up: <span data-slot="detail"></span></span></li>
-                <li data-rule data-rule-arrow="plan-search"><span class="rule-says"><b class="rule-name">Rule 2</b> No search has run yet.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>Added to the search: <span class="data" data-slot="detail"></span></span></li>
-                <li data-rule data-rule-arrow="plan-draft"><span class="rule-says"><b class="rule-name">Rule 3</b> Otherwise.</span> <span class="rule-verdict" data-slot="verdict"></span></li>
+                <li data-rule data-rule-arrow="plan-decline" data-rule-after="account-plan"><span class="rule-says"><b class="rule-name">Rule 2</b> Every look-up has run, and none found a record.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>The reason in the reply: <span data-slot="detail"></span></span></li>
+                <li data-rule data-rule-arrow="plan-search"><span class="rule-says"><b class="rule-name">Rule 3</b> No search has run yet.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>Added to the search: <span class="data" data-slot="detail"></span></span></li>
+                <li data-rule data-rule-arrow="plan-decline" data-rule-after="search-plan"><span class="rule-says"><b class="rule-name">Rule 4</b> The search found no chunks.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>The reason in the reply: <span data-slot="detail"></span></span></li>
+                <li data-rule data-rule-arrow="plan-draft"><span class="rule-says"><b class="rule-name">Rule 5</b> Otherwise.</span> <span class="rule-verdict" data-slot="verdict"></span></li>
               </ol>
               <p class="way" data-way></p>
               <p class="step-facts">Took: <b data-field="took"></b>.</p>
@@ -283,6 +333,8 @@
             <span class="way-label" data-arrow="plan-account">Needs account facts</span>
             <span class="way-label" data-arrow="plan-search">No search yet</span>
             <span class="way-label" data-arrow="plan-draft">Search done</span>
+            <span class="way-label" data-arrow="plan-decline">Every look-up failed, or no chunks</span>
+            <span class="way-label" data-arrow="fourth-look-up">A fourth look-up or search is due</span>
           </template>
           <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
           <template data-template="path">
@@ -308,7 +360,7 @@
               <figure class="picture stack gap-s0">
                 <figcaption class="stack gap-s-3">
                   <p class="tag">Illustration</p>
-                  <p>Rule 1 makes one look-up for each id it finds. A question that names three customer ids, with the word “plan”, makes 3 look-ups. The search would then be the fourth. No recording holds such a question, so this picture is drawn, not recorded.</p>
+                  <p>Rule 1 makes one look-up for each id it finds. A question that names three customer ids, with the word “plan”, makes 3 look-ups. When at least one of them finds a record, the search would then be the fourth. No recording holds such a question, so this picture is drawn, not recorded.</p>
                 </figcaption>
                 <ol class="bare tally-list" role="list">
                   <li><i class="on" aria-hidden="true"></i> A look-up</li>
@@ -319,7 +371,7 @@
               </figure>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p class="way"><span class="way-label">Code hands the question off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+                <p class="way"><span class="way-label">The step declines</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
               </div>
             </article>
 
@@ -335,10 +387,10 @@
                 <path class="soft" d="M122 26h26v4h-26zM122 36h26v4h-26zM122 46h14v4h-14z"/>
                 <path class="gold" d="M132 76l15-15 6 6-15 15-8 2z"/>
               </svg>
-              <p>This step doesn't read the chunks. Once a search has run, it asks for a draft.</p>
+              <p>This step doesn't read the chunks. Once a search has found at least one, it asks for a draft.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>After the draft, a later step, Check the result, looks for missing evidence. That is a draft that doesn't hand off and cites no chunk, or a draft that cites a chunk DeployDesk didn't find. When it finds such a draft, the answer model is asked to fix it, and told why, at most twice. If evidence is still missing after that, DeployDesk declines: it says it can't answer, and hands the question off. The question doesn't come back to this step.</p>
+                <p>After the draft, a later step, Check the result, looks for missing evidence. That is a draft that doesn't hand off and cites no chunk, or a draft that cites a chunk DeployDesk didn't find. When it finds such a draft, the answer model is asked to fix it, and told why, at most twice. If evidence is still missing after that, DeployDesk declines: it says it can't answer, and why. The question doesn't come back to this step.</p>
               </div>
             </article>
           </div>

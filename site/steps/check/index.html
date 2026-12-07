@@ -286,6 +286,7 @@
           <template data-template="ways">
             <span class="way-label" data-arrow="check-review">Checked draft</span>
             <span class="way-label" data-arrow="check-decline">Draft still fails</span>
+            <span class="way-label" data-arrow="no-time-left">No time left to start a repair</span>
           </template>
           <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
           <template data-template="path">
@@ -353,27 +354,34 @@
                 <figcaption class="stack gap-s-3">
                   <p class="tag">Illustration</p>
                   <h4>Where the question goes after the last repair</h4>
-                  <p>While a repair is left, a reply that fails gets the next one. After the last repair, what the reply lacks decides it. A reply that passes goes on to answer review, like any checked draft.</p>
+                  <p>While a repair is left, a reply that fails gets the next one. After the last repair, a reply that still fails leads to Decline. What the reply lacks decides the reason that DeployDesk gives. A reply that passes goes on to answer review, like any checked draft.</p>
                 </figcaption>
-                <div class="grid grid-half">
+                <div class="grid">
                   <div class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply scribbled over.">
                       <rect class="page" x="16" y="4" width="32" height="40"/><path class="ink" d="M21 16l5-5 6 5 5-5 6 5M21 27l5-5 6 5 5-5 6 5M21 38l5-5 6 5 5-5 6 5"/>
                     </svg>
-                    <h5>It still can't be read, or it is cut off</h5>
-                    <p class="way"><span class="way-label">Code hands off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+                    <h5>It still can't be read</h5>
+                    <p>“The answer model's reply couldn't be read.”</p>
                   </div>
                   <div class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply joined to a dashed outline where a piece of policy would be.">
                       <rect class="page" x="4" y="4" width="30" height="40"/><path class="soft" d="M9 12h20v3H9zM9 28h12v3H9z"/><rect class="new" x="9" y="19" width="20" height="5"/>
                       <path class="ink" d="M34 22h8"/><rect class="faint" x="42" y="15" width="18" height="14"/>
                     </svg>
-                    <h5>Its evidence is still missing</h5>
-                    <p>It still cites a chunk that DeployDesk didn't find, or cites none without handing off.</p>
-                    <p class="way"><span class="way-label">Evidence is still missing</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                    <h5>It still cites a chunk that DeployDesk didn't find</h5>
+                    <p>“My draft cited policy text that the search didn't find.”</p>
+                  </div>
+                  <div class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply with no line marked. No line joins it to a piece of policy.">
+                      <rect class="page" x="17" y="4" width="30" height="40"/><path class="soft" d="M22 12h20v3H22zM22 20h20v3H22zM22 28h12v3H22z"/>
+                    </svg>
+                    <h5>It still cites no chunk, and doesn't hand off</h5>
+                    <p>“My draft cited no policy text.”</p>
                   </div>
                 </div>
-                <p class="note">A decline means DeployDesk says it can't answer. A decline also hands the question off.</p>
+                <p class="way"><span class="way-label">Draft still fails</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                <p class="note">A decline means DeployDesk says that it can't answer, and why. Under each heading is the reason that its reply gives.</p>
               </figure>
 
               <figure class="picture stack gap-s0">
@@ -414,7 +422,7 @@
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <p>A reply that was cut off isn't repaired. The step asks again for the whole task, with room for <span data-limit="larger-reply-tokens">1,400</span> tokens.</p>
-                <p class="note">A question gets that larger reply at most once. It takes the place of one of the draft's repairs. If the reply is cut off again, or no repair is left, code hands the question off.</p>
+                <p class="note">A question gets that larger reply at most once. It takes the place of one of the draft's repairs. If the reply is cut off again, or no repair is left, DeployDesk declines. Its reply gives the reason: “The answer was too long to return in full.”</p>
               </div>
             </article>
 
@@ -429,25 +437,11 @@
               </svg>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p class="way"><span class="way-label">The model call fails</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+                <p class="way"><span class="way-label">The model call fails</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                <p>The reply gives the reason: “The call to the answer model failed.”</p>
                 <p class="way"><span class="way-label">The call might not finish in time</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                <p>The reply gives the reason: “I ran out of time.”</p>
                 <p class="note">Each question has <span data-limit="seconds">120</span> seconds by default.</p>
-              </div>
-            </article>
-
-            <article class="stack gap-s0 case">
-              <h3>A look-up failed, so there is no draft</h3>
-              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A dashed outline where a record card would be, with a question mark. An arrow leads to a sign in the colour of a step that checks.">
-                <rect class="faint" x="14" y="24" width="50" height="48"/><text class="big" x="39" y="58">?</text>
-                <path class="thick" d="M72 48h14"/><path class="solid" d="M84 40l12 8-12 8z"/>
-                <rect class="page" x="102" y="26" width="50" height="44"/><rect class="gold" x="102" y="26" width="50" height="9"/>
-                <path class="soft" d="M108 44h38v4h-38zM108 54h24v4h-24z"/>
-              </svg>
-              <p>A failed account look-up also reaches this step. No draft was written, so there is no reply to check.</p>
-              <div class="stack gap-s-1 response">
-                <p class="response-label">What DeployDesk does then</p>
-                <p class="way"><span class="way-label">Code hands off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
-                <p><a href="/steps/account/#wrong">The deep dive “Look up the account” shows a recorded one</a></p>
               </div>
             </article>
 

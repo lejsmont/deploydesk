@@ -189,7 +189,7 @@
                   <path class="tick" d="M48 17l12 14M60 17L48 31"/>
                 </svg>
                 <h4>Anything else</h4>
-                <p>It doesn't run, and code hands the question off.</p>
+                <p>It doesn't run, and it counts as a look-up that failed.</p>
               </div>
             </div>
           </figure>
@@ -211,7 +211,8 @@
                - data-step-took and data-step-calls: this step's time and its model calls;
                - data-run-calls: the model calls of every step together;
                - data-search-added: what the search added to the question's words;
-               - data-answer: the answer's words, with data-mark="value" on each marked one. -->
+               - data-answer: the answer's words, with data-mark="value" on each marked one.
+                 The example of a failed look-up shows its reply there, with no mark. -->
           <div class="stack gap-s2" data-example data-recording="tool_chained_current_plan_features" data-words-for="2026-11-24T12:17:07.882178Z">
             <div class="stack gap-s-1">
               <p>This question is one of the questions the site replays from a recorded run:</p>
@@ -307,7 +308,7 @@
                recording. "path" is the path a question took, the same path as a table, and
                the facts of its recording. -->
           <template data-template="ways">
-            <span class="way-label" data-arrow="account-plan">The record</span>
+            <span class="way-label" data-arrow="account-plan">Result</span>
           </template>
           <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
           <template data-template="path">
@@ -334,6 +335,7 @@
                 <figcaption class="stack gap-s-3">
                   <p class="tag">Illustration</p>
                   <h4>The five ways a look-up fails</h4>
+                  <p>Under each is the sentence that DeployDesk's reply gives for it. The id that the look-up asked for stands where “the id” is drawn.</p>
                 </figcaption>
                 <ul class="grid bare" role="list">
                   <li class="box card stack gap-s-1">
@@ -342,6 +344,7 @@
                       <text class="mid" x="32" y="30">?</text>
                     </svg>
                     <h5>No record has that id</h5>
+                    <p>“I found no record for <span class="chip alt">the id</span>.”</p>
                   </li>
                   <li class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Two record cards that carry the same label.">
@@ -350,6 +353,7 @@
                       <path class="soft" d="M28 30h28v3H28zM28 36h18v3H28z"/>
                     </svg>
                     <h5>More than one record has it</h5>
+                    <p>“More than one record matches <span class="chip alt">the id</span>.”</p>
                   </li>
                   <li class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A record card whose date is marked, beside a clock.">
@@ -360,6 +364,7 @@
                     </svg>
                     <h5>The record is out of date</h5>
                     <p>It is more than <span data-max-age-days>90</span> days older than the newest record in its file.</p>
+                    <p>“The record for <span class="chip alt">the id</span> is out of date.”</p>
                   </li>
                   <li class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with a cross on it.">
@@ -367,6 +372,7 @@
                       <path class="tick" d="M24 20l16 16M40 20L24 36"/>
                     </svg>
                     <h5>The file can't be read, or a record has no usable date</h5>
+                    <p>“The records were unavailable when I looked up <span class="chip alt">the id</span>.”</p>
                   </li>
                   <li class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A clock beside a stop sign.">
@@ -374,23 +380,27 @@
                       <path class="stop-sign" d="M46 14h8l6 6v8l-6 6h-8l-6-6v-8z"/>
                     </svg>
                     <h5>The look-up times out</h5>
+                    <p>“The look-up for <span class="chip alt">the id</span> took too long.”</p>
                   </li>
                 </ul>
                 <p><a href="/account-records/#look-up-fails">The Account records page shows the records that make a look-up fail</a></p>
               </figure>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>Code hands the question off, with no draft and no answer review. So no model guesses the account facts that the look-up didn't find.</p>
-                <p class="note">A handoff means DeployDesk says that a billing specialist must answer, and why. Answer review is an optional step, where a second language model reads a draft before it goes out.</p>
+                <p>The reason goes back to Plan the next step, in place of a record. The look-up isn't tried again, and it counts as one of the question's 3 look-ups and searches. What follows depends on the question's other look-ups:</p>
+                <ul>
+                  <li>When no look-up found a record, DeployDesk declines: it says that it can't answer, and why. It makes no search and calls no model. So no model guesses the account facts that the look-up didn't find.</li>
+                  <li>When at least one look-up found a record, the question goes on: Plan the next step decides what comes next. If the checked draft goes out, its reply names each look-up that failed.</li>
+                </ul>
               </div>
 
-              <figure class="picture stack gap-s0" data-example data-recording="page_unknown_customer_plan" data-words-for="2026-11-24T12:17:42.419356Z">
+              <figure class="picture stack gap-s0" data-example data-recording="page_unknown_customer_plan" data-words-for="2026-12-07T11:08:50.029638Z">
                 <figcaption class="stack gap-s-3">
                   <p class="tag real">Real data</p>
                   <h4>A recorded look-up that found no record</h4>
                   <p>No subscription has the customer id that this question names.</p>
                 </figcaption>
-                <p class="fallback">This picture needs the page's script. It shows a recorded question that names a customer id no record has, the look-up that failed, and the handoff that followed.</p>
+                <p class="fallback">This picture needs the page's script. It shows a recorded question that names a customer id no record has, the look-up that failed, and the decline that followed.</p>
                 <div class="stack gap-s-1 needs-script">
                   <blockquote class="box question" data-question></blockquote>
                   <ul class="cluster legend" role="list" aria-label="What the mark means">
@@ -403,9 +413,84 @@
                 </div>
                 <div class="stack gap-s-3 needs-script">
                   <p class="step-facts">Took: <b data-step-took></b>. Model calls, in every step together: <b data-run-calls></b>.</p>
-                  <p>The step that follows, Check the result, had no draft to check. Code handed the question off, and no model was called.</p>
+                  <p>The reason went back to Plan the next step. This was the question's only look-up, and it found no record. So DeployDesk declined, with this reply:</p>
+                  <blockquote class="box question answer" data-answer></blockquote>
+                  <p>It made no search, and called no model.</p>
                 </div>
                 <div class="stack gap-s-1 needs-script" data-path-part></div>
+              </figure>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">Illustration</p>
+                  <h4>An answer after a failed look-up</h4>
+                  <p>A question can need more than one look-up. When at least one finds a record and another fails, DeployDesk can still answer. No recording holds such a question, so this picture is drawn, not recorded.</p>
+                </figcaption>
+                <ol class="route down" role="list">
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>One look-up finds a record, and another fails</h5>
+                      <p>Each result goes back to Plan the next step: the record, or the reason why the look-up failed. One record was found, so the question goes on to the search and the draft.</p>
+                    </div>
+                    <div class="stop-draw">
+                      <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A record card with a tick beside it. Next to it, a dashed outline where a record card would be, with a question mark.">
+                        <rect class="page" x="6" y="8" width="44" height="44"/>
+                        <circle class="alt" cx="17" cy="19" r="5"/>
+                        <path class="soft" d="M26 16h18v3H26zM12 30h32v3H12zM12 38h32v3H12z"/>
+                        <path class="tick" d="M56 30l6 8 12-18"/>
+                        <rect class="faint" x="100" y="8" width="44" height="44"/>
+                        <text class="mid" x="122" y="36">?</text>
+                      </svg>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The answer model reads both</h5>
+                      <p>Its request lists the record that was found, and the failed look-up with its reason. Its prompt tells it to answer from the records that were found, and not to guess the facts of a record that failed.</p>
+                      <p><a href="/steps/draft/#instructions">Write a draft shows what the prompt tells the answer model</a></p>
+                    </div>
+                    <div class="stop-draw">
+                      <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A record card and a dashed outline with a question mark, an arrow, and a page being written.">
+                        <rect class="page" x="4" y="6" width="30" height="30"/>
+                        <circle class="alt" cx="12" cy="14" r="4"/>
+                        <path class="soft" d="M19 12h10v3H19zM9 22h20v3H9zM9 28h20v3H9z"/>
+                        <rect class="faint" x="24" y="24" width="30" height="30"/>
+                        <text class="mid" x="39" y="45">?</text>
+                        <path class="thick" d="M64 30h14"/><path class="solid" d="M76 22l12 8-12 8z"/>
+                        <rect class="page" x="100" y="4" width="44" height="52"/>
+                        <path class="soft" d="M106 12h32v3h-32zM106 20h32v3h-32zM106 28h32v3h-32zM106 36h18v3h-18z"/>
+                        <path class="gold" d="M126 54l13-13 5 5-13 13-7 2z"/>
+                      </svg>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>Answer review reads both too</h5>
+                      <p>Answer review is an optional step, where a second language model reads a draft before it goes out. Its prompt tells it not to count the missing record against the draft.</p>
+                    </div>
+                    <div class="stop-draw">
+                      <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A written page, with a tick beside it.">
+                        <rect class="page" x="52" y="4" width="44" height="52"/>
+                        <path class="soft" d="M58 12h32v3H58zM58 20h32v3H58zM58 28h32v3H58zM58 36h18v3H58z"/>
+                        <path class="tick" d="M104 30l6 8 12-18"/>
+                      </svg>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>Code names the failed look-up in the reply</h5>
+                      <p>After answer review, code adds a blank line to the end of the reply, then one sentence for each look-up that failed. The sentences are those of the five cards above.</p>
+                      <p>The reply is a handoff only when the answer model chose to hand off in its draft.</p>
+                    </div>
+                    <div class="stop-draw">
+                      <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A page with the lines of an answer, a gap, and one marked line under it.">
+                        <rect class="page" x="44" y="2" width="72" height="56"/>
+                        <path class="soft" d="M52 10h56v3H52zM52 18h56v3H52zM52 26h34v3H52z"/>
+                        <rect class="gold" x="52" y="42" width="56" height="7"/>
+                      </svg>
+                    </div>
+                  </li>
+                </ol>
               </figure>
             </article>
           </div>

@@ -1,11 +1,11 @@
 /**
  * Builds the small parts that more than one page shows: a block with its children, a line of
  * words, a value from a data file, a record's fields as a list of facts, a link to the
- * record that a look-up read, and a link to a chunk.
+ * record that a look-up read, a link to a chunk, and a chunk that a draft cites.
  *
  * Every value from a data file reaches the page through text.js, so it shows as text and is
  * never read as markup. A chunk shows as its document's title and its number, never as its
- * id.
+ * id. The one id a page shows is an id that a draft cites and no policy document holds.
  * why: the home page's step panel and the Account records page both show a record through
  * `recordFacts`. So one record reads the same on both pages.
  */
@@ -117,4 +117,20 @@ export function chunkLink(chunks, id) {
   const link = words("a", WORDS.chunk(chunk.title, chunk.number));
   link.href = `/policies/#${encodeURI(id)}`;
   return link;
+}
+
+/**
+ * Makes what a page shows for one chunk id that a draft cites. `chunks` is the Map from
+ * `chunkIndex`. For a chunk that the policy documents hold, it is the link from `chunkLink`.
+ * For any other id it is the id as text in the monospace font, marked data-unknown-chunk and
+ * with no link, then a note that the policy documents hold no chunk with that id.
+ * why: the answer model writes a draft's citations, so a draft can cite an id that names no
+ * chunk. "Check the result" is there to catch such a draft, and the page shows what it
+ * caught. An answer's citations passed that check, and the search returns only chunks of the
+ * policy documents. An unknown id among those means broken site data, so they keep
+ * `chunkLink`, which throws.
+ */
+export function citedChunk(chunks, id) {
+  if (chunks.has(id)) return chunkLink(chunks, id);
+  return block("span", "", marked(words("code", id), "data-unknown-chunk"), " ", words("span", WORDS.noSuchChunk, "muted"));
 }

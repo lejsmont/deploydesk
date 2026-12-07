@@ -917,7 +917,7 @@ def test_first_review_with_insufficient_evidence_declines(draft: str, reply_form
 
 
 def test_empty_search_declines_without_check_events() -> None:
-    """Show the search finish before the decline, with no draft or check between them."""
+    """Show the empty search return to planning, which declines before any draft or check."""
 
     events: list[StepEvent] = []
     run = answer_with_trace(_QUESTION, client=None, retriever=Mock(return_value=[]),

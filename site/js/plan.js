@@ -13,7 +13,8 @@
  *
  * The page's HTML holds the rules, each with the arrow that a question takes when the rule
  * decides. So this script names no rule and no arrow: it finds the rule whose arrow the
- * recording took.
+ * recording took. Two rules lead to Decline on the same arrow. Each names the arrow into a
+ * pass that it can decide, and the script finds the one that the recording took.
  *
  * What a test can read is listed in the page's HTML and in example.js.
  */
@@ -56,8 +57,8 @@ function lookUpSpans(question, lookUps) {
 
 /**
  * Returns what the rule that decided a pass acted on, or null: the record that a look-up
- * asked for, as a link to it when the look-up found it, or what a search added to the
- * question's words.
+ * asked for, as a link to it when the look-up found it, what a search added to the
+ * question's words, or the reason that a decline's reply gives.
  */
 function detailOf(next, recording) {
   if (next.step === "account") {
@@ -68,7 +69,8 @@ function detailOf(next, recording) {
     const [, added] = searchParts(recording.trace.retrieval_steps[next.pass - 1].query);
     return added ? document.createTextNode(added) : null;
   }
-  return null;
+  const reason = next.step === "decline" ? recording.trace.deficiency?.detail : null;
+  return reason ? document.createTextNode(reason) : null;
 }
 
 /**
@@ -84,9 +86,14 @@ function passCard(visit, next, used, recording) {
   card.dataset.step = next.step;
   card.dataset.used = used;
   showUsed(card.querySelector(".meter"), used);
-  const rules = [...card.querySelectorAll("[data-rule]")];
-  const decided = rules.findIndex(rule => rule.dataset.ruleArrow === next.arrow.arrow);
-  if (decided < 0) throw new Error(`The page has no rule for the arrow ${next.arrow.arrow}.`);
+  const fits = rule => rule.dataset.ruleArrow === next.arrow.arrow && [undefined, visit.arrow?.arrow].includes(rule.dataset.ruleAfter);
+  const chosen = [...card.querySelectorAll("[data-rule]")].find(fits);
+  if (!chosen) throw new Error(`The page has no rule for the arrow ${next.arrow.arrow}.`);
+  // why: when the limit decided, the recording doesn't say which rule met it. So the card
+  // shows the limit alone. In every other pass the limit didn't decide, and is left out.
+  const limited = chosen.hasAttribute("data-rule-limit");
+  card.querySelectorAll("[data-rule]").forEach(rule => rule.hasAttribute("data-rule-limit") === limited || rule.remove());
+  const rules = [...card.querySelectorAll("[data-rule]")], decided = rules.indexOf(chosen);
   const verdicts = copy("verdicts");
   rules.forEach((rule, index) => {
     const state = index < decided ? "passed" : index === decided ? "decided" : "unreached";

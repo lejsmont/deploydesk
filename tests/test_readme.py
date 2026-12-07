@@ -12,6 +12,13 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
+from deploydesk.answer import (
+    CODE_HANDOFF_REPLY,
+    DECLINE_REASONS,
+    DECLINE_REPLY,
+    LOOK_UP_FAILURE_REPLIES,
+    REVIEW_DECLINE_REASONS,
+)
 from tests._repo_files import repo_markdown
 from tests.documentation_text import MARKDOWN_LINK, REFERENCE_LINK, collapse_whitespace
 
@@ -765,14 +772,48 @@ def test_readme_has_improvements_section() -> None:
     assert "## What I'd improve next" in README.read_text(encoding="utf-8")
 
 
-def test_readme_places_lookup_failures_with_request_behavior() -> None:
-    """Keep failed account reads beside the request's handoff path."""
+def test_readme_describes_how_deploydesk_handles_failed_look_ups() -> None:
+    """Keep when failed look-ups cause a decline, how they count, and how the reply names them."""
 
     request = _section(
         README.read_text(encoding="utf-8"), "## How DeployDesk decides what to do"
     )
     assert "account look-up fails" in request
     assert "account facts" in request
+    collapsed = collapse_whitespace(request)
+    assert "If every look-up has run and none found a record, decline." in collapsed
+    assert "the look-up still counts" in collapsed
+    assert "If a look-up failed, code adds a sentence to the end that names it." in collapsed
+
+
+def test_documented_replies_match_deploydesk_reply_text() -> None:
+    """Check quoted replies and reasons after removing Markdown line wraps."""
+
+    architecture = "docs/ARCHITECTURE.md"
+    adr = "docs/adr/0059-plan-decides-how-a-question-ends.md"
+    empty_search = DECLINE_REPLY.format(reason=DECLINE_REASONS["empty_search"])
+    unknown_record = LOOK_UP_FAILURE_REPLIES["not_found"].format(id="cus_unknown")
+    # why: Find each quote by its introduction so changing the reply's first words still fails.
+    quotes = (
+        (architecture, r'Every decline replies\s+"([^"]+)"', DECLINE_REPLY),
+        (architecture, r'The last two reply "([^"]+)"', CODE_HANDOFF_REPLY),
+        (architecture, r'The reply\'s reason is "([^"]+)"',
+         LOOK_UP_FAILURE_REPLIES["timeout"].format(id="cus_acme")),
+        (architecture, r'Its text is\s+`([^`]+)`', empty_search),
+        ("docs/running.md", r'The first line is the reply: "([^"]+)"', empty_search),
+        ("docs/reference.md", r'Its reply gives the reason "([^"]+)"',
+         REVIEW_DECLINE_REASONS["missing_evidence"]),
+        (adr, r'The reply is "([^"]+)"', CODE_HANDOFF_REPLY),
+        (adr, r'What a decline says:\*\* "([^"]+)"', DECLINE_REPLY),
+        (adr, r'Decline-->>Agent: ([^\n]+)', unknown_record),
+        (adr, r'The support agent reads: "([^"]+)"', DECLINE_REPLY.format(reason=unknown_record)),
+    )
+    for path, pattern, expected in quotes:
+        document = (PROJECT_ROOT / path).read_text(encoding="utf-8")
+        match = re.search(pattern, document)
+        assert match is not None, f"{path} is missing the quote introduced by {pattern}"
+        quoted = collapse_whitespace(match[1])
+        assert quoted == expected, f"{path} quotes {quoted!r}, expected {expected!r}"
 
 
 def test_running_keeps_all_run_and_test_options() -> None:

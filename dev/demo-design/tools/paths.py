@@ -109,16 +109,17 @@ def question_paths(row: CaseResult) -> QuestionPaths:
     # code has set no reason.
     if trace.final_decision == "escalated" and trace.escalation_reason == "model_chosen":
         paths.append("model_handoff")
-    # why: code sets every other reason, for example at the gate, after a failed look-up, or
-    # when a limit runs out. EscalationReason in schema.py lists them.
+    # why: code sets every other reason. Today it hands off only at the gate, for a ticket
+    # request or hostile wording. Runs saved before ADR-0059 also hold failed look-ups and spent
+    # limits here. EscalationReason in schema.py lists every reason.
     if trace.final_decision == "escalated" and trace.escalation_reason != "model_chosen":
         paths.append("code_handoff")
     # why: answer._answer_run sets abstained whenever a deficiency is recorded, even when a
     # handoff reason such as review_rejected is set too.
     if trace.final_decision == "abstained":
         paths.append("decline")
-    # why: the row keeps no proposal_id. answer._gate_node returns early for a blank question,
-    # and saves a ticket request for every other gate.
+    # why: the row keeps no proposal_id. The reason gate now always means a saved ticket request.
+    # Runs saved before ADR-0059 also gave it to a blank question, which saved none.
     if trace.escalation_reason == "gate" and row.question.strip():
         paths.append("ticket_request")
     # why: retrieve._apply_supersession_order can leave a replaced chunk among the hits the

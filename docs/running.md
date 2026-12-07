@@ -1981,7 +1981,7 @@ curl --fail --request POST http://localhost:8000/query \
 ```
 
 **Step 5.** See DeployDesk decline because it has no evidence. `--k 0` makes the search return
-no policy chunks. DeployDesk declines as soon as that search finishes.
+no policy chunks. The search goes back to the planning step, which declines before any draft.
 
 ```bash
 # Switch to the project's Python environment in this terminal
@@ -1990,8 +1990,10 @@ source .venv/bin/activate
 python3 -m src.cli "Does DeployDesk sign HIPAA business associate agreements?" --k 0
 ```
 
-The last line, the trace, holds `decision=abstained deficiency=missing_evidence`. It also shows
-`retrieved=[none]`, and `iterations=0`: a search that ends the question isn't counted.
+The first line is the reply: "I can't answer this question. The policy search found nothing for
+it. A billing specialist must answer it." The last line, the trace, holds
+`decision=abstained deficiency=missing_evidence`. It also shows `retrieved=[none]`, and
+`iterations=1`: the search counts, even though it found nothing.
 
 Every decline is also a handoff. An ordinary handoff has no missing evidence, though. If you ask
 step 3's question in the terminal, its trace can say `decision=escalated`, without
@@ -2404,8 +2406,10 @@ answer, its trace and its scores. For each question, it lists which of these pat
   that failed counts too.
 - **Handoff the answer model chose:** the draft that went out said a billing specialist must
   answer, and no rule in code had handed the question off first.
-- **Handoff code made:** a rule in code handed the question off, for example at the first step,
-  or after a look-up failed.
+- **Handoff code made:** a rule in code handed the question off at the first step, for a request
+  for a change or hostile wording. In runs saved before
+  [ADR-0059](adr/0059-plan-decides-how-a-question-ends.md), a failed look-up was a handoff code
+  made too. Now it goes back to planning, which declines or goes on.
 - **Decline:** DeployDesk said it can't answer.
 - **Ticket request:** DeployDesk saved a request to create a ticket, for a billing specialist to
   approve or reject.
@@ -3269,9 +3273,14 @@ image need internet access. A real recording also needs the answer model's setti
    Make itself exits with `2` on either failure. Use its `Error 1` or `Error 2` message to tell
    the two outcomes apart.
 
-6. The first finished run of a question is its recording. Run a question again only when its first
-   run didn't finish, or when a page-only recording missed the path it exists to show. Give the
-   reason, which goes in the run log:
+6. The first finished run of a question is its recording. Run a question again only in these
+   cases:
+   - its first run didn't finish;
+   - a page-only recording missed the path it exists to show;
+   - a change to the code changed the question's path, so the recording no longer shows what
+     DeployDesk does.
+
+   Give the reason, which goes in the run log:
 
    ```bash
    # Run the question again, and say why in the run log
@@ -3280,11 +3289,26 @@ image need internet access. A real recording also needs the answer model's setti
 
    The new recording replaces the old one, and the run log keeps both rows.
 
-7. Commit the recordings and the run log together, and stop the test database when you finish.
+7. Write the demo site's data files again, as [test option 18](#test-option-18--export-the-demo-sites-data)
+   explains. Its `manifest.json` names the newest recording's commit and date, and a test fails
+   until it matches.
 
    ```bash
-   # Show the new recordings and the run log
-   git status --short --untracked-files=all site/data/recordings dev/demo-site/recording-runs.jsonl
+   # Check the recordings, then write the demo site's data files
+   make demo-data
+   ```
+
+8. A deep dive that shows a recording names that recording's date in its `data-words-for`
+   attribute. For each deep dive whose recording you made again, check every sentence that states
+   a number against the new recording. Then set `data-words-for` to the recording's new
+   `run_at`. A test fails until the two dates match.
+
+9. Commit the recordings, the run log and the data files together, and stop the test database
+   when you finish.
+
+   ```bash
+   # Show the new recordings, the run log and the data files
+   git status --short --untracked-files=all site/data dev/demo-site/recording-runs.jsonl
    # Stop and remove the test database container
    make stop-pgvector
    ```
@@ -3426,6 +3450,24 @@ prints the home page's own lines. Each starts with `Home —`:
   already play it with motion on. The last question in the list gets no such line: the plays
   before it have taken every width and mode.
 - `Continue`: each press moved the loop on by one step.
+- `Repair reason labels`: the panel of "Check the result" names the reason for each repair that
+  was due. No recording runs out of time before a repair, so the check plants two replies. One
+  got a repair, and the other's repair had no time left to start.
+- `Draft issues`: no recording holds a run with no draft where one belongs, so the check plants
+  five. They hold a reply that can't be read, was cut off or cites no chunk, a failed call, and
+  no time left to start one. For each, the page said what happened in "Write a draft" and in the
+  caption for the arrow out of it. The question then ended on "Decline" with the reply. The line ends with the
+  count: `Planted runs with no draft that the page showed: <n>`.
+- `Draft that cites an unknown chunk`: the check plants a draft that cites a chunk id the policy
+  documents don't hold. The panel of "Write a draft" showed the id as text, outside any link,
+  and said that no chunk has it. The question ended on "Decline" with the reply.
+- `Picture, <n> px`, and `Picture, 320 px with text twice as large`: the check measured the
+  loop at that width. No line crossed another line, or ran over a step it doesn't join. Then
+  each question in the list played to its end, and so did a planted blank question and a
+  planted failed draft call. At every step, the tag on show covered no step and no line on
+  show. The page leaves out a tag that fits nowhere, and the caption under the loop holds the
+  same words. The line ends with the
+  counts: `Lines: <n>. Steps that showed their tag: <n>. Steps whose tag was left out: <n>`.
 - `<question>, Back`: before the first step, Back did nothing. Pressed while the question played,
   it paused it. Then the check pressed Continue to step 4, or to the last step of a shorter
   question, and pressed Back. The page showed what a fresh visit to the address of the step
@@ -3438,7 +3480,8 @@ prints the home page's own lines. Each starts with `Home —`:
   had when the check left it names the question and the step too. A reload of the home page
   returned to them as well. The command fails when the site holds deep dives and none of these
   lines opened one.
-- `Step names`: each step's name fits its sign, at 320, 768 and 1440 pixels wide.
+- `Step names, <n> px`, and `Step names, 320 px with text twice as large`: each step's name
+  fits its sign at that width.
 - `Controls, 320 px`: the player's controls took at most two rows.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
@@ -3757,6 +3800,9 @@ come between them:
   These three pages make none, so the line ends `Links: 0`.
 - `Back link`: opened as the home page opens it, the page's back link names the same question
   and step.
+- `Drafts that cite an unknown chunk`: none of these three pages lists a draft's cited chunks,
+  so the check leaves them as they are. Each line ends
+  `Lists of cited chunks that showed the id: 0`.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it.
@@ -3876,6 +3922,11 @@ three pages. Each line starts with the page's name:
   Each landed on that chunk, in view and marked.
 - `Back link`: opened as the home page opens it, the page's back link names the same question
   and step.
+- `Drafts that cite an unknown chunk`: the check loads the page again, with other
+  recordings. Their drafts all cite a chunk id that the policy documents don't hold. At least one list of a
+  draft's cited chunks showed the id as text, outside any link. Each list that showed it said
+  that no chunk has it. The line ends with the count:
+  `Lists of cited chunks that showed the id: <n>`.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it.
@@ -4002,6 +4053,12 @@ three pages. Each line starts with the page's name:
   Each landed on that chunk, in view and marked. "Hand off" makes none.
 - `Back link`: opened as the home page opens it, the page's back link names the same question
   and step.
+- `Drafts that cite an unknown chunk`: the check loads the page again, with other
+  recordings. Their drafts all cite a chunk id that the policy documents don't hold. At least one list of a
+  draft's cited chunks showed the id as text, outside any link. Each list that showed it said
+  that no chunk has it. The line ends with the count:
+  `Lists of cited chunks that showed the id: <n>`. "Hand off" lists no draft's cited chunks, so the check leaves
+  it as it is, and its line ends with 0.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it.
@@ -4531,7 +4588,8 @@ Each starts with `Limits and cost —`:
 - `Loops`: each loop in the picture of the repetition limits is one element, which holds its
   arrow and its words. The words touch the arrow. They stand no farther from its nearest part
   than the room between two lines of the words. A loop's way out touches the arrow by the same
-  rule. A way out's own arrow stands on one row with the sign it points at. The check measures
+  rule. A way out's own arrow stands on one row with the sign it points at. That sign is no
+  narrower than its name needs. The check measures
   this at 320, 390 and 1440 pixels wide. At each width it measures twice: at the default text
   size, and with text twice as large. The page must not scroll sideways at any of the six. The
   line ends with the counts:

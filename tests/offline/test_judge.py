@@ -500,7 +500,7 @@ def test_judge_ignores_unretrieved_instruction_document(
 def test_judge_report_renders_human_label_escalation_numbers_only_when_supplied(
     tmp_path: Path,
 ) -> None:
-    """Assert a human-label summary adds escalation numbers to the judge report.
+    """Show handoff metrics in the judge report when a person's labels are supplied.
 
     Args:
         tmp_path: Pytest-managed directory for the rendered report.

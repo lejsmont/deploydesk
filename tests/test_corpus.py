@@ -183,7 +183,7 @@ def test_corpus_docs_exclude_editorial_metadata() -> None:
 
 
 def test_discovery_brief_pins_read_only_scope_and_escalation() -> None:
-    """Assert the discovery brief preserves read-only support scope and escalation triggers."""
+    """Keep the discovery brief's read-only scope and examples of questions a billing specialist must answer."""
 
     text = DISCOVERY_BRIEF.read_text(encoding="utf-8").lower()
     words = set(re.findall(r"[a-z-]+", text))

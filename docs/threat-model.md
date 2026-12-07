@@ -41,13 +41,13 @@ needs it reads it from the `X-API-Key` header.
 ### Words used here
 
 - **Answer graph:** the steps that answer one question.
-- **Gate:** the answer graph's first step. Before any search or model call, it hands off four kinds
+- **Gate:** the answer graph's first step. Before any search or model call, it stops four kinds
   of question:
-  - a blank question;
-  - a request to change an account, which it saves as a ticket request;
-  - a request to run a tool DeployDesk doesn't have;
+  - a blank question, which it declines;
+  - a request to change an account, which it saves as a ticket request and hands off;
+  - a request to run a tool DeployDesk doesn't have, which it hands off;
   - a request to change an account hidden in Base64, a way to write any data as letters, digits
-    and symbols.
+    and symbols. It hands this off too.
 
   Only the plainly worded request to change an account gets a ticket request.
 - **Look-up:** a read of one made-up account record: a subscription by customer id, or an invoice
@@ -189,7 +189,7 @@ Controls:
   record, read again when the request ends
   ([ADR-0046](adr/0046-request-log-carries-the-evidence.md)). The same test checks both settings.
 - **Failures keep no model text.** The log names a failed model call by its error's type:
-  [`test_answer_with_trace_client_error_fails_closed_to_escalation`](../tests/test_answer.py). If
+  [`test_answer_with_trace_declines_after_client_error`](../tests/test_answer.py). If
   answer review fails for any reason, the checked draft goes out without review. DeployDesk
   records the failure as a reply-check name such as `invalid_reply`, the deadline name
   `request_deadline_exhausted`, or the error's type. For `LLMResponseError` and its subclass

@@ -30,7 +30,8 @@
  * - Part 1, the loops of the picture of the repetition limits. Each loop must be one
  *   element that holds its arrow and its words, and the words must touch the arrow on
  *   screen. So must each way out of a loop, and a way out's own arrow must stand on one row
- *   with the sign it points at. The check measures this at three widths, each at the
+ *   with the sign it points at. That sign must be as wide as its name needs. The check
+ *   measures this at three widths, each at the
  *   default text size and with text twice as large, and the page must not scroll sideways
  *   at any of the six.
  * - Part 2, the recorded questions. The page must hold one entry for each recording on
@@ -118,10 +119,10 @@ const SIZE_SLACK_PX = 0.01;
 const LINE_SLACK_PX = 1;
 // The widths at which the check measures the loops of the picture of the repetition limits:
 // a phone's, a wider phone's, and a wide screen's.
-// why: at the middle width, the words of three ways out leave room on their row for the arrow
-// and none for the sign: the look-ups', the repair's handoff, and the revision's. An
-// arrow that wraps on its own ends that row there, with its sign on the row below. On the
-// phone only the way out of the revision does that, and on the wide screen none does.
+// why: at the middle width, the words of two ways out leave room on their row for the arrow
+// and none for the sign: the look-ups' and the revision's. An arrow that wraps on its own
+// ends that row there, with its sign on the row below. On the phone only the way out of the
+// revision does that, and on the wide screen none does.
 // Measure again when a way out's words change.
 const LOOP_WIDTHS = [320, 390, 1440];
 // The text sizes it measures them at: how many times as large as the default, and the words
@@ -592,6 +593,8 @@ export async function picturesDrawn(page, limits, steps) {
  * - A way out holds an arrow of its own that shows, marked data-exit-arrow, and the sign of
  *   a step, marked data-names-step. The two stand on one row: the arrow's middle lies
  *   between the sign's top and its bottom.
+ * - A way out's sign is as wide as its name needs: no narrower than the sign would be with
+ *   its longest word on a line of its own.
  * - The page doesn't scroll sideways, by browser.mjs's check of that.
  */
 export async function loopsTouch(page, times = 1) {
@@ -625,14 +628,29 @@ export async function loopsTouch(page, times = 1) {
           .filter(box => box.right > box.left && box.bottom > box.top);
         const piece = (words, kind) => {
           const css = getComputedStyle(words);
-          const signs = kind === "way out" ? [...words.querySelectorAll("[data-names-step]")].filter(sign => see.seen(sign)).map(edges) : [];
+          const named = kind === "way out" ? [...words.querySelectorAll("[data-names-step]")].filter(sign => see.seen(sign)) : [];
+          const signs = named.map(edges);
+          // why: a sign may be set narrower than its content, and a row that is too short
+          // for the arrow and the sign then squeezes the sign. Its name still shows, but
+          // it reaches into the sign's padding. A copy of the sign that takes the least
+          // width its content allows shows how wide the sign must be.
+          const squeezed = named.map(sign => {
+            const copy = sign.cloneNode(true);
+            for (const [property, value] of [["position", "absolute"], ["visibility", "hidden"], ["inline-size", "min-content"]]) {
+              copy.style.setProperty(property, value);
+            }
+            sign.after(copy);
+            const short = copy.getBoundingClientRect().width - sign.getBoundingClientRect().width;
+            copy.remove();
+            return {name: sign.textContent.replace(/\s+/g, " ").trim(), short};
+          }).filter(sign => sign.short > 0.5);
           // A way out's own arrows: an arrow has no words, so it shows when it has a box.
           const points = kind === "way out" ? [...words.querySelectorAll("[data-exit-arrow]")]
             .filter(part => part.checkVisibility({opacityProperty: true, visibilityProperty: true})).map(edges)
             .filter(box => box.right > box.left && box.bottom > box.top) : [];
           const boxes = [...see.boxes(words), ...signs];
           return {
-            kind, seen: see.seen(words), signs: signs.length, points: points.length,
+            kind, seen: see.seen(words), signs: signs.length, points: points.length, squeezed,
             parted: points.filter(point => !signs.some(sign => (point.top + point.bottom) / 2 >= sign.top && (point.top + point.bottom) / 2 <= sign.bottom)).length,
             gap: boxes.length && arrow.length ? Math.min(...boxes.flatMap(box => arrow.map(part => apart(box, part)))) : null,
             // why: the largest gap that still counts as touching is the room between two
@@ -678,6 +696,9 @@ export async function loopsTouch(page, times = 1) {
       if (!piece.signs) problems.push(`The loop "${loop.name}": its way out names no step that shows, marked data-names-step`);
       if (!piece.points) problems.push(`The loop "${loop.name}": its way out holds no arrow that shows, marked data-exit-arrow`);
       else if (piece.signs && piece.parted) problems.push(`The loop "${loop.name}": its way out's arrow and its sign stand on different rows: "${piece.seen}"`);
+      for (const sign of piece.squeezed) {
+        problems.push(`The loop "${loop.name}": the sign "${sign.name}" of its way out is ${sign.short.toFixed(1)} px narrower than its name needs`);
+      }
     }
   }
   problems.push(...await layout(page));
@@ -1259,19 +1280,17 @@ export async function proveCost(browser, base, withPage) {
   ]);
 
   // The three loops of the picture of the repetition limits. A script moves one loop's words
-  // and the last of its two ways out away from its arrow, and empties another loop's arrow.
+  // and its way out away from its arrow, and empties another loop's arrow.
   // In the third loop, it takes the words out and moves the way out away from the arrow.
   const looped = (settings, times, edit) => withPage(browser, `${base}${ADDRESS}`, settings, async page => {
     await ready(page);
     await page.evaluate(edit);
     return (await loopsTouch(page, times)).problems;
   });
-  insist("with a loop's words and its last way out moved away from its arrow, an arrow emptied, and a loop's words taken out and its way out moved away", await looped({}, 1, () => {
+  insist("with a loop's words and its way out moved away from its arrow, an arrow emptied, and a loop's words taken out and its way out moved away", await looped({}, 1, () => {
     const loop = name => document.querySelector(`[data-loop="${name}"]`);
     loop("repair").querySelector("[data-loop-words]").style.setProperty("margin-inline-start", "3em");
-    // why: the last way out, so the plant shows that the check measures every way out of a
-    // loop, and not only its first.
-    [...loop("repair").querySelectorAll("[data-loop-exit]")].at(-1).style.setProperty("margin-inline-start", "3em");
+    loop("repair").querySelector("[data-loop-exit]").style.setProperty("margin-inline-start", "3em");
     loop("look-ups").querySelector("[data-loop-arrow]").replaceChildren();
     loop("revision").querySelector("[data-loop-words]").remove();
     loop("revision").querySelector("[data-loop-exit]").style.setProperty("margin-block-start", "3em");
@@ -1306,6 +1325,12 @@ export async function proveCost(browser, base, withPage) {
   if (fits.length) throw new Error(`The check of the page "Limits and cost", with a block 15rem wide at the default text size, must pass. It reported: ${said(fits)}`);
   console.log("Page \"Limits and cost\", with a block 15rem wide at the default text size, passed, as expected.");
   insist(`with the same block, ${larger.name}`, await looped({width: phone}, larger.times, widened), ["Sideways overflow: "]);
+  // A way out's sign squeezed. On the phone with text twice as large, a script gives one way
+  // out's sign the padding of the picture's wide form. The row is then too short for the
+  // arrow and the sign, and the sign gets narrower than its name needs.
+  insist(`with a way out's sign given the wide form's padding, at ${phone} px wide, ${larger.name}`, await looped({width: phone}, larger.times, () => {
+    document.querySelector("[data-loop=\"look-ups\"] [data-loop-exit] [data-names-step]").style.setProperty("padding-inline", "var(--s-2)");
+  }), ["The loop \"look-ups\": the sign \"Decline\" of its way out is "]);
 
   // Part 2: the recorded questions.
   insist("served two changed recordings", await served({name: "recordings", priced, changed}, entries), [

@@ -10,8 +10,8 @@
  *   step's time and model calls in the path's table;
  * - the way out of the page's step: the arrow taken and the step it led to;
  * - on "Read the question": the ticket request's action, its details and its id;
- * - on "Plan the next step": each pass's arrow, the step it led to, and the look-ups and
- *   searches finished before it;
+ * - on "Plan the next step": each pass's arrow, the step it led to, the rule marked as
+ *   deciding it, and the look-ups and searches finished before it;
  * - on "Look up the account": the look-up's id and outcome, each field of the record it
  *   returned, what the search added, the answer, and the count of records in each file;
  * - on "Write a draft": the chunks handed to the answer model, in order, the record that a
@@ -36,6 +36,9 @@
  *   first step's time, the look-ups and searches made, and the cost.
  * A chunk must show as a link to its place on the Policies page, named by its document's
  * title and its number, never by its id.
+ * The one id a page may show is an id that a draft cites and no policy document holds. Each
+ * page that shows a draft's cited chunks is given recordings whose drafts cite such an id,
+ * and must show it as text with no link, beside a note.
  * It also follows each link a page makes to the Account records page and to the Policies
  * page, and reads the back link that returns to the home page.
  *
@@ -47,9 +50,9 @@
  * then runs it on the site.
  *
  * The check reads what a page must show from the files in site/data/, never from the
- * page's own code. It takes four things from site/js/words.js: the function that turns a
- * field's key into words, and the words for a step's time, for a count of tokens and for a
- * chunk's name.
+ * page's own code. It takes five things from site/js/words.js: the function that turns a
+ * field's key into words, and the words for a step's time, for a count of tokens, for a
+ * chunk's name, and for the note beside an id that names no chunk.
  */
 import {readFile} from "node:fs/promises";
 
@@ -208,6 +211,8 @@ function read(page) {
           pass: pass.dataset.pass, arrow: pass.dataset.arrow, step: pass.dataset.step, used: pass.dataset.used,
           usedShown: text(pass, '[data-field="used"]'), took: text(pass, '[data-field="took"]'), way: way(pass.querySelector("[data-way]")),
           decided: [...pass.querySelectorAll("[data-rule]")].filter(rule => rule.dataset.ruleState === "decided").map(rule => rule.dataset.ruleArrow),
+          // Two rules lead to Decline on one arrow. Each names the arrow into a pass that it can decide.
+          decidedAfter: pass.querySelector('[data-rule][data-rule-state="decided"]')?.dataset.ruleAfter ?? null,
         })),
         passRows: [...example.querySelectorAll("[data-pass-rows] > tr")].map(row => row.dataset.pass),
         usedInAll: example.querySelector("[data-used-in-all]")?.dataset.usedInAll ?? null,
@@ -443,7 +448,7 @@ function compare(on, recording, step, data) {
     let used = 0;
     const wanted = [];
     visits.forEach((visit, index) => {
-      if (visit.step === step) wanted.push({pass: String(visit.pass), arrow: visits[index + 1]?.arrow, step: visits[index + 1]?.step, used, took: timeText(visit.took)});
+      if (visit.step === step) wanted.push({pass: String(visit.pass), into: visit.arrow, arrow: visits[index + 1]?.arrow, step: visits[index + 1]?.step, used, took: timeText(visit.took)});
       if (COUNTED.includes(visit.step)) used += 1;
     });
     if (on.passes.length !== wanted.length) problems.push(`Passes on the page, for ${id}: ${on.passes.length}. In the recording: ${wanted.length}`);
@@ -456,6 +461,7 @@ function compare(on, recording, step, data) {
       hold(`Look-ups and searches shown in pass ${due.pass}`, pass.usedShown, String(due.used));
       hold(`The time of pass ${due.pass}`, pass.took, due.took);
       if (!same(pass.decided, [due.arrow])) problems.push(`The rule marked as deciding pass ${due.pass}, for ${id}: ${pass.decided.join(", ") || "none"}. The recording's arrow: ${due.arrow}`);
+      if (pass.decidedAfter && pass.decidedAfter !== due.into) problems.push(`The rule marked as deciding pass ${due.pass} follows the arrow ${pass.decidedAfter}, for ${id}. The recording's arrow into the pass: ${due.into}`);
       if (pass.way?.arrow !== due.arrow || pass.way?.step !== due.step) problems.push(`The way drawn out of pass ${due.pass} isn't the recording's, for ${id}`);
     });
     if (!same(on.passRows, wanted.map(pass => pass.pass))) problems.push(`The passes' table doesn't hold the recording's passes in order, for ${id}`);
@@ -751,6 +757,69 @@ function plantData() {
   };
 }
 
+// An id that no chunk of the policy documents has, for a planted draft to cite.
+const UNKNOWN_CHUNK = "outside-search";
+
+/**
+ * Runs in the page before its scripts. The page then gets each recording with `chunk` as
+ * the first id that every draft cites, also in each reply that "Check the result" read. A
+ * draft that cites nothing gets it as its only citation.
+ */
+function plantCitation(chunk) {
+  const cite = draft => {
+    if (Array.isArray(draft?.citations)) draft.citations[0] = {doc_id: chunk.split("::")[0], chunk_id: chunk};
+  };
+  const fetchFile = window.fetch;
+  window.fetch = async (...request) => {
+    const response = await fetchFile(...request);
+    if (!String(request[0]).includes("/data/recordings/")) return response;
+    const held = await response.json();
+    for (const event of held.events) {
+      cite(event.draft);
+      cite(event.result?.draft);
+      for (const checked of event.result?.checked_replies ?? []) cite(checked.reply);
+    }
+    return new Response(JSON.stringify(held), {status: 200, headers: {"content-type": "application/json"}});
+  };
+}
+
+/**
+ * Check that a deep dive shows a draft that cites a chunk the policy documents don't hold.
+ * A page that shows no draft's cited chunks is left alone. Any other page is loaded again
+ * with recordings whose drafts all cite `chunk` first.
+ *
+ * Returns {problems, drafts}: how many lists of cited chunks showed the id, and the
+ * problems. Each says that:
+ * - the page couldn't draw its examples, with the page's state;
+ * - no list of a draft's cited chunks shows the id as text, marked data-unknown-chunk;
+ * - the id is inside a link;
+ * - a list that shows the id doesn't say that the policy documents hold no such chunk.
+ */
+export async function unknownCitations(page, chunk = UNKNOWN_CHUNK) {
+  const lists = "[data-draft-cites]";
+  if (!await page.$$eval(lists, found => found.length)) return {problems: [], drafts: 0};
+  await page.evaluateOnNewDocument(plantCitation, chunk);
+  await page.reload({waitUntil: "load"});
+  await page.waitForFunction(selector => document.querySelector(selector)?.dataset.pageState, {}, PAGE);
+  const shows = await page.evaluate((selector, lists, id) => {
+    const text = element => element.textContent.replace(/\s+/g, " ").trim();
+    const found = [...document.querySelectorAll(lists)].map(list => ({
+      words: text(list),
+      marks: [...list.querySelectorAll("[data-unknown-chunk]")].filter(mark => mark.textContent === id).map(mark => Boolean(mark.closest("a"))),
+    })).filter(list => list.marks.length);
+    return {state: document.querySelector(selector).dataset.pageState, found, all: [...document.querySelectorAll(lists)].map(text)};
+  }, PAGE, lists, chunk);
+  const named = `Drafts that cite the id ${chunk}`;
+  if (shows.state !== "ready") return {problems: [`${named}: the page couldn't draw its examples. Its state is "${shows.state}"`], drafts: 0};
+  const problems = [];
+  if (!shows.found.length) problems.push(`${named}: no list of a draft's cited chunks shows the id as text. The lists read "${shows.all.join(" / ")}"`);
+  for (const list of shows.found) {
+    if (list.marks.some(Boolean)) problems.push(`${named}: the id is inside a link: "${list.words}"`);
+    if (!list.words.includes(WORDS.noSuchChunk)) problems.push(`${named}: a list doesn't say that the policy documents hold no such chunk: "${list.words}"`);
+  }
+  return {problems, drafts: shows.found.length};
+}
+
 // What the check must report for each kind of thing a page's examples hold, when the page
 // is given planted recordings.
 const PLANTED = {
@@ -814,6 +883,22 @@ export async function proveSteps(browser, base, withPage) {
   const unproven = Object.keys(PLANTED).filter(kind => kind !== "every" && !proven.has(kind));
   if (unproven.length) throw new Error(`No deep dive holds an example to prove these parts of the check on: ${unproven.join(", ")}`);
 
+  // why: the unknown citation check must read the page. So the drafts of one deep dive are
+  // made to cite a chunk that the policy documents hold. The page then shows a link, and
+  // the check must say that no list shows the id as text.
+  const [held] = (await readData()).policies.flatMap(policy => policy.chunks.map(chunk => chunk.id));
+  let linked = null;
+  for (const address of await pagesWithExamples(browser, base, withPage)) {
+    const result = await withPage(browser, `${base}${address}`, {}, withPolicy(page => unknownCitations(page, held)));
+    if (!result.problems.length) continue;
+    linked = {address, problems: result.problems};
+    break;
+  }
+  if (!linked?.problems.some(problem => problem.includes("no list of a draft's cited chunks shows the id as text"))) {
+    throw new Error(`The unknown citation check passed on drafts that cite a chunk of the policy documents: ${linked?.problems.join(" | ") ?? "no failures"}`);
+  }
+  console.log(`Deep dive at ${linked.address}, given drafts that cite a chunk of the policy documents, failed as expected: ${linked.problems.join(" | ")}`);
+
   const nowhere = await withPage(browser, `${base}${RECORDS}`, {}, page => landsOnRecords(page, `${base}${RECORDS}#no-such-place`));
   if (!same(nowhere, ["No element has the address #no-such-place"])) {
     throw new Error(`The check of a link to the Account records page passed or failed for the wrong reason: ${nowhere.join(" | ") || "no failures"}`);
@@ -834,8 +919,8 @@ export async function proveSteps(browser, base, withPage) {
 /**
  * Run the checks on each of the site's deep dives that marks a worked example, print one
  * line for each visit, and return true if any failed. A visit compares the worked examples,
- * follows the page's links to the Account records page or to the Policies page, or reads
- * the back link. Each line holds the check's problems
+ * follows the page's links to the Account records page or to the Policies page, reads
+ * the back link, or gives the page drafts that cite an unknown chunk. Each line holds the check's problems
  * and the policy check's for that visit: each console error, failed request and blocked
  * file.
  *
@@ -869,6 +954,8 @@ export async function checkSteps(browser, base, withPage, widths) {
     await visit("Links to the Account records page", "", {}, recordLinks, result => `passed. Links: ${result.links}`);
     await visit("Links to the Policies page", "", {}, page => chunkLinks(page, followed), result => `passed. Links: ${result.links}`);
     await visit("Back link", `?question=${question}&step=2`, {}, backLink);
+    // why: a visit hands its check a second value, which must not be taken for the id.
+    await visit("Drafts that cite an unknown chunk", "", {}, page => unknownCitations(page), result => `passed. Lists of cited chunks that showed the id: ${result.drafts}`);
   }
   return failed;
 }

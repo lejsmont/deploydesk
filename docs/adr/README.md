@@ -23,7 +23,7 @@ grades its answers. [docs/improvement-loop.md](../improvement-loop.md) and
 
 ## Words the records use
 
-The records date from July to November 2026, and older ones use older words. The tables
+The records date from July to December 2026, and older ones use older words. The tables
 below give each word's meaning, and today's term where it changed. Today's terms come from the
 terms table in [AGENTS.md](../../AGENTS.md#plain-language-every-file), the rules that everyone
 who works on this repository follows. An empty "Today's term" cell means that table has no term
@@ -65,7 +65,7 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `the loop`, in ADRs 0002 and 0004 | The plain Python loop that answered a question before the answer graph | |
 | `answer graph`, `graph`, `node` | The workflow, built with the LangGraph library, that runs one question step by step. A node is one step. | |
 | `gate`, in ADRs 0004 and 0006 | The first check in the plain answer loop. It hands off any request to change an account, and saves nothing. | |
-| `gate`, in ADRs 0009, 0013 and 0034 | The graph's first step, before any search or model call. It hands off requests to change an account. From ADR-0010 on, it saves a plainly worded one as a ticket request. From ADR-0013 on, it also hands off two kinds of hostile request, such as one hidden in Base64 text. It saves no ticket request for them. Today it also stops blank questions. | |
+| `gate`, in ADRs 0009, 0013 and 0034 | The graph's first step, before any search or model call. It hands off requests to change an account. From ADR-0010 on, it saves a plainly worded one as a ticket request. From ADR-0013 on, it also hands off two kinds of hostile request, such as one hidden in Base64 text. It saves no ticket request for them. Today it declines a blank question. | |
 | `tool`, `tool call`, `tool result`, except in ADR-0040 | An account look-up, or the action that creates a ticket. A tool result is what one returned. | |
 | `tool`, in ADR-0040 | One of the four actions the MCP server offers: policy search, the two account look-ups, and saving a ticket request | |
 | `planner`, in ADRs 0002 to 0011 | The graph step that chooses the next search or look-up | |
@@ -81,13 +81,13 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `verdict`, in ADRs 0015, 0016, 0022, 0032 to 0035, 0042 and 0057, and for judge grades in ADR-0043 | A model's decision about one answer: the judge model's grade, or answer review's decision on a draft. For a retest's verdict, see The prompt loop. | |
 | `reading`, in ADR-0057 | One time the answer-review model reads a draft. A question gets at most two. | |
 | `escalation`, `escalate`, `needs_escalation` | DeployDesk says a billing specialist must answer, and why | handoff |
-| `abstain`, `abstention`, `Deficiency` | DeployDesk says it can't answer. It declines when it finds no evidence, runs out of time before a model call, or answer review rejects a draft with no try left. A decline also sets the handoff flag, `needs_escalation`. `Deficiency` is the reason DeployDesk records. | decline |
+| `abstain`, `abstention`, `Deficiency` | DeployDesk says it can't answer. It declines when it finds no evidence, runs out of time before a model call, or answer review rejects a draft with no try left. From ADR-0059 on, it also declines when every look-up fails, or a call to the answer model fails. So does a reply that still fails after the last repair. The reply says why. A decline also sets the handoff flag, `needs_escalation`. `Deficiency` is the reason DeployDesk records. | decline |
 | `chunk`, and `passage` in ADRs 0016, 0034 and 0046 to 0048 | One piece of a policy document, stored in the search index. Search returns chunks, not whole documents, and the answer model reads them as its evidence. | chunk |
 | `answer window`, `eight-chunk window`, `eight-result window` | The chunks that the answer model sees: eight by default | |
 | `corpus` | The made-up policy documents in [data/corpus/](../../data/corpus/) | |
 | `fixture`, `fixture record` | A made-up account record in [data/fixtures/](../../data/fixtures/) | |
 | `trace` | The record of what DeployDesk did for one question | |
-| `step event`, in ADRs 0056 and 0057 | A message saying that a step of the answer started or finished, or that the loop took an arrow. The demo site's player reads them. | |
+| `step event`, in ADRs 0056, 0057 and 0059 | A message saying that a step of the answer started or finished, or that the loop took an arrow. The demo site's player reads them. | |
 
 ### Search, and running the service
 
@@ -256,7 +256,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0029](0029-optional-request-text-logging.md) | `Optional question and answer text in request logs` | Let a setting add the question and answer text to request logs; it is off by default. | ADR-0046, what the log line holds with the setting on. ADR-0029 has no Status or Date line; see the note below the table. |
 | [ADR-0030](0030-fixed-comparison-dataset.md) | `Give before-and-after runs a fixed dataset file` | Use a fixed copy of the question set for before-and-after comparisons. | ADR-0049, the file that before-and-after numbers come from, and the eval command's default question set. |
 | [ADR-0031](0031-request-time-limits-and-model-call-counts.md) | `Request time checks and model-call accounting` | Check the time left before each model call, and count the model calls and their tokens. | ADR-0032, how many counts each kind of model call keeps. |
-| [ADR-0032](0032-cut-off-replies-and-repair-allowances.md) | `Give cut-off replies one existing repair call` | Give a cut-off answer one retry with a larger output limit, inside its existing repair. The summary writer retries the same way; the judge model keeps its ordinary limit. | ADR-0056, for the case after a search with no chunks: no reply is asked for, so none can be cut off. |
+| [ADR-0032](0032-cut-off-replies-and-repair-allowances.md) | `Give cut-off replies one existing repair call` | Give a cut-off answer one retry with a larger output limit, inside its existing repair. The summary writer retries the same way; the judge model keeps its ordinary limit. | ADR-0056, for the case after a search with no chunks: no reply is asked for, so none can be cut off. ADR-0059, for a second cut-off reply: DeployDesk declines instead of handing off. |
 | [ADR-0033](0033-standalone-reviewer-and-critique-cap.md) | `Build the answer reviewer before connecting it to requests` | Build answer review as its own module first, with a limit on the critique's length. | ADR-0034, its statement that no request calls answer review yet. |
 | [ADR-0034](0034-review-after-code-checks.md) | `Review checked answers within the existing request limits` | Review only checked drafts, within the existing request limits. | ADR-0057, for the verdict "insufficient evidence": it declines at once, instead of sending the question back for another search. |
 | [ADR-0035](0035-deliver-checked-drafts-when-review-fails.md) | `Deliver a checked draft when its model review fails` | Send the checked draft when answer review fails, marked as not reviewed. |  |
@@ -279,9 +279,10 @@ The lines at the top of some records use words of their own:
 | [ADR-0052](0052-demo-site-static-pages-on-cloudflare-workers.md) | `The demo site is plain static files on a Cloudflare Worker, and live mode calls Cloud Run` | Serve the demo site as plain HTML, CSS and JavaScript from a Cloudflare Worker, behind Cloudflare Access until it goes public. Live mode's page calls Cloud Run directly. |  |
 | [ADR-0053](0053-grow-the-corpus-without-a-new-reference-run.md) | `Grow the corpus without a new reference run, and compare only runs on the same data` | Add 18 policy documents and new account records without paying for a new reference run. The retest, the prompt loop's grouping and the eval report use a saved answer only when it names the same data version. |  |
 | [ADR-0054](0054-install-from-the-lock-file.md) | `Install from the lock file in CI, the Docker image and make install` | Install the versions that `uv.lock` names in CI, the Docker image and a new `make install`, and stop when the lock doesn't match `pyproject.toml`. |  |
-| [ADR-0056](0056-an-empty-search-declines-at-once.md) | `A search that finds no chunks declines at once` | When a search returns no chunks, decline straight away, with missing evidence, and make no model call. | ADR-0057, for its edge case of a search after answer review asked for more evidence: that search no longer happens. |
+| [ADR-0056](0056-an-empty-search-declines-at-once.md) | `A search that finds no chunks declines at once` | When a search returns no chunks, decline straight away, with missing evidence, and make no model call. | ADR-0057, for its edge case of a search after answer review asked for more evidence: that search no longer happens. ADR-0059, for its route and reply: the search goes back to Plan the next step, which declines and says why. |
 | [ADR-0057](0057-each-question-searches-once.md) | `Each question searches at most once` | Draft again from the chunks already found when the check sends a draft back, and decline at once on answer review's "insufficient evidence". | ADR-0058, for a draft whose evidence is still missing after its repair: it gets a second repair with the check's reason, and no new draft. |
-| [ADR-0058](0058-two-repairs-each-told-the-reason.md) | `A failed reply gets up to two repairs, each told the check's reason` | Give each draft up to two repairs, each with the check's reason, and stop asking for a new draft after a failed repair. |  |
+| [ADR-0058](0058-two-repairs-each-told-the-reason.md) | `A failed reply gets up to two repairs, each told the check's reason` | Give each draft up to two repairs, each with the check's reason, and stop asking for a new draft after a failed repair. | ADR-0059, for a reply still unreadable after the last repair: DeployDesk declines instead of handing off. |
+| [ADR-0059](0059-plan-decides-how-a-question-ends.md) | `Plan the next step decides how a question ends, and every decline says why` | Send every look-up and every search back to Plan the next step. It declines when every look-up failed or the search found no chunks, and the reply says why. Code hands off only at the first step: a request for a change, or hostile wording. |  |
 
 ADR-0029 has no Status or Date line. A `LEARNINGS.md` entry dated 2026-09-06 records the same
 decision and links to it.

@@ -337,10 +337,13 @@
  * room, so that no word of a step's name breaks. A way out's arrow is its head alone, as
  * large as the picture's other heads, and stands one --touch before its sign.
  * why: measured on a phone 320 px wide with text twice as large. The narrowest row of a way
- * out, in the loop of the repair, is 196 px wide there, and the sign "Decline" takes 169 px
- * of it. The arrow as drawn in the wide form, with the room after it, takes 75 px, so
- * "Decline" would no longer fit on the row: the sign breaks only at spaces. The head with its room takes 20 px. Measure again
- * when a way out leads to another step, or a loop gains one.
+ * out, in the loop of the look-ups, is 187 px wide there. The arrow as drawn in the wide
+ * form, with the room after it, takes 75 px, so "Decline" would no longer fit on the row:
+ * the sign breaks only at spaces. The head with its room takes 20 px. With padding one step
+ * of the scale larger, the sign "Decline" takes 169 px, and the two are 2 px wider than the
+ * row. With this padding the sign takes 164 px, and the two take 184 px. A browser check
+ * fails when a way out's sign is narrower than its name needs. Measure again when a way out
+ * leads to another step, or a loop gains one.
  * why: a query can't change the element it measures, so the picture around the grid is the
  * container. A query can't read a custom property either, so 12rem is written out. Counted
  * in rem, it is about 12 characters of body text on a line. A phone 320 px wide gets this
@@ -355,7 +358,7 @@
   }
   .loops .station {
     gap: var(--s-4);
-    padding-inline: var(--s-4);
+    padding-inline: var(--s-5);
   }
   .loops .way-to { gap: var(--touch); }
   .loops .way-to > .way-arrow {
@@ -452,8 +455,8 @@
 /* The loop of the repair. Its arrow has two parts.
  * - The turn leaves the sign above it and comes straight back into it. The words stand at
  *   its right.
- * - The stem is the line that the turn leaves the sign by. It runs on down, past the ways
- *   out, which stand at its right, one under the other.
+ * - The stem is the line that the turn leaves the sign by. It runs on down, past the way
+ *   out, which stands at its right.
  * So the turn reads as the repair, and the stem as the way a question takes when no repair
  * is left. */
 [data-loop="repair"] {

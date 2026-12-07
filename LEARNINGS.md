@@ -4048,3 +4048,24 @@ its sign, and in the narrow form it is its head alone. The check measures each w
 **Prices belong to a run.** Each recording keeps its own prices for each role. Two runs priced
 `claude-opus-5-5` differently: $4 and $20 per million tokens on 2026-11-24, and $5 and $25 on
 2026-11-29. The page shows both, with their dates, and doesn't guess why they differ.
+
+## 2026-12-07 — Plan decides how a question ends, and every decline says why
+
+F12 sends every look-up and every search back to Plan the next step, which declines when every
+look-up failed or the search found no chunks. A decline now gives its reason in the reply. Code hands off only
+at the first step: a request for a change, or hostile wording.
+[ADR-0059](docs/adr/0059-plan-decides-how-a-question-ends.md) records the choice.
+
+**Saved runs keep the old endings.** Before F12, a decline after an empty search or with no time
+left saved no `escalation_reason`, and a failed look-up was a handoff from code. Code that reads
+saved runs, such as `prompt_loop/group.py` and `dev/demo-design/tools/paths.py`, keeps its
+fallbacks for them.
+
+**Recording a question again has two follow-ups.** The new recording's date must reach
+`site/data/manifest.json`, through `make demo-data`, and the `data-words-for` of each deep dive
+that shows it. The commit of the two new recordings had neither, and two tests failed after
+it, on three stale values. Test option 17 in `docs/running.md` now lists both steps.
+
+**The ADR came after its code.** `write-adr.md` asks for the record in the same change
+as the code. Here the record waited for the words, which came after the code and the recordings were
+committed.
