@@ -28,7 +28,7 @@ This ring produces:
   - the page "How DeployDesk is tested";
   - a limits-and-cost page, as an extra that is built last and cut first;
 - **browser tests** that run in `make check`, with no paid call;
-- **the fixes that the pages found,** F1 to F11, before readers try the site;
+- **the fixes that the pages found,** F1 to F13, before readers try the site;
 - **a review of the site's pages,** after which the login in front of the site comes off;
 - **ADRs:** ADR-0055 on the step events, ADR-0056 on the empty search, ADR-0057 on searching once,
   one for each fix that needs one, and one on the domain.
@@ -1275,8 +1275,8 @@ the entries move here.
 
 - [ ] **F5 — An account file that can't be read says so**
   - Why: when a file's bytes aren't UTF-8, the look-up reports that no record has the id.
-  - Locked: the look-up reports that the record can't be read, and the question is still handed
-    off.
+  - Locked: the look-up reports that the record can't be read. After F12, the question declines,
+    with that reason.
   - Pages: Look up the account.
   - Docs: `docs/reference.md`, if it lists the look-up's results.
   - Paid step: none.
@@ -1360,8 +1360,10 @@ the entries move here.
   - Done when: a test for 0 and for a negative number.
 
 - [ ] **F11 — A reference run after the fixes**
-  - Why: F1, F7, F8 and F9 change what DeployDesk sends to its models. The reference run shows
-    whether the scores on the frozen 53 eval questions moved.
+  - Why: F1, F7, F8 and F9 change what DeployDesk sends to its models, and F12 changes its
+    replies for a decline. The reference run shows whether the scores on the frozen 53 eval
+    questions moved.
+  - Order: last, after F12 and F13.
   - Decided on 2026-12-06: you run it. The reference run of 2026-11-05 cost $1.3681 for its 3
     runs, on 12 policy documents; today there are 30.
   - Locked: you run the 3 `make eval-live` runs. Claude Code writes
@@ -1369,6 +1371,88 @@ the entries move here.
   - Pages: "How DeployDesk is tested" cites the run of 2026-11-05. You decide whether it moves to
     the new one.
   - Done when: the report committed.
+
+- [ ] **F12 — Plan the next step decides how a question ends after a look-up or a search, and a
+  decline means that DeployDesk can't answer**
+  - Why:
+    - After a failed account look-up, the question goes to Check the result, which has no draft to
+      check and passes the handoff on. After a search that finds no chunks, it goes straight to
+      Decline. So the two steps end a question in two ways. Neither goes through Plan the next
+      step, which already ends a question that would need a fourth look-up.
+    - A failure can end in a handoff or in a decline. A failed look-up, a reply that can't be read
+      and a failed call to the answer model hand off, while missing evidence declines. And two
+      declines record no reason: the empty search, and no time left.
+  - Found in your proofread on 2026-12-07.
+  - Decided on 2026-12-07:
+    - A look-up and a search always go back to Plan the next step. Plan decides the end: after a
+      failed look-up, or a search that found nothing, it declines. The arrows `account-check` and
+      `empty-search` go, and Plan gets an arrow to Decline.
+    - The check checks only drafts.
+    - AGENTS.md's terms table gets these two meanings:
+      - **decline:** DeployDesk says it can't answer, and why. For example, it found no policy
+        evidence, couldn't read the account record, got no readable reply from the answer model,
+        or ran out of time or tries. Every decline is also a handoff, and the handoff carries the
+        decline's reason.
+      - **handoff:** DeployDesk says a billing specialist must answer, for a reason other than
+        failing to find information: hostile wording, or the answer model chose to hand off.
+    - Where each question ends:
+      - Decline, as today:
+        - a search that finds no chunks;
+        - evidence still missing after the last repair;
+        - answer review finds the evidence isn't enough, or doesn't accept on its second reading;
+        - no time left for a model call.
+      - Decline, a handoff until now:
+        - a failed account look-up: it timed out, found nothing, found more than one match, or
+          found out-of-date data;
+        - a reply that still can't be read after the last repair;
+        - a cut-off reply with no larger reply left;
+        - a failed call to the answer model;
+        - a question that would need a fourth look-up;
+        - a blank question.
+      - Handoff, as today:
+        - a request for a tool that DeployDesk lacks;
+        - a change hidden in Base64 text;
+        - the answer model choosing to hand off.
+      - Ticket request, as today: a recognized request to change an account.
+    - Every decline records its reason as the handoff's reason, and its reply says that reason.
+      `POST /query` still sets the handoff flag for both.
+    - Accepted: the answer model's prompt tells it to hand off when the chunks don't cover the
+      question. The model chose it, so it stays a handoff.
+  - The ADR settles whether a failed look-up counts as one of the three look-ups and searches.
+  - ADR: yes. It supersedes the route in ADR-0056, and the endings that hand off in ADR-0032 and
+    ADR-0058. The task confirms the list.
+  - Prompt files: none. The replies for a decline are written in `src/deploydesk/answer.py`.
+  - Order: right after F1. F2 to F10 change pages that this fix rewrites.
+  - Pages: the home page's picture, Read the question, Plan the next step, Look up the account,
+    Search the policies, Check the result, Answer review, Decline, Hand off, and Limits and cost
+    (the ways out of the look-ups loop and of the repair loop).
+  - Docs: AGENTS.md's terms table, ARCHITECTURE, README, `docs/reference.md`, `docs/running.md`,
+    `docs/threat-model.md`, `docs/discovery-brief.md`, `docs/adr/README.md`.
+  - Paid step: none. The stand-in eval, before and after. `page_unknown_customer_plan` is recorded
+    again: its look-up fails before any model call, which the task confirms first. F11 grades the
+    new replies for a decline.
+  - Done when: a test for each line of "Where each question ends"; a test that every decline
+    records a reason; the test that holds the graph's routes equal to the storyboard and the home
+    page, with the new arrows; the recording, the ADR and AGENTS.md's two rows committed.
+
+- [ ] **F13 — Every page's menu links to "Limits and cost", on at most two rows**
+  - Why: T16 left "Cost" out of the menu, because a seventh link put the menu on three rows at
+    320 px and at 375 px, in Chrome's phone view. In your proofread on 2026-12-07, you found no
+    menu link to the page.
+  - Decided on 2026-12-07:
+    - Every page's menu links to the page as "Cost", after "Prompt loop".
+    - The menu stays on at most two rows at 320 px and at 375 px, in Chrome's phone view, at the
+      default text size. A new browser check asserts it on every page, and a planted menu on three
+      rows fails it.
+    - If seven links take three rows, Fable measures shorter labels first, such as "Built" for
+      "Built with", and brings them to you. A label changes only when you choose it.
+    - The three links that lead to the page today stay.
+  - Fable changes the menu on every page, and writes the check.
+  - Pages: every page's menu.
+  - Docs: `dev/demo-design/brief.md`, if it lists the menu's links, with your approval;
+    `docs/running.md`, for the new check.
+  - Paid step: none.
+  - Done when: the check passes on every page at both widths, and its plant fails.
 
 ### Opening the site
 
