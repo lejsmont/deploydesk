@@ -1172,7 +1172,7 @@ the entries move here.
   - you accept the change report;
   - it is committed.
 
-- [ ] **F1 — A failed reply gets up to two repairs, each told its reason; the new draft goes**
+- [x] **F1 — A failed reply gets up to two repairs, each told its reason; the new draft goes**
   - Why: after a failed repair, the new draft sends the first draft's prompt again, with no new
     evidence and no reason. ADR-0057 kept it when the second search went. A repair costs 1 model
     call, and a new draft up to 2.
@@ -1207,6 +1207,31 @@ the entries move here.
   - Done when: a test for each of the three reasons; a test for each ending after the second
     repair; the test of the six-call limit brought to the new counts; the ADR committed and
     linked.
+  - Evidence, 2026-12-07:
+    - each reason: `test_repair_names_the_reason_and_resends_the_evidence` in
+      `tests/test_answer.py`, with the cases unknown-citation, missing-citations, shape and
+      unreadable;
+    - each ending after the second repair: `test_after_the_last_repair` in
+      `tests/test_step_events.py`, where an unreadable reply hands off and an unknown citation
+      declines. Also `test_second_repair_can_pass` and `test_deadline_stops_the_second_repair`;
+    - the six-call limit: `test_graph_counts_drafts_repairs_and_http_attempts_at_six_call_limit` in
+      `tests/test_request_calls.py`, and
+      `test_second_review_declines_after_two_drafts_each_with_two_repairs` in
+      `tests/test_answer_review.py`;
+    - the ADR: `docs/adr/0058-two-repairs-each-told-the-reason.md`, linked from ARCHITECTURE and
+      from `docs/adr/README.md`;
+    - the prompt file: `answer_repair.txt`, recorded as `change-0004` in the history file;
+    - the stand-in eval on the frozen 53 eval questions, before and after: pass rate 1.00 in both,
+      and "no pass-rate drop detected". The two reports, `2026-12-06T164617.249572Z.md` and
+      `2026-12-06T165327.018433Z.md`, stay out of the commit;
+    - Codex's statement check: `dev/reviews/2026-12-06-f1-statements.md`. Statements checked: 496;
+      don't hold: 54. Its "Decisions" says which were fixed, which were kept, and why;
+    - `docs/prompt-loop.md` needed no change: its repairs are the judge model's and the proposer
+      model's, and its sentence on cut-off replies still holds;
+    - you accepted the change report, and committed it on 2026-12-07 —
+      `990246c`, "F1 — A failed reply gets up to two repairs, each told the check's reason".
+      `caffeinate -d -i make check` passed on that tree: exit 0, coverage 99.36%, 57/57 diagrams,
+      Browser check time 272.7 s.
 
 - [ ] **F2 — The limits on one question become settings, and look-ups get a limit of their own**
   - Why: three limits are rules in the code, while the time limits are settings. `MAX_PLAN_STEPS`
@@ -1427,7 +1452,8 @@ the entries move here.
     Search the policies, Check the result, Answer review, Decline, Hand off, and Limits and cost
     (the ways out of the look-ups loop and of the repair loop).
   - Docs: AGENTS.md's terms table, ARCHITECTURE, README, `docs/reference.md`, `docs/running.md`,
-    `docs/threat-model.md`, `docs/discovery-brief.md`, `docs/adr/README.md`.
+    `docs/threat-model.md`, `docs/discovery-brief.md`, `docs/adr/README.md`, and
+    `docs/prompt-loop.md` (a reply cut off twice).
   - Paid step: none. The stand-in eval, before and after. `page_unknown_customer_plan` is recorded
     again: its look-up fails before any model call, which the task confirms first. F11 grades the
     new replies for a decline.
