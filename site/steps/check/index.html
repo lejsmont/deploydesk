@@ -325,7 +325,7 @@
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <ol class="route plain" role="list">
-                  <li class="stop"><div class="stop-text"><p>The step asks the answer model again. That is a repair.</p></div></li>
+                  <li class="stop"><div class="stop-text"><p>If the draft has a repair left, the step asks the answer model again. That is a repair.</p></div></li>
                   <li class="stop"><div class="stop-text">
                     <p>The repair sends the draft's own request again:</p>
                     <ul>
@@ -345,7 +345,8 @@
                   </div></li>
                   <li class="stop"><div class="stop-text"><p>The step runs the three checks on the new reply.</p></div></li>
                 </ol>
-                <p class="note">Each draft gets at most <span data-limit="repairs">2</span> repairs. A repair doesn't count as one of the question's <span data-limit="look-ups">3</span> look-ups and searches.</p>
+                <p class="note">By default, each draft gets at most <span data-limit="repairs">2</span> repairs. That holds for the first draft, and for each revision. A repair doesn't count toward the limit on look-ups, which is <span data-limit="look-ups">3</span> for each question by default.</p>
+                <p class="note"><a href="/cost/#limits">“Limits and cost” shows the setting for each limit</a></p>
               </div>
             </article>
 
@@ -354,8 +355,8 @@
               <figure class="picture stack gap-s0">
                 <figcaption class="stack gap-s-3">
                   <p class="tag">Illustration</p>
-                  <h4>Where the question goes after the last repair</h4>
-                  <p>While a repair is left, a reply that fails gets the next one. After the last repair, a reply that still fails leads to Decline. What the reply lacks decides the reason that DeployDesk gives. A reply that passes goes on to answer review, like any checked draft.</p>
+                  <h4>Where the question goes when no repair is left</h4>
+                  <p>While a repair is left, a reply that fails gets the next one. When none is left, a reply that fails leads to Decline. What the reply lacks decides the reason that DeployDesk gives. A reply that passes goes on to answer review, like any checked draft.</p>
                 </figcaption>
                 <div class="grid">
                   <div class="box card stack gap-s-1">
@@ -397,7 +398,7 @@
                       <rect class="page" x="6" y="8" width="24" height="32"/><path class="soft" d="M10 15h16v3H10zM10 22h16v3H10z"/>
                       <path class="ink" d="M36 16a12 12 0 1 1 0 16"/><path class="solid" d="M32 30l10-1-5 8z"/>
                     </svg>
-                    <h5>Repairs: at most <span data-limit="repairs">2</span> for each draft</h5>
+                    <h5>Repairs: by default, at most <span data-limit="repairs">2</span> for each draft</h5>
                   </li>
                   <li class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A short page beside a page twice as long.">
@@ -422,7 +423,7 @@
               <p>By default a reply may be at most <span data-limit="reply-tokens">700</span> tokens. A longer reply is cut off, so it can't be read.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>A reply that was cut off isn't repaired. The step asks again for the whole task, with room for <span data-limit="larger-reply-tokens">1,400</span> tokens.</p>
+                <p>A reply that was cut off isn't repaired. If the draft has a repair left, the step asks again for the whole task, with room for <span data-limit="larger-reply-tokens">1,400</span> tokens.</p>
                 <p class="note">A question gets that larger reply at most once. It takes the place of one of the draft's repairs. If the reply is cut off again, or no repair is left, DeployDesk declines. Its reply gives the reason: “The answer was too long to return in full.”</p>
               </div>
             </article>

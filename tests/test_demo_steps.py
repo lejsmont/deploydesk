@@ -13,9 +13,9 @@ browser check reads the code. So these tests do:
   page's are.
 
 "Write a draft", "Check the result" and "Review, if switched on" state numbers that the code
-sets, such as the most tokens a reply may have. So do "Decline" and "Hand off". These tests hold
-each number to the code, and the four fields of the answer model's reply to the fields that the
-code asks for.
+sets, such as the most tokens a reply may have. So do "Plan the next step", "Look up the account",
+"Decline" and "Hand off". These tests hold each number to the code. They also check the fields
+of the answer model's reply against the fields that the code asks for.
 
 "Hand off" also names the one change that a ticket request can ask for. These tests hold it to
 the code's list of allowed changes. The page says that DeployDesk builds a ticket from the ticket
@@ -45,17 +45,20 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 READ_PAGE = SITE / "steps/read/index.html"
 PLAN_PAGE = SITE / "steps/plan/index.html"
+ACCOUNT_PAGE = SITE / "steps/account/index.html"
 DRAFT_PAGE = SITE / "steps/draft/index.html"
 CHECK_PAGE = SITE / "steps/check/index.html"
 REVIEW_PAGE = SITE / "steps/review/index.html"
 DECLINE_PAGE = SITE / "steps/decline/index.html"
 HANDOFF_PAGE = SITE / "steps/handoff/index.html"
-# The limits each of the five pages must state, by the name it marks them with. A page that
+# The limits each page must state, by the name it marks them with. A page that
 # drops one of these marks fails, so a number can't lose its check.
 STATED_LIMITS = {
-    DRAFT_PAGE: {"chunks", "reply-tokens", "seconds"},
+    PLAN_PAGE: {"look-ups"},
+    ACCOUNT_PAGE: {"look-ups"},
+    DRAFT_PAGE: {"chunks", "reply-tokens", "seconds", "repairs"},
     CHECK_PAGE: {"reply-tokens", "larger-reply-tokens", "look-ups", "repairs", "seconds"},
-    REVIEW_PAGE: {"review-tokens", "reason-characters"},
+    REVIEW_PAGE: {"review-tokens", "reason-characters", "revisions"},
     DECLINE_PAGE: {"repairs", "seconds"},
     HANDOFF_PAGE: {"look-ups"},
 }
@@ -278,7 +281,7 @@ def _number(text: str) -> float:
 
 
 def _code_limits() -> dict[str, float]:
-    """Return each limit that the five pages state, as DeployDesk's code sets it by default."""
+    """Return the code defaults for the limits that the deep dives mark."""
     defaults = {name: parameter.default for name, parameter in inspect.signature(answer.answer_with_trace).parameters.items()}
     assert defaults["k"] == config.DEFAULT_RETRIEVE_K, "answer_with_trace and config.py must hand over the same number of chunks"
     return {
@@ -288,6 +291,7 @@ def _code_limits() -> dict[str, float]:
         "seconds": config.configured_request_deadline_seconds(),
         "look-ups": config.DEFAULT_MAX_LOOK_UPS,
         "repairs": config.DEFAULT_MAX_REPAIRS,
+        "revisions": config.DEFAULT_MAX_REVISIONS,
         "review-tokens": config.DEFAULT_REVIEWER_MAX_OUTPUT_TOKENS,
         "reason-characters": config.DEFAULT_REVIEWER_MAX_CRITIQUE_CHARS,
     }
@@ -311,9 +315,9 @@ def test_limits_reader_collects_marked_numbers_fields_and_the_other_words() -> N
 def test_deep_dives_state_the_codes_limits(page: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Each number a page marks is the one that the code sets by default: the chunks handed
     over, the tokens of a reply and of a larger reply, the seconds for a question, the look-ups,
-    the repairs for each draft, and the tokens and characters that
-    answer review keeps. A page states every limit listed for it, and writes none of the larger
-    numbers without a mark."""
+    the repairs for each draft, the revisions, and the tokens and characters that answer review
+    keeps. A page marks exactly the limits listed for it, and writes none of the larger numbers
+    without a mark."""
     # why: a developer's own setting must not change what the code's default is here.
     monkeypatch.delenv("REQUEST_DEADLINE_SECONDS", raising=False)
     code = _code_limits()

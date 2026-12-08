@@ -744,7 +744,7 @@
                 <ol class="route plain" role="list">
                   <li class="stop"><div class="stop-text"><p>The answer model is told to answer only from those chunks. When they don't cover the question, it is told to hand the question off to a billing specialist instead of guessing.</p></div></li>
                   <li class="stop"><div class="stop-text"><p>A later step, Check the result, makes sure an answer cites at least one chunk, unless it hands off. Every chunk it cites must be one the search handed over. It doesn't read a cited chunk to see whether the chunk says what the answer claims.</p></div></li>
-                  <li class="stop"><div class="stop-text"><p>If a draft fails that check, the answer model is asked to fix it, and told why, at most twice.</p></div></li>
+                  <li class="stop"><div class="stop-text"><p>If a draft fails that check, and the draft has a repair left, the answer model is asked to fix it, and told why.</p></div></li>
                   <li class="stop"><div class="stop-text"><p>If the draft still fails, DeployDesk declines, and asks a billing specialist to handle the question. The reason it gives depends on which check failed.</p></div></li>
                 </ol>
               </div>

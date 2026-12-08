@@ -25,6 +25,7 @@ from deploydesk.config import (
     DEFAULT_REQUEST_DEADLINE_SECONDS,
     PROJECT_ROOT,
     LLMTimeoutSettings,
+    _require_answer_limit,
 )
 from deploydesk.data_version import DEFAULT_DATA_DIR, data_version
 from deploydesk.ingest import add_chunk_summaries, load_corpus_chunks, load_corpus_docs
@@ -100,10 +101,11 @@ class DemoManifest(BaseModel, extra="forbid"):
 
 
 class LimitCeiling(BaseModel, extra="forbid"):
-    """The default ceiling for a limit and the setting that changes it."""
+    """A limit's default ceiling, its setting, and the error for one above that ceiling."""
 
     value: int
     setting: str
+    error: str
 
 
 class Limit(BaseModel, extra="forbid"):
@@ -118,6 +120,16 @@ class Limits(RootModel[dict[str, Limit]]):
     """The limits that limits.json holds, keyed by the names the code gives them."""
 
 
+def _limit_ceiling(setting: str, ceiling_setting: str, ceiling: int) -> LimitCeiling:
+    """Capture the error that the live limit check raises above the default ceiling."""
+
+    try:
+        _require_answer_limit(setting, ceiling + 1, ceiling_setting, ceiling)
+    except ValueError as exc:
+        return LimitCeiling(value=ceiling, setting=ceiling_setting, error=str(exc))
+    raise DemoDataError(f"{setting} did not reject a value above {ceiling_setting}.")
+
+
 def _limits() -> Limits:
     # why: Use code defaults so the export matches even when the machine sets limits for a run.
     timeouts = LLMTimeoutSettings()
@@ -129,15 +141,15 @@ def _limits() -> Limits:
         "llm_max_retries": Limit(value=timeouts.max_retries, setting="LLM_MAX_RETRIES"),
         "max_look_ups": Limit(
             value=DEFAULT_MAX_LOOK_UPS, setting="MAX_LOOK_UPS",
-            ceiling=LimitCeiling(value=DEFAULT_MAX_LOOK_UPS_CEILING, setting="MAX_LOOK_UPS_CEILING"),
+            ceiling=_limit_ceiling("MAX_LOOK_UPS", "MAX_LOOK_UPS_CEILING", DEFAULT_MAX_LOOK_UPS_CEILING),
         ),
         "max_repairs": Limit(
             value=DEFAULT_MAX_REPAIRS, setting="MAX_REPAIRS",
-            ceiling=LimitCeiling(value=DEFAULT_MAX_REPAIRS_CEILING, setting="MAX_REPAIRS_CEILING"),
+            ceiling=_limit_ceiling("MAX_REPAIRS", "MAX_REPAIRS_CEILING", DEFAULT_MAX_REPAIRS_CEILING),
         ),
         "max_revisions": Limit(
             value=DEFAULT_MAX_REVISIONS, setting="MAX_REVISIONS",
-            ceiling=LimitCeiling(value=DEFAULT_MAX_REVISIONS_CEILING, setting="MAX_REVISIONS_CEILING"),
+            ceiling=_limit_ceiling("MAX_REVISIONS", "MAX_REVISIONS_CEILING", DEFAULT_MAX_REVISIONS_CEILING),
         ),
     })
 

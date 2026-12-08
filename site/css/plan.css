@@ -1,12 +1,12 @@
 /*
  * The deep dive "Plan the next step": a pass of the step as a card, the rule that decided
- * in it, and the slots that count a question's look-ups and searches. deep-dive.css holds
+ * in it, and the slots that count a question's look-ups. deep-dive.css holds
  * what every deep dive shares. Every colour and size is a token from tokens.css, and no
  * rule tests the screen's width.
  */
 
 /* ------------------------------------------------------------------------------------- */
-/* The limit: one slot for each look-up or search a question may make */
+/* The limit: one slot for each look-up a question may make by default */
 
 /* deep-dive.css sets .meter, the line that holds a count. */
 .slots, .tally {
@@ -17,7 +17,7 @@
 .slots { margin-inline-start: var(--s-3); }
 /* The drawn limit's slots are larger than a card's, so the cross on the fourth can be read. */
 .tally, .tally-list { --slot: var(--s2); }
-/* A slot is empty until a look-up or a search has used it. */
+/* A slot is empty until a look-up has used it. */
 :is(.slots, .tally, .tally-list) i {
   position: relative;
   flex: none;

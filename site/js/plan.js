@@ -1,14 +1,14 @@
 /**
  * Fills the deep dive "Plan the next step" from the site's data files: each worked
- * example's question, one card for each time the step ran, the look-ups and searches the
- * question used, and the path the question took.
+ * example's question, one card for each time the step ran, the look-ups the question made,
+ * and the path the question took.
  *
  * Each worked example is one recorded question, which the page's HTML names in
  * data-recording. This script reads from the recording:
  * - the question's words, and the ids that its look-ups asked for;
  * - each visit to this page's step: its number, its time, and the arrow the question took
  *   out of it, which says which rule decided;
- * - the look-ups and searches finished before each visit;
+ * - the look-ups finished before each visit;
  * - what a look-up asked for, and what a search added to the question's words.
  *
  * The page's HTML holds the rules, each with the arrow that a question takes when the rule
@@ -26,14 +26,15 @@ import {setText} from "./text.js";
 import {count, timeTaken} from "./words.js";
 
 const page = document.querySelector("[data-source-page]");
-// The two steps whose runs count towards a question's limit.
-// why: look-ups and searches share one limit, so both fill the same slots.
-const COUNTED = new Set(["account", "search"]);
+// The step whose runs count towards a question's limit on look-ups.
+// why: only a look-up spends that limit, and a failed one does too. The search runs at
+// most once for each question, so no limit counts it. See `_plan_node` in src/deploydesk/answer.py.
+const COUNTED = new Set(["account"]);
 
 /**
- * Fills a meter: the element that says how many look-ups and searches are used, of how
- * many a question may make. Its slots come from the page's template "limit", which holds
- * one slot for each, and the first `used` of them are filled.
+ * Fills a meter: the element that says how many look-ups a question has made, of how many
+ * it may make by default. Its slots come from the page's template "limit", which holds one
+ * slot for each, and the first `used` of them are filled.
  */
 function showUsed(meter, used) {
   const slots = meter.querySelector("[data-slots]");
@@ -75,7 +76,7 @@ function detailOf(next, recording) {
 
 /**
  * Makes the card of one pass: `visit`, a visit to this page's step, which `next` followed.
- * `used` is how many look-ups and searches had finished before it.
+ * `used` is how many look-ups had finished before it.
  *
  * Throws an Error when the page has no rule for the arrow that the question took.
  */
@@ -89,7 +90,7 @@ function passCard(visit, next, used, recording) {
   const fits = rule => rule.dataset.ruleArrow === next.arrow.arrow && [undefined, visit.arrow?.arrow].includes(rule.dataset.ruleAfter);
   const chosen = [...card.querySelectorAll("[data-rule]")].find(fits);
   if (!chosen) throw new Error(`The page has no rule for the arrow ${next.arrow.arrow}.`);
-  // why: when the limit decided, the recording doesn't say which rule met it. So the card
+  // why: the limit decides before rule 1 acts, so no rule decided that pass. The card then
   // shows the limit alone. In every other pass the limit didn't decide, and is left out.
   const limited = chosen.hasAttribute("data-rule-limit");
   card.querySelectorAll("[data-rule]").forEach(rule => rule.hasAttribute("data-rule-limit") === limited || rule.remove());

@@ -116,7 +116,8 @@ answer. Code checks the answer's format and citations before DeployDesk shows it
 **You need:** Python 3.12 or newer, `pip`, Make, and an API key from a supported model provider. You
 don't need Docker or a database.
 
-**Each question costs money.** An ordinary question makes from 1 to 6 calls to the answer model.
+**Each question costs money.** By default, an ordinary question makes at most 6 calls to the
+answer model.
 
 **Step 1.** Install the project:
 
@@ -144,8 +145,8 @@ In `.env`, set these values:
 
 Answer review is optional, and off by default. In answer review, a second model, the answer-review
 model, reads each checked draft before it goes out. To switch it on, also set `REVIEWER_MODEL` and
-`REVIEWER_API_KEY`. Answer review can add two calls to the answer-review model. It can also ask the
-answer model for one revision.
+`REVIEWER_API_KEY`. By default, answer review can add two calls to the answer-review model, and
+ask the answer model for one revision.
 
 **Step 3.** Load the policy documents:
 
@@ -206,9 +207,9 @@ needs the database from option 2b.
 **You need:** Python 3.12 or newer, `pip`, Make, and an API key from a supported model provider. You
 don't need Docker or a database.
 
-**Each question you send to `/query` costs money.** An ordinary question makes from 1 to 6 calls
-to the answer model, the language model that drafts each answer. The health check calls no
-model.
+**Each question you send to `/query` costs money.** By default, an ordinary question makes at most
+6 calls to the answer model, the language model that drafts each answer. The health check
+calls no model.
 
 **Step 1.** Install the project:
 
@@ -312,9 +313,9 @@ database server. It holds the search index, the ticket requests and their histor
 **You need:** Python 3.12 or newer, `pip`, Make, an API key from a supported model provider, and
 Docker Desktop. You don't need to install PostgreSQL: Docker runs it.
 
-**Each question you send to `/query` costs money.** An ordinary question makes from 1 to 6 calls
-to the answer model, the language model that drafts each answer. The health check calls no
-model, and neither does a request for a change in step 10.
+**Each question you send to `/query` costs money.** By default, an ordinary question makes at most
+6 calls to the answer model, the language model that drafts each answer. The health check
+calls no model, and neither does a request for a change in step 10.
 
 **Step 1.** Check that Docker is running:
 
@@ -504,8 +505,9 @@ machine. Option 4 deploys an image built from the same `Dockerfile`.
 supported model provider, and internet access for the build. For the basic path you **don't** need
 Python or a database: the image brings its own Python.
 
-**Each question you send to `/query` costs money.** An ordinary question makes from 1 to 6 calls
-to the answer model, the language model that drafts each answer. The health check calls no model.
+**Each question you send to `/query` costs money.** By default, an ordinary question makes at most
+6 calls to the answer model, the language model that drafts each answer. The health check
+calls no model.
 
 **Step 1.** Create your settings file:
 
@@ -698,8 +700,8 @@ specialist, a person, approves or rejects it.
 
 **These commands cost money and create real cloud resources, so a person runs them, never a
 coding assistant.** The database bills for every hour it runs, from step 2 until step 6. Each
-question also costs money: an ordinary question makes from 1 to 6 calls to the answer model, the
-language model that drafts each answer. Step 1 is free.
+question also costs money. By default, an ordinary question makes at most 6 calls to the
+answer model, the language model that drafts each answer. Step 1 is free.
 
 **You need:**
 
@@ -1601,12 +1603,14 @@ What each question costs:
 
 - A question that the gate stops makes no model call. The gate is DeployDesk's first check: it
   stops a blank question, a request to change an account, and some hostile questions.
-- Every other question makes at most 6 calls to the answer model. It makes at most one draft, and
-  a revision only when answer review asks for one. Each draft can have up to 2 repair calls. A
-  repair call follows a reply that code can't read, that was cut off, or whose citations fail.
+- By default, every other question makes at most 6 calls to the answer model. It makes one draft,
+  and a revision only when answer review asks for one. Each draft can have up to 2 repair calls.
+  A repair call follows a reply that code can't read, that was cut off, or whose citations fail.
+  `MAX_REPAIRS` and `MAX_REVISIONS` change these counts, as the
+  [settings reference](reference.md#limits-on-look-ups-repairs-and-revisions) explains.
 - Account look-ups are code, not model calls, so they cost nothing.
-- If `REVIEWER_MODEL` is set, answer review adds up to two calls to the answer-review model. It is
-  off by default.
+- If `REVIEWER_MODEL` is set, answer review adds, by default, up to two calls to the
+  answer-review model. It is off by default.
 
 The report prints the model, the token counts, the prices and the total cost of the run.
 
@@ -1937,8 +1941,8 @@ commands send the placeholder API key from `.env.example`. If you changed `API_K
 in the `X-API-Key` header. Step 5 runs in the terminal with the answer model settings from option
 1b. It needs no server or database.
 
-**Steps 2 and 3 cost money.** An ordinary question makes from 1 to 6 calls to the answer model,
-the language model that drafts each answer. Steps 1, 4 and 5 call no model.
+**Steps 2 and 3 cost money.** By default, an ordinary question makes at most 6 calls to the
+answer model, the language model that drafts each answer. Steps 1, 4 and 5 call no model.
 
 **Step 1.** Check that the server is running:
 
@@ -3792,7 +3796,7 @@ come between them:
     that the first step saved. A ticket request is a request to create a ticket, saved until a
     billing specialist decides;
   - on "Plan the next step", each pass has the recording's arrow and next step. A pass is one
-    time the step ran. The look-ups and searches counted before each pass are the recording's;
+    time the step ran. The look-ups counted before each pass are the recording's;
   - on "Look up the account", the look-up's id and outcome are the recording's. So are each
     field of the account record it returned, what the search added, and the answer. The count
     of records in each file is the count in `site/data/fixtures.json`.
@@ -3821,7 +3825,7 @@ security policy blocks, and names it.
 - Each example sentence on "Read the question" is read by DeployDesk's own code, which must make
   of it what the page says. The page's lists of words are the lists in that code.
 - On "Plan the next step", the words that make a question need a look-up are the code's. The
-  page draws as many slots for look-ups and searches as the code allows.
+  page draws as many slots for look-ups as the code allows by default.
 - The steps that a page names on a path are the design's, as the home page's steps are.
 - Each worked example keeps the time of the recording that a person checked its sentences
   against, in an attribute named `data-words-for`. A test fails when the recording in
@@ -3947,7 +3951,7 @@ security policy blocks, and names it.
   - the chunks handed to the answer model;
   - the tokens of a reply, and of the larger reply after one that was cut off;
   - the time allowed for a question;
-  - the look-ups and searches, the drafts, and the repairs for each draft;
+  - the look-ups, the repairs for each draft, and the revisions;
   - the tokens of answer review's reply, and the characters kept of its reason.
 - The four fields of the reply on "Write a draft" are the fields that the code asks the answer
   model for.
@@ -4077,7 +4081,8 @@ security policy blocks, and names it.
 - Every picture has a text alternative, or is marked as one that a screen reader skips.
 - No page names code or a file, and each keeps its scripts and styles in files of their own.
 - Each number that DeployDesk's code sets is the code's default, wherever "Decline" or "Hand off"
-  states it. Those are the look-ups and searches, the drafts, and the time allowed for a question.
+  states it. Those are the look-ups, the repairs for each draft, and the time allowed for a
+  question.
 - The one change that "Hand off" says a ticket request can ask for is the one change that the
   code allows.
 - The site's copy of the ticket template, which the Account records page shows, is
@@ -4393,21 +4398,25 @@ two parts:
    **Illustration**, with one box under it:
    - the time limits, on a line for one question's time. The line is drawn to scale. Its end
      shows the waits that one model call may need. A new call starts only while at least that
-     much time is left. Example calls stand under the line. A list of the picture's terms
-     follows, each term in bold before its meaning. The box has three rows: the question's
-     time, the wait for each try, and the retries for each model call;
+     much time is left. Example calls stand under the line. When a question's time equals what
+     one call may need, only the example of a call that can't start shows. A list of the
+     picture's terms follows, each term in bold before its meaning. The box has three rows: the
+     question's time, the wait for each try, and the retries for each model call;
    - the repetition limits, drawn on the steps of DeployDesk's loop. A loop is a step, or a few
      steps, that a question can repeat. The picture draws each loop as an arrow, with its words
      beside it. Each loop also has a way out: an arrow to the step that ends the question when
-     the loop can't repeat. The repair loop has two ways out. The box has two rows: the
-     look-ups and searches, and the repairs for each draft. A repair asks the answer model again
-     after a reply fails a check, and gives the reason. The answer model is the language model
-     that drafts each answer.
+     the loop can't repeat. The box has three rows: the look-ups, the repairs for each draft, and
+     the revisions. A repair asks the answer model again after a reply fails a check, and gives
+     the reason. The answer model is the language model that drafts each answer. A revision is
+     a new draft that answer review asks for. Each of the three settings has a ceiling, the
+     highest value it may take, and the ceiling is a setting too.
 
    A row gives the limit's name, and beside it where the limit is set:
    - for a limit with a setting, two lines: `Setting:` with the setting's name, and `Default:`
      with the value;
-   - for a limit with no setting, one line: `In the code:` with the value.
+   - for a limit with no setting, one line: `In the code:` with the value;
+   - for a limit whose setting has a ceiling, two more lines: `Ceiling setting:` with the
+     ceiling's own setting, and `Ceiling default:` with its value.
 
    On a phone, those lines go under the name. A box's heading is one size larger than the names
    of its rows. Each box ends with links to deep dives. A deep dive is the page that explains
@@ -4507,11 +4516,16 @@ made for:
 - the check gets a list of recordings that leaves one out, and names one that isn't there;
 - it serves the page a `manifest.json` that leaves out a recording;
 - it serves the page a `manifest.json` that lists a recording that isn't there;
-- it serves the page a `limits.json` with other values and other settings;
-- it serves the page a `limits.json` that gives a setting to a limit without one. The page then
-  shows "Setting:" and "Default:" in that limit's row, where the site's own file has no setting;
+- it serves the page a `limits.json` with other values, other settings and other ceilings;
+- it serves the page a `limits.json` with no setting for the look-ups, the repairs and the
+  revisions. The page then shows "In the code:" in their rows, and no ceiling, where the site's
+  own file has settings and ceilings;
 - it serves the page a `limits.json` with a limit that the page has no row for;
 - it serves the page a `limits.json` with a limit taken out;
+- it serves the page a `limits.json` that gives a ceiling to a limit whose row has no place for
+  one;
+- a script puts a ceiling's line in a row whose limit has none, and changes a ceiling's default
+  and the quoted error. It also takes one limit out of the words on ceilings;
 - a script changes two figures in the pictures, and takes one picture's words on the defaults
   out;
 - a script moves one row into the other group's box, and another row out of every box. It
@@ -4525,7 +4539,12 @@ made for:
   takes one term out of bold, and takes another term's meaning out;
 - a script draws the line out of scale, takes the key's line for a retry out, and renames two
   steps in a picture. One of the two names stands in words that only a screen reader reads;
-- a script moves one loop's words, and the last of its two ways out, away from its arrow. It
+- it serves the page a question's time equal to what one model call may need. A script then
+  puts back the two examples of a call that starts;
+- it serves the page a question's time one second below what one model call may need;
+- a script moves the example of a call that starts into the waits, and the example of a call
+  that can't start out of them;
+- a script moves one loop's words, and its way out, away from its arrow. It
   also empties a second loop's arrow. In the third loop, it takes the words out and moves the
   way out away from the arrow;
 - at 390 pixels wide, a script parts one way out's arrow from its sign. The arrow then ends
@@ -4550,11 +4569,14 @@ made for:
 Each of those lines says `failed as expected`, then lists what the check found. For a page that
 stopped, the line also holds the error that the page threw.
 
-Four more lines show a page that must pass, and each ends with `as expected`:
+Five more lines show a page that must pass, and each ends with `as expected`:
 
-- the page served the `limits.json` with the new setting, once the check is told of that
-  setting. With no edit to the page's file, the limit's row must show "Setting:" and "Default:",
-  and no "In the code:". The limit's picture must say that its limits are the defaults;
+- the page served the `limits.json` with no setting for the look-ups, the repairs and the
+  revisions, once the check is told of that change. With no edit to the page's file, their rows
+  must show "In the code:", and no "Setting:", "Default:" or ceiling. The picture of the
+  repetition limits must not say "default", and no words on ceilings may show;
+- the page served a question's time equal to what one model call may need, once the check is
+  told of it. The picture of the time limits must show no example of a call that starts;
 - the page with that block, at the default text size, where the block fits the screen;
 - the page served the recording whose steps' times add up to 0, once the check is told of it.
   Its entry must read "under 1 ms each";
@@ -4574,18 +4596,24 @@ Each starts with `Limits and cost —`:
   picture that shows the limit. The row shows the limit's value, or a number worked out from it.
   A row whose limit has a setting shows one line that starts `Setting:`, with that setting's
   name, and one that starts `Default:`. A row whose limit has none shows one line that starts
-  `In the code:`. No row shows both. The list of a picture's terms stands between that picture
+  `In the code:`. No row shows both. A row whose limit's setting has a ceiling shows two more
+  lines. One starts `Ceiling setting:`, with the ceiling's own setting, and one starts
+  `Ceiling default:`. A row whose limit has none shows neither. The box's words on ceilings show
+  only when one of its limits has one. The error they quote is the one that DeployDesk gives for
+  a setting one above its ceiling. The list of a picture's terms stands between that picture
   and its box. Its label is as large as the box's heading, and each item shows a term in bold,
   then the term's meaning. Each place for a figure shows the file's value, in a box and in a
-  picture. No other figure shows in part 1. The page works out two numbers from limits: the time
-  a model call needs before it may start, and the repairs for each draft. Both are those the
-  file gives. A picture says "default" only when a setting changes a limit it gives. The line
+  picture. No other figure shows in part 1. The page works out one number from limits: the time
+  a model call needs before it may start. It is the one that the file gives. A picture says "default" only when a setting changes a limit it gives. The line
   ends with the counts:
   `Limits: <n>. Rows with a setting: <n>. Rows set in the code: <n>. Sums: <n>. Places for a figure: <n>. Pictures: <n>. Groups: <n>. Terms: <n>`.
 - `Pictures`: the line of the time limits is drawn to scale. It holds the part where a call may
   start, then one wait for each try of a model call. Each part lies within one pixel of the
   place that `limits.json` gives it. The key's line for a retry shows only when a model call gets
-  a retry. Each step that a picture names has the name that the home page's loop gives it. That
+  a retry. Each example of a call stands in its part of the line. A call that starts stands before
+  the waits, and a call that can't start stands in them. When a question's time equals what one call may
+  need, no call that starts shows. Each step that a picture names has the name that the home
+  page's loop gives it. That
   covers a name in words that only a screen reader reads. The line ends with the counts:
   `Parts of the line: <n>. Steps named: <n>`.
 - `Loops`: each loop in the picture of the repetition limits is one element, which holds its

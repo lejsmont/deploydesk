@@ -16,7 +16,7 @@
       "id": "account",
       "name": "Look up the account",
       "kind": "work",
-      "does": "Reads one customer's subscription or one invoice from the account records. Look-ups and searches share one limit: at most three for each question."
+      "does": "Reads one customer's subscription or one invoice from the account records. By default, a question gets at most three look-ups."
     },
     {
       "id": "search",
@@ -34,13 +34,13 @@
       "id": "check",
       "name": "Check the result",
       "kind": "check",
-      "does": "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for up to two repairs."
+      "does": "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. By default, it can ask the answer model for up to two repairs for each draft."
     },
     {
       "id": "review",
       "name": "Review, if switched on",
       "kind": "check",
-      "does": "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for one revision. If it says the evidence isn't enough, DeployDesk declines. When it is off, the draft goes straight out."
+      "does": "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines. When it is off, the draft goes straight out."
     },
     {
       "id": "answer",

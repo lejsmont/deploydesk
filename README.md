@@ -88,16 +88,15 @@ flowchart LR
    what DeployDesk found. The answer names its sources, unless it hands off the question (step 6).
 4. **Check.** Code checks the draft's format. It also checks that every source the draft cites
    is one that DeployDesk found. It doesn't check whether the cited wording supports each claim.
-   If a check fails, code asks the answer model to repair the draft, and tells it why. A draft
-   gets up to two repairs. If the draft still fails after the last one, DeployDesk
-   **declines**: it says that it can't answer, and why.
+   If a check fails and the draft has a repair left, code asks the answer model to repair the
+   draft, and tells it why. By default, a draft gets up to two repairs. If the draft still fails
+   when none is left, DeployDesk **declines**: it says that it can't answer, and why.
 5. **Answer review (optional).** If **answer review** is on, a second language model, the
    **answer-review model**, reads the checked answer before it goes out. That model can accept
-   the answer or ask for one revision. If it finds the evidence isn't enough, DeployDesk
-   declines.
-   - The answer-review model reads a question's answer at most
-     twice. If it doesn't accept the second one, DeployDesk declines instead of
-     revising again.
+   the answer or ask for a revision, at most one by default. If it finds the evidence isn't
+   enough, DeployDesk declines.
+   - The answer-review model reads each draft that passes the check. When no revision is left,
+     DeployDesk declines a draft that it doesn't accept. By default, that is the second draft.
    - If DeployDesk can't reach the answer-review model, or can't use its reply, the checked answer
      goes out without answer review.
    - Answer review is off by default.
@@ -410,20 +409,24 @@ flowchart LR
   chunks support each claim.
 - **Look up the account, or search the policies.** Every look-up and every search goes back to
   planning. When an account look-up fails, the reason goes back in place of a record. DeployDesk
-  doesn't try a failed look-up again, and the look-up still counts. Searches and account look-ups
-  share one limit: DeployDesk does **at most three look-ups per question.** DeployDesk declines a
-  question that would need a fourth. The prompt tells the answer model not to guess the account
+  doesn't try a failed look-up again, and the look-up still counts. By default, DeployDesk does
+  **at most three look-ups per question**, and declines a question that would need one more. A
+  question searches at most once, so the search counts toward no limit. The look-ups, the repairs and the
+  revisions each have a limit that is a setting, listed in the
+  [settings reference](docs/reference.md#settings-reference). The prompt tells the answer model not to guess the account
   facts of a record that a look-up didn't find.
 - **Write a draft.** The answer model writes an answer from the question and the evidence. In
   the draft, it can say that a person must answer.
 - **Check the result.** Code, not a model, checks the draft. Every source that the draft cites
   must be one that DeployDesk found. A draft that doesn't hand off must cite at least one. If
   the model's output is unreadable, or its citations fail, the check asks for a repair and gives
-  the reason. A draft gets up to two repairs. For a reply that was cut off, the check asks again
-  with a larger limit and no reason. That takes the place of a repair, at most once for each
-  question. Repairs do not count against the three look-ups.
+  the reason, while the draft has one left. By default, a draft gets up to two repairs, and each
+  revision is a draft too. If a reply was cut off and the draft has a repair left, the check asks
+  again with a larger limit and no reason. That takes the place of a repair, at most once for each
+  question. Repairs don't count toward the look-up limit.
 - **Review, if switched on.** A second model reads every checked draft, including one that hands
-  off. It can accept the draft or ask for one revision, which goes back to drafting. If it finds
+  off. It can accept the draft or ask for a revision, which goes back to drafting. By default, a
+  question gets at most one revision. If it finds
   the evidence isn't enough, DeployDesk declines. With review off, a
   checked draft goes straight out. If answer review fails or can't start, the checked draft goes
   out without it.
@@ -434,8 +437,8 @@ flowchart LR
     It declines when:
     - the question is blank;
     - every look-up failed, or the search found no chunks;
-    - a question would need a fourth look-up;
-    - the draft still fails its check after the last repair, or a call to the answer model fails;
+    - a question would need more look-ups than its limit allows;
+    - the draft still fails its check with no repair left, or a call to the answer model fails;
     - answer review finds the evidence isn't enough, or asks for a revision when none is left;
     - no time is left to start a draft or a repair.
   - Code hands off at once, with no answer review, only at the first step: a request for a change,
@@ -444,8 +447,8 @@ flowchart LR
 To stay readable, the picture leaves out:
 
 - review's return arrow, and the check's repairs;
-- the decline when a question would need a fourth look-up or search, which takes the arrow
-  "Every look-up failed, or no chunks";
+- the decline when a question would need more look-ups than its limit allows, which takes the
+  arrow "Every look-up failed, or no chunks";
 - the decline when the answer model's call for a draft fails, or no time is left to start it;
 - the decline when no time is left for a repair, which takes the arrow "Draft still fails";
 - a checked draft that goes out without answer review, because review failed or couldn't start,

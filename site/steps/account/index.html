@@ -272,7 +272,8 @@
                 <li class="stop">
                   <div class="stop-text">
                     <h4>The record goes back to planning</h4>
-                    <p>The look-up counts as one of the question's 3 look-ups and searches.</p>
+                    <p>The look-up counts toward the question's limit on look-ups. By default a question gets at most <span data-limit="look-ups">3</span>.</p>
+                    <p><a href="/cost/#limits">“Limits and cost” shows the setting for this limit</a></p>
                   </div>
                   <div class="stop-draw stack gap-s-1 needs-script">
                     <p class="way" data-way></p>
@@ -388,7 +389,7 @@
               </figure>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>The reason goes back to Plan the next step, in place of a record. The look-up isn't tried again, and it counts as one of the question's 3 look-ups and searches. What follows depends on the question's other look-ups:</p>
+                <p>The reason goes back to Plan the next step, in place of a record. The look-up isn't tried again, and it counts toward the question's limit on look-ups. What follows depends on the question's other look-ups:</p>
                 <ul>
                   <li>When no look-up found a record, DeployDesk declines: it says that it can't answer, and why. It makes no search and calls no model. So no model guesses the account facts that the look-up didn't find.</li>
                   <li>When at least one look-up found a record, the question goes on: Plan the next step decides what comes next. If the checked draft goes out, its reply names each look-up that failed.</li>

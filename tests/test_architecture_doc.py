@@ -374,14 +374,14 @@ def test_architecture_doc_glosses_every_router_destination(
 
 
 def test_architecture_doc_explains_how_each_node_decides() -> None:
-    """Distinguish Python planning and citation checks from model drafting and review."""
+    """Check that the node descriptions name the code checks and the repair setting."""
 
     section = " ".join(_section(_doc_text(), "Answering a question").split())
     for claim in (
         "does not call a planning model",
         "Each citation must name a chunk that the search returned",
         "These checks do not prove that the cited chunks support the answer",
-        "`max_parse_attempts`",
+        "`MAX_REPAIRS`",
     ):
         assert claim in section
 

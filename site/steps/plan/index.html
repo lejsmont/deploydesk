@@ -116,7 +116,7 @@
                 <ul>
                   <li>every look-up failed;</li>
                   <li>the search found no chunks;</li>
-                  <li>the next look-up or search would be the fourth.</li>
+                  <li>the question needs a look-up past its limit.</li>
                 </ul>
               </div>
             </div>
@@ -206,17 +206,19 @@
             </ol>
           </figure>
 
-          <!-- The limit. The three slots are the limit: the script counts them, so a pass's
-               card says "of 3" from this drawing's own slots. -->
+          <!-- The limit on look-ups, as the code sets it by default. The script counts the
+               slots of the template "limit", so a pass's card says "of 3" from them. A test
+               holds those slots, and the number marked data-limit, to the code's default. -->
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
-              <h3>Look-ups and searches share one limit</h3>
-              <p>A question gets at most 3 look-ups and searches in all. A look-up that failed counts, and so does a search that found no chunks. Rules 1 and 3 check the limit before they act. If the next one would be the fourth, the step declines. The limit means no question can keep looking things up without end.</p>
+              <h3>A question's look-ups have a limit</h3>
+              <p>By default, a question gets at most <span data-limit="look-ups">3</span> look-ups. A look-up that failed counts. The search doesn't count, because a question searches at most once. Rule 1 checks the limit before it acts. If the look-up would be past the limit, the step declines. The limit means no question can keep looking things up without end.</p>
+              <p><a href="/cost/#limits">“Limits and cost” shows the setting for this limit</a></p>
             </figcaption>
             <div class="flow">
               <p class="tally" role="img" aria-label="Three filled slots, then a fourth slot with a cross on it."><i class="on"></i><i class="on"></i><i class="on"></i><i class="over"></i></p>
-              <p class="way"><span class="way-label">It would be the fourth</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+              <p class="way"><span class="way-label">One more look-up is due</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
             </div>
             <p class="note">The reply reads: “I can't answer this question. It needs more look-ups than the limit allows. A billing specialist must answer it.” A billing specialist is the person who answers a handed-off question.</p>
           </figure>
@@ -228,12 +230,12 @@
                - in the list marked data-passes: one item for each time the step ran, marked
                  data-pass with the number of that pass. Each has data-arrow, the arrow the
                  question took out of that pass, data-step, the step it led to, and
-                 data-used, the look-ups and searches finished before it;
+                 data-used, the look-ups finished before it;
                - in a pass, data-rule-state on each rule: "passed", "decided" or "unreached".
                  The rule that decided has data-rule-arrow, the arrow it leads to, and, when
                  two rules lead to one arrow, data-rule-after: the arrow into the pass;
                - data-pass-rows: the same passes as a table's rows, each marked data-pass;
-               - data-used-in-all: the look-ups and searches the question used. -->
+               - data-used-in-all: the look-ups the question made. -->
           <div class="stack gap-s3">
             <section class="step stack gap-s2" id="question-1" aria-labelledby="question-1-title">
               <h3 class="step-title" id="question-1-title"><span class="letter">Question 1</span> A question that needs a look-up</h3>
@@ -252,12 +254,12 @@
                   </ul>
                 </div>
                 <ol class="grid grid-half bare needs-script" role="list" data-passes></ol>
-                <p class="meter needs-script" data-used-in-all>Look-ups and searches this question used: <b data-field="used"></b> of <span data-field="most"></span> <span class="slots" data-slots aria-hidden="true"></span></p>
+                <p class="meter needs-script" data-used-in-all>Look-ups this question made: <b data-field="used"></b> of <span data-field="most"></span> <span class="slots" data-slots aria-hidden="true"></span></p>
                 <details class="as-table needs-script">
                   <summary>Read this picture as a table</summary>
                   <table>
                     <caption>What the step chose each time it ran</caption>
-                    <thead><tr><th scope="col">Pass</th><th scope="col">Look-ups and searches so far</th><th scope="col">The rule that decided</th><th scope="col">The next step</th><th scope="col">Took</th></tr></thead>
+                    <thead><tr><th scope="col">Pass</th><th scope="col">Look-ups so far</th><th scope="col">The rule that decided</th><th scope="col">The next step</th><th scope="col">Took</th></tr></thead>
                     <tbody data-pass-rows></tbody>
                   </table>
                 </details>
@@ -278,12 +280,12 @@
                   <blockquote class="box question" data-question></blockquote>
                 </div>
                 <ol class="grid grid-half bare needs-script" role="list" data-passes></ol>
-                <p class="meter needs-script" data-used-in-all>Look-ups and searches this question used: <b data-field="used"></b> of <span data-field="most"></span> <span class="slots" data-slots aria-hidden="true"></span></p>
+                <p class="meter needs-script" data-used-in-all>Look-ups this question made: <b data-field="used"></b> of <span data-field="most"></span> <span class="slots" data-slots aria-hidden="true"></span></p>
                 <details class="as-table needs-script">
                   <summary>Read this picture as a table</summary>
                   <table>
                     <caption>What the step chose each time it ran</caption>
-                    <thead><tr><th scope="col">Pass</th><th scope="col">Look-ups and searches so far</th><th scope="col">The rule that decided</th><th scope="col">The next step</th><th scope="col">Took</th></tr></thead>
+                    <thead><tr><th scope="col">Pass</th><th scope="col">Look-ups so far</th><th scope="col">The rule that decided</th><th scope="col">The next step</th><th scope="col">Took</th></tr></thead>
                     <tbody data-pass-rows></tbody>
                   </table>
                 </details>
@@ -302,18 +304,18 @@
                rule 4 a search. The script marks the rule that decided, and the rules before
                and after it, with the words of "verdicts". A rule's detail shows only when
                that rule decided.
-               The line marked data-rule-limit is the limit, which rules 1 and 3 check. When
-               the limit decided, a recording doesn't say which of the two rules met it. So
-               the script then shows that line alone, and leaves it out of every other pass.
-               "limit" holds one slot for each look-up or search a question may make.
+               The line marked data-rule-limit is the limit, which rule 1 checks before it
+               acts. When the limit decided, no rule acted. So the script then shows that
+               line alone, and leaves it out of every other pass.
+               "limit" holds one slot for each look-up a question may make by default.
                "path" is the path a question took, the same path as a table, and the facts of
                its recording. -->
           <template data-template="pass">
             <li class="box card stack gap-s-1 pass" data-pass>
               <h5>Pass <span data-field="pass"></span></h5>
-              <p class="meter">Look-ups and searches so far: <b data-field="used"></b> of <span data-field="most"></span> <span class="slots" data-slots aria-hidden="true"></span></p>
+              <p class="meter">Look-ups so far: <b data-field="used"></b> of <span data-field="most"></span> <span class="slots" data-slots aria-hidden="true"></span></p>
               <ol class="bare rules" role="list">
-                <li data-rule data-rule-limit data-rule-arrow="fourth-look-up"><span class="rule-says"><b class="rule-name">The limit</b> A look-up or the search is due, and it would be the fourth.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>The reason in the reply: <span data-slot="detail"></span></span></li>
+                <li data-rule data-rule-limit data-rule-arrow="fourth-look-up"><span class="rule-says"><b class="rule-name">The limit</b> A look-up is due, and it would be past the limit.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>The reason in the reply: <span data-slot="detail"></span></span></li>
                 <li data-rule data-rule-arrow="plan-account"><span class="rule-says"><b class="rule-name">Rule 1</b> A look-up the question needs hasn't run.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>Look-up: <span data-slot="detail"></span></span></li>
                 <li data-rule data-rule-arrow="plan-decline" data-rule-after="account-plan"><span class="rule-says"><b class="rule-name">Rule 2</b> Every look-up has run, and none found a record.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>The reason in the reply: <span data-slot="detail"></span></span></li>
                 <li data-rule data-rule-arrow="plan-search"><span class="rule-says"><b class="rule-name">Rule 3</b> No search has run yet.</span> <span class="rule-verdict" data-slot="verdict"></span> <span class="rule-detail" data-detail hidden>Added to the search: <span class="data" data-slot="detail"></span></span></li>
@@ -335,7 +337,7 @@
             <span class="way-label" data-arrow="plan-search">No search yet</span>
             <span class="way-label" data-arrow="plan-draft">Search done</span>
             <span class="way-label" data-arrow="plan-decline">Every look-up failed, or no chunks</span>
-            <span class="way-label" data-arrow="fourth-look-up">A fourth look-up or search is due</span>
+            <span class="way-label" data-arrow="fourth-look-up">A look-up past the limit is due</span>
           </template>
           <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
           <template data-template="path">
@@ -357,17 +359,18 @@
           <h2 id="wrong-title">What can go wrong, and what DeployDesk does then</h2>
           <div class="stack gap-s3">
             <article class="stack gap-s0 case">
-              <h3>A question needs a fourth look-up or search</h3>
+              <h3>A question needs more look-ups than its limit allows</h3>
               <figure class="picture stack gap-s0">
                 <figcaption class="stack gap-s-3">
                   <p class="tag">Illustration</p>
-                  <p>Rule 1 makes one look-up for each id it finds. A question that names three customer ids, with the word “plan”, makes 3 look-ups. When at least one of them finds a record, the search would then be the fourth. No recording holds such a question, so this picture is drawn, not recorded.</p>
+                  <p>Rule 1 makes one look-up for each id it finds. A question that names four customer ids, with the word “plan”, needs 4 look-ups. With the default limit, 3 of them run. The fourth doesn't, and neither does the search. No recording holds such a question, so this picture is drawn, not recorded.</p>
+                  <p>A question that names three customer ids stays inside the default limit: after its 3 look-ups, the search still runs, unless all 3 failed.</p>
                 </figcaption>
                 <ol class="bare tally-list" role="list">
                   <li><i class="on" aria-hidden="true"></i> A look-up</li>
                   <li><i class="on" aria-hidden="true"></i> A look-up</li>
                   <li><i class="on" aria-hidden="true"></i> A look-up</li>
-                  <li><i class="over" aria-hidden="true"></i> The search, which doesn't run</li>
+                  <li><i class="over" aria-hidden="true"></i> A fourth look-up, which doesn't run</li>
                 </ol>
               </figure>
               <div class="stack gap-s-1 response">
@@ -391,7 +394,7 @@
               <p>This step doesn't read the chunks. Once a search has found at least one, it asks for a draft.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>After the draft, a later step, Check the result, looks for missing evidence. That is a draft that doesn't hand off and cites no chunk, or a draft that cites a chunk DeployDesk didn't find. When it finds such a draft, the answer model is asked to fix it, and told why, at most twice. If evidence is still missing after that, DeployDesk declines: it says it can't answer, and why. The question doesn't come back to this step.</p>
+                <p>After the draft, a later step, Check the result, looks for missing evidence. That is a draft that doesn't hand off and cites no chunk, or a draft that cites a chunk DeployDesk didn't find. When it finds such a draft, and the draft has a repair left, the answer model is asked to fix it, and told why. If evidence is still missing when no repair is left, DeployDesk declines: it says it can't answer, and why. The question doesn't come back to this step.</p>
               </div>
             </article>
           </div>

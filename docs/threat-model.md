@@ -443,8 +443,8 @@ What stays open:
 Controls:
 
 - **Citations checked while DeployDesk answers.** Each citation must name a chunk that the
-  search returned. A draft that fails gets up to two repairs, and each is told what failed. When
-  evidence is still missing after the last repair, DeployDesk declines:
+  search returned. A draft that fails gets up to two repairs by default, and each is told what
+  failed. When evidence is still missing and no repair is left, DeployDesk declines:
   [validator](../src/deploydesk/answer.py),
   [`test_answer_with_trace_rejects_citations_not_present_in_retrieved_context`](../tests/test_answer.py),
   [`test_after_the_last_repair`](../tests/test_step_events.py),
@@ -477,11 +477,15 @@ Controls:
   `RATE_LIMIT_WINDOW_SECONDS`. A request over it gets status 429 and a `Retry-After` header:
   [`test_post_query_rate_limit_returns_retry_after_for_authenticated_key`](../tests/test_app.py),
   [`test_per_key_rate_limiter_allows_request_after_window_expires`](../tests/test_auth.py).
-- **Limits for each question:** at most 3 searches or look-ups, 2 drafts with up to 2 repairs
-  each, and 2 answer-review calls. The second draft is a revision, which only answer review asks
-  for:
+- **Limits for each question:** by default, 1 search, at most 3 look-ups, 2 drafts with up to 2
+  repairs each, and 2 answer-review calls. The second draft is a revision, which only answer
+  review asks for. The limits on look-ups, repairs and revisions are each a setting with a
+  ceiling. At the ceilings'
+  defaults, a question makes at most 15 model calls, and a value above a ceiling stops the
+  question:
   [`test_answer_graph_stops_before_second_selected_tool_at_action_limit`](../tests/test_answer.py),
-  [`test_second_review_declines_after_two_drafts_each_with_two_repairs`](../tests/test_answer_review.py).
+  [`test_second_review_declines_after_two_drafts_each_with_two_repairs`](../tests/test_answer_review.py),
+  [`test_answer_limit_settings_respect_default_and_configured_ceilings`](../tests/test_config.py).
 - **A time budget for each question,** 120 seconds by default (`REQUEST_DEADLINE_SECONDS`). Before
   each model call, code checks that the call's timeout allowance, with retries, fits in the time
   left. If a draft or repair call doesn't fit, DeployDesk declines:

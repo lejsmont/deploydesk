@@ -153,10 +153,10 @@
                 <ul>
                   <li>No look-up found a record. The reason is one sentence for each look-up, such as “I found no record for <span class="chip alt">the id</span>.”</li>
                   <li>The search found no chunks: “The policy search found nothing for it.”</li>
-                  <li>The next look-up or search would be the fourth: “It needs more look-ups than the limit allows.”</li>
+                  <li>The question needs a look-up past its limit: “It needs more look-ups than the limit allows.”</li>
                 </ul>
                 <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="plan">Plan the next step</span><span class="way-label">Every look-up failed, or no chunks</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
-                <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="plan">Plan the next step</span><span class="way-label">A fourth look-up or search is due</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="plan">Plan the next step</span><span class="way-label">A look-up past the limit is due</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
                 <p><a href="/steps/plan/">The deep dive “Plan the next step” shows its rules and the limit</a></p>
               </div>
               <div class="box card stack gap-s-1">
@@ -179,7 +179,7 @@
                   <path class="ink" d="M34 22h8"/><rect class="faint" x="42" y="15" width="18" height="14"/>
                 </svg>
                 <h4>A reply still fails its check</h4>
-                <p>When a reply fails a check, Check the result asks the answer model to repair it, and gives the reason. A draft gets up to <span data-limit="repairs">2</span> repairs. The question declines when a reply still fails and no repair is left for it, in one of four ways:</p>
+                <p>When a reply fails a check and the draft has a repair left, Check the result asks the answer model to repair it, and gives the reason. By default a draft gets up to <span data-limit="repairs">2</span> repairs. The question declines when a reply fails and no repair is left for it, in one of four ways:</p>
                 <ul>
                   <li>It can't be read: “The answer model's reply couldn't be read.”</li>
                   <li>It cites a chunk that DeployDesk didn't find: “My draft cited policy text that the search didn't find.”</li>
@@ -191,6 +191,7 @@
                 <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="check">Check the result</span><span class="way-label">Draft still fails</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
                 <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="check">Check the result</span><span class="way-label">No time left to start a repair</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
                 <p><a href="/steps/check/#wrong">The deep dive “Check the result” shows the repairs</a></p>
+                <p><a href="/cost/#limits">“Limits and cost” shows the setting for the repairs</a></p>
               </div>
               <div class="box card stack gap-s-1">
                 <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Two pages, each with a cross on it.">
@@ -341,7 +342,7 @@
           <template data-template="ways">
             <span class="way-label" data-arrow="blank-question">The question is blank</span>
             <span class="way-label" data-arrow="plan-decline">Every look-up failed, or no chunks</span>
-            <span class="way-label" data-arrow="fourth-look-up">A fourth look-up or search is due</span>
+            <span class="way-label" data-arrow="fourth-look-up">A look-up past the limit is due</span>
             <span class="way-label" data-arrow="draft-decline">The call failed, or no time was left to start it</span>
             <span class="way-label" data-arrow="check-decline">Draft still fails</span>
             <span class="way-label" data-arrow="no-time-left">No time left to start a repair</span>

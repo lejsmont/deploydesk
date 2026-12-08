@@ -16,7 +16,8 @@
     "setting": "MAX_LOOK_UPS",
     "ceiling": {
       "value": 10,
-      "setting": "MAX_LOOK_UPS_CEILING"
+      "setting": "MAX_LOOK_UPS_CEILING",
+      "error": "MAX_LOOK_UPS is 11, above MAX_LOOK_UPS_CEILING (10)"
     }
   },
   "max_repairs": {
@@ -24,7 +25,8 @@
     "setting": "MAX_REPAIRS",
     "ceiling": {
       "value": 3,
-      "setting": "MAX_REPAIRS_CEILING"
+      "setting": "MAX_REPAIRS_CEILING",
+      "error": "MAX_REPAIRS is 4, above MAX_REPAIRS_CEILING (3)"
     }
   },
   "max_revisions": {
@@ -32,7 +34,8 @@
     "setting": "MAX_REVISIONS",
     "ceiling": {
       "value": 2,
-      "setting": "MAX_REVISIONS_CEILING"
+      "setting": "MAX_REVISIONS_CEILING",
+      "error": "MAX_REVISIONS is 3, above MAX_REVISIONS_CEILING (2)"
     }
   }
 }

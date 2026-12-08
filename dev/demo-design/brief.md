@@ -11,9 +11,11 @@ after the proofread of "How DeployDesk is tested". The same day it added "How De
 built" to the site map, with the person's approval. On 2026-12-03, after that page's proofread,
 it rewrote the page's row in the site map, with the person's approval. On 2026-12-04 it added
 "Limits and cost" to the site map, with the person's approval. On 2026-12-05, after that page's
-statement check, it rewrote three phrases in the page's row, with the person's approval.
+statement check, it rewrote three phrases in the page's row, with the person's approval. On
+2026-12-08, after F2's statement check, it rewrote that row's list of limits, the meaning of
+"decline", and the list of ways that code hands a question off, with the person's approval.
 
-- Approved by the person on: 2026-12-05. First approved on 2026-11-11.
+- Approved by the person on: 2026-12-08. First approved on 2026-11-11.
 
 ## What the site is for
 
@@ -133,8 +135,9 @@ Three of them need a gloss:
 
 - **answer review**, box 7: the optional step where a second language model, the answer-review
   model, reads each draft before it goes out;
-- **decline**, box 9: DeployDesk says it can't answer, because it found no evidence, ran out of
-  time before a model call, or answer review didn't accept a draft and no try remains;
+- **decline**, box 9: DeployDesk says it can't answer, and why. For example, it found no policy
+  evidence, couldn't read the account record, got no readable reply from the answer model, or
+  ran out of time or tries;
 - **ticket request**, box 11: a request to create a ticket, saved until a billing specialist
   decides.
 
@@ -144,12 +147,10 @@ boxes need 10 pages. It explains each way that code hands a question off, as the
 
 - a request for a change that DeployDesk recognizes: it saves a ticket request, which a billing
   specialist approves or rejects, and hands the question off at once;
-- a blank question, a question that asks for a tool DeployDesk doesn't have, or a request for a
-  change hidden in encoded text, which the first step hands off;
-- a question that would need a fourth look-up;
-- an account look-up that fails;
-- an answer model reply that is still unusable after its repair, or an answer model call that
-  fails.
+- a question that asks for a tool DeployDesk doesn't have, or a request for a change hidden in
+  encoded text, which the first step hands off at once.
+
+Every other way that code ends a question is a decline, and "Decline" explains each one.
 
 The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 
@@ -164,7 +165,7 @@ The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 | Fixtures | The sample account records: subscriptions, invoices, the ticket template and the records that make a look-up fail |
 | How DeployDesk is tested | How DeployDesk's answers are checked: why they are tested, the frozen 53 eval questions and their answer keys, the reference run, and what none of these checks can show. In a few sentences each, with a link, it says that the prompt loop's retest uses the same questions, and tells the one tradeoff. Each figure names its date and its report, by the name of the report's file without its ending, and its answer model when one was used. The reports are in the private repository, so the page names them and doesn't link to them |
 | How DeployDesk is built | One diagram of the parts inside the web service, each with the technologies it uses, and a note on how the code is checked. For an engineer who will go on to read the code. The menu leads to it |
-| Limits and cost | For a visitor who asks what one question costs, and what stops a runaway run. It shows the limits on one question, from `site/data/limits.json`: the time allowed, the wait and the retries for each model call, the searches, look-ups and drafts allowed, and the repairs for each draft. Each limit shows its setting and its default, or that the code sets it. For each recorded question, it counts the model calls by purpose, and gives the run's time and cost from the recording's own events and prices. Each line of prices names the model and the date of the recording. For answer review's time and cost on the question sets, it links to "Review, if switched on". The menu leads to it, and so do the home page's player, "Review, if switched on" and "How DeployDesk is built" |
+| Limits and cost | For a visitor who asks what one question costs, and what stops a runaway run. It shows the limits on one question, from `site/data/limits.json`: the time allowed, the wait for each try and the retries for each model call, the look-ups and revisions allowed, and the repairs for each draft. Each limit shows its setting and its default, or that the code sets it, and its setting's ceiling when it has one. For each recorded question, it counts the model calls by purpose, and gives the run's time and cost from the recording's own events and prices. Each line of prices names the model and the date of the recording. For answer review's time and cost on the question sets, it links to "Review, if switched on". The menu leads to it, and so do the home page's player, "Review, if switched on" and "How DeployDesk is built" |
 | Live mode | Entering a code, choosing a question, typing a question, the answer review switch, the allowance left, and live mode switched off |
 
 ### How a visitor moves around

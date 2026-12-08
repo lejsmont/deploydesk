@@ -82,7 +82,7 @@ id = "account"
 name = "Look up the account"
 kind = "work"
 states = ["waiting", "running", "done"]
-does = "Reads one customer's subscription or one invoice from the account records. Look-ups and searches share one limit: at most three for each question."
+does = "Reads one customer's subscription or one invoice from the account records. By default, a question gets at most three look-ups."
 
 [[step]]
 id = "search"
@@ -103,7 +103,7 @@ id = "check"
 name = "Check the result"
 kind = "check"
 states = ["waiting", "running", "done"]
-does = "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for up to two repairs."
+does = "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. By default, it can ask the answer model for up to two repairs for each draft."
 
 [[step]]
 id = "review"
@@ -111,7 +111,7 @@ name = "Review, if switched on"
 kind = "check"
 optional = true
 states = ["waiting", "running", "done", "skipped"]
-does = "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for one revision. If it says the evidence isn't enough, DeployDesk declines. When it is off, the draft goes straight out."
+does = "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines. When it is off, the draft goes straight out."
 
 [[step]]
 id = "answer"
@@ -253,7 +253,7 @@ id = "check-decline"
 from = "check"
 to = "decline"
 label = "Draft still fails"
-taken_when = "After the draft's last repair, the reply still cites a chunk that DeployDesk didn't find, cites none without handing off, or can't be read. Or a reply is cut off again with no larger reply left, or a repair call fails."
+taken_when = "No repair is left, and the reply cites a chunk that DeployDesk didn't find, cites none without handing off, or can't be read. Or a reply is cut off with no larger reply or repair left, or a repair call fails."
 carries = "The reason for the decline."
 
 # ---------------------------------------------------------------------------------------------
@@ -267,7 +267,7 @@ readme = "review's return arrow, and the check's repairs"
 from = "review"
 to = "draft"
 shown_as = "arrow"
-taken_when = "On its first reading only, answer review asks for one revision."
+taken_when = "Answer review asks for a revision while the question has one left. By default, that is its first reading only."
 carries = "Answer review's notes for the revision."
 
 [[path]]
@@ -276,7 +276,7 @@ readme = "review's return arrow, and the check's repairs"
 from = "check"
 to = "check"
 shown_as = "loop"
-taken_when = "The answer model's reply is unreadable, cites a chunk that DeployDesk didn't find, or cites none without handing off. The check asks the answer model for a repair, with its reason, at most twice for each draft. For a reply that was cut off, the check asks again with a larger reply limit and no reason. That takes the place of a repair, at most once for each question."
+taken_when = "The answer model's reply is unreadable, cites a chunk that DeployDesk didn't find, or cites none without handing off. While the draft has a repair left, the check asks the answer model for one, with its reason. By default, a draft gets two. For a reply that was cut off, the check asks again with a larger reply limit and no reason. That takes the place of a repair, at most once for each question."
 carries = "The draft's prompt, the reply to repair and the check's reason, sent back to the answer model. After a cut-off reply, the draft's prompt alone."
 
 [[path]]
@@ -304,11 +304,11 @@ carries = "The reason for the decline. No ticket request is saved."
 
 [[path]]
 id = "fourth-look-up"
-readme = "the decline when a question would need a fourth look-up or search, which takes the arrow \"Every look-up failed, or no chunks\""
+readme = "the decline when a question would need more look-ups than its limit allows, which takes the arrow \"Every look-up failed, or no chunks\""
 from = "plan"
 to = "decline"
 shown_as = "arrow plan-decline"
-taken_when = "The next look-up or search would be the fourth, and DeployDesk does at most three."
+taken_when = "The next look-up would be past the question's limit: by default, the fourth."
 carries = "The reason for the decline: the look-up limit."
 
 [[path]]

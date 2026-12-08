@@ -233,15 +233,24 @@ def _expected_limits() -> dict[str, dict[str, object]]:
         "llm_max_retries": {"value": timeouts.max_retries, "setting": "LLM_MAX_RETRIES"},
         "max_look_ups": {
             "value": config.DEFAULT_MAX_LOOK_UPS, "setting": "MAX_LOOK_UPS",
-            "ceiling": {"value": config.DEFAULT_MAX_LOOK_UPS_CEILING, "setting": "MAX_LOOK_UPS_CEILING"},
+            "ceiling": {
+                "value": config.DEFAULT_MAX_LOOK_UPS_CEILING, "setting": "MAX_LOOK_UPS_CEILING",
+                "error": "MAX_LOOK_UPS is 11, above MAX_LOOK_UPS_CEILING (10)",
+            },
         },
         "max_repairs": {
             "value": config.DEFAULT_MAX_REPAIRS, "setting": "MAX_REPAIRS",
-            "ceiling": {"value": config.DEFAULT_MAX_REPAIRS_CEILING, "setting": "MAX_REPAIRS_CEILING"},
+            "ceiling": {
+                "value": config.DEFAULT_MAX_REPAIRS_CEILING, "setting": "MAX_REPAIRS_CEILING",
+                "error": "MAX_REPAIRS is 4, above MAX_REPAIRS_CEILING (3)",
+            },
         },
         "max_revisions": {
             "value": config.DEFAULT_MAX_REVISIONS, "setting": "MAX_REVISIONS",
-            "ceiling": {"value": config.DEFAULT_MAX_REVISIONS_CEILING, "setting": "MAX_REVISIONS_CEILING"},
+            "ceiling": {
+                "value": config.DEFAULT_MAX_REVISIONS_CEILING, "setting": "MAX_REVISIONS_CEILING",
+                "error": "MAX_REVISIONS is 3, above MAX_REVISIONS_CEILING (2)",
+            },
         },
     }
 
@@ -259,7 +268,7 @@ def configured_limits(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_export_writes_the_codes_limits(tmp_path: Path, recordings: Path) -> None:
-    """Keep the order and number types of the limits that the page reads."""
+    """Keep the limits' order, number types and exact ceiling errors in the export."""
 
     export_demo_data(tmp_path, recordings_dir=recordings)
 

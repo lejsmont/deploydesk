@@ -4096,3 +4096,24 @@ full run takes 0.09 s.
 **A Makefile change needs a search of the tests first.**
 `test_makefile_exposes_definition_of_done_targets` holds each target's command word for word. The
 `--no-cache` change missed it, and the next CI run failed on it.
+
+## 2026-12-08 — Look-ups, repairs and revisions each get a setting
+
+F2 makes three limits on one question into settings, each with a ceiling that is a setting too:
+`MAX_LOOK_UPS`, `MAX_REPAIRS` and `MAX_REVISIONS`.
+[ADR-0060](docs/adr/0060-limits-on-one-question-are-settings.md) records why. Only look-ups count
+toward the look-up limit now, so a question with three look-ups still searches, unless every
+look-up failed.
+
+**The reason for the old limit had expired.** A comment said that three steps kept the loop
+under LangGraph's limit on steps. LangGraph 1.2.12 allows 10,007 by default, and the repairs run
+inside one step. A `# why:` that names a library's limit must also name the library's version.
+
+**`make diagrams` reads only files that Git tracks.** It passed with 60 of 60 while Git didn't track the new
+ADR yet. Checked on their own, the ADR's diagrams failed: a crossing, and a label too long.
+F1's new ADR had the same gap, and a line in Codex's brief covered it then. Run `node dev/skills/mermaid-c4/tools/verify.mjs <file>` on a new document before
+`git add`.
+
+**A page's limit marks need a test that reads them.** "Plan the next step" and "Look up the
+account" gained `data-limit` marks, but `STATED_LIMITS` didn't list those pages. So no test read
+those marks until the test listed them.

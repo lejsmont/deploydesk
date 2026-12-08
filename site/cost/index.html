@@ -56,8 +56,8 @@
              changes one of them.
            - An element marked data-limit is a box's row for one limit: the limit's name,
              marked data-limit-name, and beside it the lines that say where the limit is
-             set, then any detail. The limit named by data-unshown-limit is waiting for
-             page copy. Every other limit needs a row, or the script stops.
+             set, then any detail. Every limit in limits.json needs a row, or the script
+             stops.
              A row holds three such lines, each marked data-when-setting. The two
              marked "true" give the setting's name and the default value. The one marked
              "false" gives a value that only the code sets. The script keeps the lines
@@ -65,6 +65,16 @@
              So a limit that gains a setting in limits.json shows it with no edit here.
              Each line's value is the limit's own, or the sum that the picture shows for
              it.
+             A row may hold two more lines, each marked data-when-ceiling, for a limit
+             whose setting has a ceiling in limits.json. One gives the name of the
+             ceiling's own setting, in data-ceiling-setting, and the other the ceiling's
+             default, in data-ceiling-value. The script takes both lines away when the
+             limit has no ceiling, and stops when a ceiling has no place in its row.
+           - data-ceilings-for names one limit or more, and stays only when one of them
+             has a ceiling. It holds a box's words on ceilings.
+           - data-ceiling-error names a limit. The script writes there the error that
+             limits.json holds for it: the one the code gives when that limit's setting is
+             one above its ceiling.
            - A browser check holds the word "default" to limits.json: in a row by its
              lines, and in a picture as a whole.
            Part 2: the list marked data-entries is empty here. The script adds one entry
@@ -74,7 +84,7 @@
           <h1 class="sign title-sign"><span class="face"><span class="body">Limits and cost</span></span></h1>
         </div>
 
-        <section class="part stack gap-s3" id="limits" aria-labelledby="limits-title" data-unshown-limit="max_revisions">
+        <section class="part stack gap-s3" id="limits" aria-labelledby="limits-title">
           <h2 id="limits-title">The time and repetition limits in DeployDesk's agentic loop</h2>
           <p class="lead">DeployDesk limits each question in two ways: in time, and in how often a step repeats.</p>
           <p class="fallback">This part needs the page's script, which draws both pictures and writes each limit's value and its setting from the site's data.</p>
@@ -89,6 +99,12 @@
                  try, marked data-line-part="wait". Where a call sits on its track is set in
                  the stylesheet, as a share of the part of the line it belongs in. No
                  recording supplies it.
+                 An example is marked data-lane. On its track, data-time-check marks the
+                 time check, data-call a call that starts, and data-no-call a call that
+                 can't. An example whose call starts is also marked data-needs-open: the
+                 script takes it away when a question's time equals what one call may
+                 need, because no call can then start on the line. A browser check holds
+                 each time check to the part of the line that its example belongs in.
                  A screen reader skips the shapes: the words beside them say what they
                  show. -->
             <figure class="picture stack gap-s0" data-picture="time">
@@ -110,17 +126,18 @@
                     </ul>
                   </div>
                 </div>
+                <p class="lanes-lead"><span class="time-check in-words" aria-hidden="true"></span>A time check comes before each model call.</p>
                 <ul class="lanes bare stack gap-s0" role="list">
-                  <li class="lane stack gap-s-3" data-lane="starts">
-                    <div class="track" aria-hidden="true"><span class="time-check"></span><span class="call"></span></div>
-                    <p><span class="time-check in-words" aria-hidden="true"></span>A time check comes before each model call. Here enough time is left, so the call starts.</p>
+                  <li class="lane stack gap-s-3" data-lane="starts" data-needs-open>
+                    <div class="track" aria-hidden="true"><span class="time-check" data-time-check></span><span class="call" data-call></span></div>
+                    <p>Here enough time is left, so the call starts.</p>
                   </li>
-                  <li class="lane stack gap-s-3" data-lane="runs-past">
-                    <div class="track" aria-hidden="true"><span class="time-check"></span><span class="call"></span></div>
+                  <li class="lane stack gap-s-3" data-lane="runs-past" data-needs-open>
+                    <div class="track" aria-hidden="true"><span class="time-check" data-time-check></span><span class="call" data-call></span></div>
                     <p>This call started in time. It can run past the end, because the clock doesn't stop a call that has started.</p>
                   </li>
                   <li class="lane stack gap-s-3" data-lane="cannot-start">
-                    <div class="track" aria-hidden="true"><span class="time-check"></span><span class="no-call"></span></div>
+                    <div class="track" aria-hidden="true"><span class="time-check" data-time-check></span><span class="no-call" data-no-call></span></div>
                     <p>Here too little time is left, so the call can't start.</p>
                     <ul>
                       <li>A call to the answer model: DeployDesk declines.</li>
@@ -205,8 +222,9 @@
                  The stylesheet draws each arrow, and sets the loop's words and its ways out
                  against it. A browser check measures that they touch, and that each way
                  out's arrow and its sign stand on one row.
-                 - "look-ups": out from "Plan the next step" to a look-up or a search, and
-                   back. Its way out stands beside the arrow.
+                 - "look-ups": out from "Plan the next step" to a look-up, and back. Its
+                   way out stands beside the arrow. The search has no loop, because a
+                   question searches at most once: the caption says so.
                  - "repair": out of "Check the result" and back into it. The line it
                    leaves by runs on down, past its way out.
                  - "revision": from under "Review, if switched on", up the lane at the
@@ -217,28 +235,29 @@
               <figcaption class="stack gap-s-3">
                 <p class="tag">Illustration</p>
                 <h3>The repetition limits: how often each step may repeat</h3>
-                <p data-by-default-for="max_look_ups max_repairs">The limits are the defaults.</p>
+                <p data-by-default-for="max_look_ups max_repairs max_revisions">The limits are the defaults.</p>
+                <p>The step “<span data-names-step="search">Search the policies</span>” has no loop here, because a question searches at most once.</p>
               </figcaption>
               <div class="loops">
                 <p class="at" data-row="plan"><span class="station" data-kind="plan" data-names-step="plan">Plan the next step</span></p>
                 <div class="loop" data-loop="look-ups">
                   <span class="arrow" data-loop-arrow aria-hidden="true"><span class="shaft"></span></span>
-                  <p data-loop-words>If an account record or the policies are still to be read: a look-up or a search. At most <b data-limit-value="max_look_ups"></b> in all.</p>
-                  <p class="way" data-loop-exit><span class="way-label">If the question would need one more</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
-                  <p class="chips"><span class="station" data-kind="work" data-names-step="account">Look up the account</span> <span class="station" data-kind="work" data-names-step="search">Search the policies</span></p>
+                  <p data-loop-words>If an account record is still to be read: a look-up. At most <b data-limit-value="max_look_ups"></b> for each question.</p>
+                  <p class="way" data-loop-exit><span class="way-label">If the question needs one more look-up</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
+                  <p class="chips"><span class="station" data-kind="work" data-names-step="account">Look up the account</span></p>
                 </div>
                 <p class="at" data-row="draft"><span class="station" data-kind="work" data-names-step="draft">Write a draft</span></p>
                 <p class="at" data-row="check"><span class="station" data-kind="check" data-names-step="check">Check the result</span></p>
                 <div class="loop" data-loop="repair">
                   <span class="arrow" data-loop-arrow aria-hidden="true"><span class="turn"></span><span class="stem"></span></span>
-                  <p data-loop-words>If a reply fails the check: a repair. The answer model gets the evidence again, with its failed reply and the reason. At most <b data-limit-value="max_repairs"></b> for each draft.</p>
-                  <p class="way" data-loop-exit><span class="way-label">If the reply still fails after the last repair</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
+                  <p data-loop-words>If a reply fails the check, and the draft has a repair left: a repair. The answer model gets the evidence again, with its failed reply and the reason. At most <b data-limit-value="max_repairs"></b> for each draft.</p>
+                  <p class="way" data-loop-exit><span class="way-label">If a reply fails, and no repair is left</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
                 </div>
                 <p class="at" data-row="review"><span class="station" data-kind="check" data-names-step="review">Review, if switched on</span></p>
                 <div class="loop" data-loop="revision">
                   <span class="arrow" data-loop-arrow aria-hidden="true"><span class="branch"></span><span class="rise"></span><span class="arm"></span></span>
-                  <p data-loop-words>If answer review asks for changes: a revision, a new draft written with answer review's reason.<span class="visually-hidden"> This loop leads back to “<span data-names-step="draft">Write a draft</span>”.</span></p>
-                  <p class="way" data-loop-exit><span class="way-label">If answer review asks again</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
+                  <p data-loop-words>If answer review asks for changes, and a revision is left: a revision, a new draft written with answer review's reason. At most <b data-limit-value="max_revisions"></b> for each question.<span class="visually-hidden"> This loop leads back to “<span data-names-step="draft">Write a draft</span>”.</span></p>
+                  <p class="way" data-loop-exit><span class="way-label">If answer review asks for changes, and no revision is left</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
                 </div>
                 <p class="at" data-row="answer"><span class="station" data-kind="end" data-names-step="answer">Answer, or a handoff that the draft wrote</span></p>
               </div>
@@ -246,16 +265,29 @@
 
             <div class="box card limit-box" data-limit-box>
               <h4>The repetition limits: settings and detail</h4>
+              <div class="stack gap-s-2" data-ceilings-for="max_look_ups max_repairs max_revisions">
+                <p>Each of these three settings has a ceiling: the highest value that the setting may take. The ceiling catches a mistyped value, and it is a setting too.</p>
+                <ul>
+                  <li>A setting above its ceiling stops every question, before any search or model call. The web service answers with an error that names both settings, such as “<span class="data" data-ceiling-error="max_look_ups"></span>”.</li>
+                  <li>A setting may be zero, and so may a ceiling. Each row says what a limit of zero does.</li>
+                </ul>
+              </div>
               <div class="limit-row" data-limit="max_look_ups">
                 <div class="limit-head">
-                  <p class="limit-name" data-limit-name>Look-ups and searches</p>
+                  <p class="limit-name" data-limit-name>Look-ups for each question</p>
                   <div class="limit-lines meter">
                     <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
                     <p data-when-setting="true">Default: <span data-limit-value></span></p>
                     <p data-when-setting="false">In the code: <span data-limit-value></span></p>
+                    <p data-when-ceiling>Ceiling setting: <span class="data" data-ceiling-setting></span></p>
+                    <p data-when-ceiling>Ceiling default: <span data-ceiling-value></span></p>
                   </div>
                 </div>
-                <p>Look-ups and searches share this limit, so they change together. Without it, a question could repeat a step until the loop stopped with an error.</p>
+                <ul>
+                  <li>Only look-ups count toward this limit, and a look-up that fails counts too.</li>
+                  <li>The search doesn't count, because a question searches at most once. So a question that makes every look-up it is allowed still searches the policies, unless every look-up failed.</li>
+                  <li>At zero, DeployDesk declines any question that needs a look-up.</li>
+                </ul>
               </div>
               <div class="limit-row" data-limit="max_repairs">
                 <div class="limit-head">
@@ -264,19 +296,42 @@
                     <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
                     <p data-when-setting="true">Default: <span data-limit-value></span></p>
                     <p data-when-setting="false">In the code: <span data-limit-value></span></p>
+                    <p data-when-ceiling>Ceiling setting: <span class="data" data-ceiling-setting></span></p>
+                    <p data-when-ceiling>Ceiling default: <span data-ceiling-value></span></p>
                   </div>
                 </div>
-                <p>The check asks for a repair when a reply:</p>
+                <p>Each draft gets this many repairs. That holds for the first draft, and for each revision.</p>
+                <p>While the draft has a repair left, the check asks for one when a reply:</p>
                 <ul>
                   <li>can't be read;</li>
                   <li>cites a chunk that DeployDesk didn't find;</li>
                   <li>cites no chunk, and doesn't hand off.</li>
                 </ul>
-                <p>The repair gives the reason. When a reply is cut off at its length limit, the check asks again for a larger reply, in place of the draft's next repair. That happens at most once for each question.</p>
+                <p>The repair gives the reason.</p>
+                <p>A reply can also be cut off at its length limit. If the draft has a repair left, the check asks again for a larger reply, in place of that repair. That happens at most once for each question.</p>
+                <p>At zero, DeployDesk declines as soon as a reply fails the check or is cut off.</p>
+              </div>
+              <div class="limit-row" data-limit="max_revisions">
+                <div class="limit-head">
+                  <p class="limit-name" data-limit-name>Revisions for each question</p>
+                  <div class="limit-lines meter">
+                    <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
+                    <p data-when-setting="true">Default: <span data-limit-value></span></p>
+                    <p data-when-setting="false">In the code: <span data-limit-value></span></p>
+                    <p data-when-ceiling>Ceiling setting: <span class="data" data-ceiling-setting></span></p>
+                    <p data-when-ceiling>Ceiling default: <span data-ceiling-value></span></p>
+                  </div>
+                </div>
+                <ul>
+                  <li>Answer review may ask for a revision while the question has one left.</li>
+                  <li>Each revision is written from the draft that answer review has just read. Answer review then reads the revision, if it passes the check.</li>
+                  <li>When answer review asks for changes and no revision is left, DeployDesk declines. At zero, that is the first time it asks.</li>
+                </ul>
               </div>
               <ul class="limit-links">
-                <li><a href="/steps/plan/#rules">The deep dive “Plan the next step” shows the limit on look-ups and searches</a></li>
-                <li><a href="/steps/check/#wrong">The deep dive “Check the result” shows the repairs, and where a question goes after the last one</a></li>
+                <li><a href="/steps/plan/#rules">The deep dive “Plan the next step” shows the limit on look-ups</a></li>
+                <li><a href="/steps/check/#wrong">The deep dive “Check the result” shows the repairs, and where a question goes when none is left</a></li>
+                <li><a href="/steps/review/#works">The deep dive “Review, if switched on” shows the revisions</a></li>
               </ul>
             </div>
           </div>

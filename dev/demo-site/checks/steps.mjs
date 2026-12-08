@@ -11,7 +11,7 @@
  * - the way out of the page's step: the arrow taken and the step it led to;
  * - on "Read the question": the ticket request's action, its details and its id;
  * - on "Plan the next step": each pass's arrow, the step it led to, the rule marked as
- *   deciding it, and the look-ups and searches finished before it;
+ *   deciding it, and the look-ups finished before it;
  * - on "Look up the account": the look-up's id and outcome, each field of the record it
  *   returned, what the search added, the answer, and the count of records in each file;
  * - on "Write a draft": the chunks handed to the answer model, in order, the record that a
@@ -72,8 +72,13 @@ const CHUNK_ID = /[\w.-]+::chunk-\d+/g;
 // The recording's facts that an example shows under "This recording": the page's mark for
 // each, and what a problem calls it.
 const FACTS = [["data-run-date", "Recorded on"], ["data-run-model", "Answer model"], ["data-run-prompt", "Prompt version"], ["data-run-data", "Data version"]];
-// The steps whose runs count towards a question's limit of look-ups and searches.
-const COUNTED = ["account", "search"];
+// The step whose runs count towards a question's limit on look-ups.
+// why: only a look-up spends that limit, and a failed one does too. The search runs at
+// most once for each question, and no limit counts it. See `_plan_node` in src/deploydesk/answer.py.
+const COUNTED = ["account"];
+// The steps that fetch evidence, which "Hand off" counts for its worked example: a count
+// of what ran, and no limit.
+const FETCHES = ["account", "search"];
 // The label DeployDesk puts in front of the account facts it adds to a search.
 const FACTS_LABEL = /\n*Observed account facts:\s*/;
 // The deep dives of the steps that end a question, by the step each page names: the ids of
@@ -411,7 +416,7 @@ function compare(on, recording, step, data) {
       const unshown = Object.keys(ticket.details).filter(key => !TICKET_DETAILS.includes(key));
       if (unshown.length) problems.push(`The ticket request holds details that the page has no place for, for ${id}: ${unshown.join(", ")}`);
       hold("The first step's time", on.took, timeText(visits[0].took));
-      hold("Look-ups and searches made", on.runFetches, String(visits.filter(visit => COUNTED.includes(visit.step)).length));
+      hold("Look-ups and searches made", on.runFetches, String(visits.filter(visit => FETCHES.includes(visit.step)).length));
       hold("Model calls in every step together", on.runCalls, runCalls);
       hold("What every step cost together", on.runCost, costText(recording, visits));
     }
@@ -457,15 +462,15 @@ function compare(on, recording, step, data) {
       if (!due) return;
       hold(`The arrow out of pass ${due.pass}`, pass.arrow, due.arrow);
       hold(`The step that pass ${due.pass} led to`, pass.step, due.step);
-      hold(`Look-ups and searches before pass ${due.pass}`, pass.used, String(due.used));
-      hold(`Look-ups and searches shown in pass ${due.pass}`, pass.usedShown, String(due.used));
+      hold(`Look-ups before pass ${due.pass}`, pass.used, String(due.used));
+      hold(`Look-ups shown in pass ${due.pass}`, pass.usedShown, String(due.used));
       hold(`The time of pass ${due.pass}`, pass.took, due.took);
       if (!same(pass.decided, [due.arrow])) problems.push(`The rule marked as deciding pass ${due.pass}, for ${id}: ${pass.decided.join(", ") || "none"}. The recording's arrow: ${due.arrow}`);
       if (pass.decidedAfter && pass.decidedAfter !== due.into) problems.push(`The rule marked as deciding pass ${due.pass} follows the arrow ${pass.decidedAfter}, for ${id}. The recording's arrow into the pass: ${due.into}`);
       if (pass.way?.arrow !== due.arrow || pass.way?.step !== due.step) problems.push(`The way drawn out of pass ${due.pass} isn't the recording's, for ${id}`);
     });
     if (!same(on.passRows, wanted.map(pass => pass.pass))) problems.push(`The passes' table doesn't hold the recording's passes in order, for ${id}`);
-    hold("Look-ups and searches the question used", on.usedInAll, String(used));
+    hold("Look-ups the question made", on.usedInAll, String(used));
   }
 
   // The look-up, and the record it returned.

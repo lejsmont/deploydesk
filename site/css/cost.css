@@ -53,7 +53,8 @@
   column-gap: var(--s1);
 }
 .limit-box > * { grid-column: 1 / -1; }
-.limit-box > h4 + p { margin-block-start: var(--s-3); }
+/* The words under a box's heading: a paragraph, or a block of words on ceilings. */
+.limit-box > h4 + :is(p, div) { margin-block-start: var(--s-3); }
 .limit-box > :not(.limit-row) + .limit-row { margin-block-start: var(--s-1); }
 .limit-row, .limit-links {
   padding-block: var(--s-1);
@@ -76,8 +77,8 @@
 .limit-head p { max-inline-size: none; }
 .limit-name { font-weight: var(--weight-bold); }
 /* The narrow form: a row's lines go under its name.
- * why: a query can't read a custom property, so 34rem is written out. The longest line, a
- * setting's name after its label, takes about 17rem. Below twice that, the name would get
+ * why: a query can't read a custom property, so 34rem is written out. The longest line, the
+ * name of a ceiling's setting after its label, takes about 17rem. Below twice that, the name would get
  * less room than the lines. Counted in rem, the width grows with the text: a phone 320 px
  * wide always gets this form. Measure the longest line again when a setting's name
  * changes. */
@@ -178,8 +179,8 @@
 .swatch.retry { background: var(--hatch); }
 
 /* A track: the line again, thin, with the waits tinted. Its two ends are the question's
- * start and the end of its time. */
-.lane > :is(p, ul) { font-size: var(--s-1); }
+ * start and the end of its time. The words above the tracks say what the diamond is. */
+.lanes-lead, .lane > :is(p, ul) { font-size: var(--s-1); }
 .track {
   position: relative;
   block-size: var(--s2);
@@ -252,7 +253,11 @@
  * - The first call starts early in the part where a call may start, and is short.
  * - The second starts late in that part, and runs on past the end of the line, with an
  *   arrow's head where the picture ends.
- * - The third comes in the waits, so it can't start. */
+ * - The third comes in the waits, so it can't start.
+ * why: when a question's time equals what one model call may need, the part where a call
+ * may start has no width, and a share of it is its start. The first two calls would then
+ * stand where the waits begin, as if a call could start there. So the page's script takes
+ * those two examples away, and only the third is drawn. */
 [data-lane="starts"] { --at: calc((1 - var(--share)) * 22%); }
 [data-lane="starts"] .call { inline-size: calc((1 - var(--share)) * 34%); }
 [data-lane="runs-past"] { --at: calc((1 - var(--share)) * 78%); }
@@ -413,8 +418,8 @@
 .loop > .arrow { display: contents; }
 .loop > p { margin-inline: var(--indent) var(--head); }
 
-/* The loop of the look-ups and searches: one arrow with a head at each end, from the sign
- * above it down to the two steps. The words and the way out stand at its right. */
+/* The loop of the look-ups: one arrow with a head at each end, from the sign above it down
+ * to the step that looks a record up. The words and the way out stand at its right. */
 [data-loop="look-ups"] {
   grid-area: look-ups / flow;
   display: grid;

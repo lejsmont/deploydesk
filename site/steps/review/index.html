@@ -101,7 +101,7 @@
                 </svg>
                 <div class="stop-text">
                   <h4>The answer-review model gives one of three verdicts</h4>
-                  <p>The answer-review model can accept the draft, ask for one revision, or say that the evidence isn't enough.</p>
+                  <p>The answer-review model can accept the draft, ask for a revision, or say that the evidence isn't enough.</p>
                 </div>
               </li>
               <li class="stop">
@@ -114,7 +114,7 @@
                 </svg>
                 <div class="stop-text">
                   <h4>Code acts on the verdict</h4>
-                  <p>The answer-review model gives a verdict and a reason. Code then sends the question on, with at most one revision and two readings for each question.</p>
+                  <p>The answer-review model gives a verdict and a reason. Code then sends the question on. By default a question gets at most one revision, so answer review reads at most two drafts.</p>
                 </div>
               </li>
             </ol>
@@ -324,17 +324,17 @@
                   <path class="gold" d="M42 36l12-12 5 5-12 12-6 1z"/>
                 </svg>
                 <h4>Revise</h4>
-                <p>Followed on the first reading only.</p>
+                <p>Followed while the question has a revision left.</p>
                 <p class="way"><span class="way-label">Asks for a revision</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="work">Write a draft</span></p>
-                <p>The answer model gets the first draft and the reason, as data. The revision prompt calls the reason an observation, not an instruction.</p>
-                <p>It tells the answer model to follow the evidence, even when the reason or the first draft is wrong. The new draft is checked, and read again if it passes.</p>
+                <p>The answer model gets the draft that answer review has just read, and the reason, as data. The revision prompt calls the reason an observation, not an instruction.</p>
+                <p>It tells the answer model to follow the evidence, even when the reason or that draft is wrong. The new draft is checked, and answer review reads it if it passes.</p>
               </div>
               <div class="box card stack gap-s-1">
                 <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A stop sign.">
                   <path class="stop-sign" d="M24 6h16l10 10v16L40 42H24L14 32V16z"/>
                 </svg>
                 <h4>Not enough evidence, or no try left</h4>
-                <p>The verdict “not enough evidence”, on either reading. Or the verdict “revise”, with no try left.</p>
+                <p>The verdict “not enough evidence”, on any reading. Or the verdict “revise”, with no revision left.</p>
                 <p class="way"><span class="way-label">Not enough evidence, or no try left</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
                 <p class="note">A decline means DeployDesk says that it can't answer, and why. Its reply also says that a billing specialist must answer.</p>
               </div>
@@ -344,17 +344,20 @@
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
-              <h3>At most two readings for each question</h3>
-              <p>Answer review reads at most two drafts for each question. On its second reading, anything but accept declines.</p>
+              <h3>A question's revisions have a limit</h3>
+              <p>By default, a question gets at most <span data-limit="revisions">1</span> revision. Answer review reads the first draft, and each revision. So by default it reads at most two drafts for each question. Once no revision is left, anything but accept declines.</p>
+              <p><a href="/cost/#limits">“Limits and cost” shows the setting for this limit</a></p>
             </figcaption>
             <div class="grid grid-half">
               <div class="box card stack gap-s-1">
-                <h4>First reading</h4>
+                <h4>A reading while a revision is left</h4>
+                <p>By default, that is the first reading.</p>
                 <p class="chips"><span class="chip hit">Accept</span><span class="chip">Revise</span><span class="chip skipped">Not enough evidence</span></p>
                 <p>Accept and revise each have a way on, as drawn above. “Not enough evidence” declines.</p>
               </div>
               <div class="box card stack gap-s-1">
-                <h4>Second reading</h4>
+                <h4>A reading when no revision is left</h4>
+                <p>By default, that is the second reading.</p>
                 <p class="chips"><span class="chip hit">Accept</span><span class="chip skipped">Revise</span><span class="chip skipped">Not enough evidence</span></p>
                 <p>The draft goes out if it is accepted. Otherwise DeployDesk declines.</p>
               </div>
@@ -547,7 +550,7 @@
                 <path class="thick" d="M96 48h12"/><path class="solid" d="M106 40l12 8-12 8z"/>
                 <path class="stop-sign" d="M132 32h12l8 8v16l-8 8h-12l-8-8V40z"/>
               </svg>
-              <p>That is a second reading that doesn't accept. It is also a first reading that gives “not enough evidence”.</p>
+              <p>That is a reading that asks for a revision when none is left: by default, the second reading. It is also any reading that gives “not enough evidence”.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <p class="way"><span class="way-label">Not enough evidence, or no try left</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>

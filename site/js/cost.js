@@ -5,8 +5,9 @@
  *
  * Part 1 comes from limits.json. It is two groups, each a picture with one box under it. A
  * picture or a box marks a place for a limit's value, and the script fills each place in
- * the same way. Each limit has a row in a box, except the one marked data-unshown-limit.
- * Beside the limit's name, the row gives its setting and default, or its value in the code.
+ * the same way. Each limit has a row in a box. Beside the limit's name, the row gives its
+ * setting and default, or its value in the code. A limit whose setting has a ceiling also
+ * gives the ceiling's own setting and its default.
  * The script works out the time a model call needs before it may start. The picture also takes its
  * proportions: the question's time, one wait, and the tries of one model call.
  *
@@ -34,8 +35,15 @@
  * - in an element marked data-limit, a limit's row: the lines marked data-when-setting. Those
  *   marked "true" are left when a setting changes the limit, and the one marked "false"
  *   when none does. data-limit-setting is the setting's name;
+ * - in a row, the lines marked data-when-ceiling: left when the limit's setting has a
+ *   ceiling. data-ceiling-setting is the name of the ceiling's own setting, and
+ *   data-ceiling-value the ceiling's default;
+ * - data-ceilings-for: left on the page only when a limit it names has a ceiling;
+ * - data-ceiling-error: the error for the limit it names, set one above its ceiling;
  * - in the line marked data-line: one part marked data-line-part="open", then one marked
  *   "wait" for each try of a model call. Their widths are to scale;
+ * - each example of a call, marked data-lane. One marked data-needs-open is left only
+ *   when the line has a part where a call may start;
  * - in the list marked data-entries: one item for each recording, marked data-recording
  *   with its question's id. In it: data-entry-question, data-run-date, data-run-model,
  *   data-run-review-model, data-entry-calls for each purpose, data-run-time and
@@ -89,10 +97,12 @@ function limitSums(limits) {
  * Writes part 1 from `limits`, which is what limits.json holds: each limit's value in every
  * place that a picture or a box marks for it, the call allowance, and in each row the
  * name of its setting. A row keeps only the lines that fit its limit: those for a limit
- * with a setting, or the one for a limit that only the code sets.
+ * with a setting, or the one for a limit that only the code sets. It keeps its lines for a
+ * ceiling only when the limit has one, and a box keeps its words on ceilings only when one
+ * of its limits has one.
  *
- * Throws an Error when an unmarked limit has no row, or the page names a limit or a sum
- * that limits.json can't give.
+ * Throws an Error when a limit has no row, when a ceiling has no place in its limit's row,
+ * or when the page names a limit, a sum or a ceiling that limits.json can't give.
  */
 function showLimits(limits) {
   const held = name => {
@@ -101,10 +111,7 @@ function showLimits(limits) {
   };
   const rows = [...page.querySelectorAll("[data-limit]")];
   const worded = new Set(rows.map(row => row.dataset.limit));
-  // why: The revision limit is in limits.json before its figure and row have page copy.
-  const unshown = page.querySelector("[data-unshown-limit]")?.dataset.unshownLimit;
-  if (unshown) held(unshown);
-  const unworded = Object.keys(limits).filter(name => name !== unshown && !worded.has(name));
+  const unworded = Object.keys(limits).filter(name => !worded.has(name));
   if (unworded.length) throw new Error(`The page has no words for a limit in limits.json: ${unworded.join(", ")}.`);
 
   for (const place of page.querySelectorAll("[data-limit-value]")) {
@@ -118,6 +125,15 @@ function showLimits(limits) {
       if (line.dataset.whenSetting !== fits) line.remove();
     }
     if (setting !== null) for (const place of row.querySelectorAll("[data-limit-setting]")) setText(place, setting);
+    showCeiling(row, held(row.dataset.limit).ceiling ?? null);
+  }
+  for (const words of page.querySelectorAll("[data-ceilings-for]")) {
+    if (!words.dataset.ceilingsFor.split(" ").some(name => held(name).ceiling)) words.remove();
+  }
+  for (const place of page.querySelectorAll("[data-ceiling-error]")) {
+    const {setting, ceiling} = held(place.dataset.ceilingError);
+    if (!setting || !ceiling?.error) throw new Error(`The page gives a ceiling error that limits.json doesn't hold: ${place.dataset.ceilingError}.`);
+    setText(place, ceiling.error);
   }
   // why: "by default" is true only of a number that a setting can change. A sum is such a
   // number when a setting changes any limit it is worked out from.
@@ -133,11 +149,33 @@ function showLimits(limits) {
 }
 
 /**
+ * Writes a ceiling into `row`, a limit's row: the name of the ceiling's own setting, and
+ * the ceiling's default. `ceiling` is what limits.json holds for the limit, or null. A row
+ * whose limit has no ceiling loses its lines for one.
+ *
+ * Throws an Error when the limit has a ceiling and the row has no place for its setting
+ * or for its default, because the page would then hide a limit on the setting.
+ */
+function showCeiling(row, ceiling) {
+  if (ceiling === null) {
+    for (const line of row.querySelectorAll("[data-when-ceiling]")) line.remove();
+    return;
+  }
+  const places = [["[data-ceiling-setting]", ceiling.setting], ["[data-ceiling-value]", count(ceiling.value)]];
+  for (const [mark, value] of places) {
+    const found = [...row.querySelectorAll(`[data-when-ceiling] ${mark}`)];
+    if (!found.length) throw new Error(`The row of ${row.dataset.limit} has no place for its ceiling, marked ${mark}.`);
+    for (const place of found) setText(place, value);
+  }
+}
+
+/**
  * Draws the picture of the time limits to scale, from `limits`. It sets three numbers on
  * the element marked data-timeline, which the stylesheet works every width out from: the
  * seconds a question has, the seconds of one wait, and the tries of one model call. It
  * adds one part to the line for each try, and takes the key's words for a retry away when
- * a call gets none.
+ * a call gets none. When a question's time equals what one model call may need, it takes
+ * away each example whose call starts, marked data-needs-open.
  *
  * Throws an Error when one model call would need more time than a question has, because
  * the line could not show that.
@@ -158,6 +196,10 @@ function drawTimeline(limits) {
     line.append(part);
   }
   if (tries === 1) for (const words of timeline.querySelectorAll("[data-when-retries]")) words.remove();
+  // why: the part of the line where a call may start then has no width. An example call
+  // drawn there would stand in the waits, where no call can start. See the time check in
+  // `generate`, in src/deploydesk/request_calls.py.
+  if (wait * tries === whole) for (const example of timeline.querySelectorAll("[data-needs-open]")) example.remove();
 }
 
 /**

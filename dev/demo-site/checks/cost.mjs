@@ -18,6 +18,11 @@
  *   value, or a sum worked out from it. Beside its name, a row whose limit has a setting
  *   must show "Setting:" with the setting's name, and "Default:" with the value. A row
  *   whose limit has none must show "In the code:" with the value. No row may show both. A
+ *   row whose limit has a ceiling must also show "Ceiling setting:" with the name of the
+ *   ceiling's own setting, and "Ceiling default:" with the ceiling's value. A row whose
+ *   limit has none must show neither. A box's words on ceilings must show only when one
+ *   of the limits they name has a ceiling, and the error they quote must be the one that
+ *   DeployDesk gives for a setting one above its ceiling. A
  *   box's heading must be larger than the names of its rows. A list of a picture's terms
  *   must stand between that picture and its box, each term in bold before its meaning,
  *   under a label as large as the box's heading. Every place for a figure, in a box or in
@@ -25,8 +30,11 @@
  *   say "default" when a setting changes a limit it gives, and must not when none does.
  * - Part 1, the two pictures. The line of the time limits must be drawn to scale: each of
  *   its parts takes the share that limits.json gives, with one wait for each try of a model
- *   call. Each step that a picture names must carry the name that the home page's loop
- *   gives it.
+ *   call. An example of a call must stand in the part of the line it belongs in: a call
+ *   that starts follows a time check in the part where a call may start, and a call that
+ *   can't start follows one in the waits. So no call that starts may show when that part
+ *   has no width. Each step that a picture names must carry the name that the home page's
+ *   loop gives it.
  * - Part 1, the loops of the picture of the repetition limits. Each loop must be one
  *   element that holds its arrow and its words, and the words must touch the arrow on
  *   screen. So must each way out of a loop, and a way out's own arrow must stand on one row
@@ -99,12 +107,15 @@ const SUMS = [
 ];
 // The places that may show a figure, in part 1 and in part 2. A figure that shows anywhere
 // else in its part is a problem.
-const LIMIT_PLACES = "[data-limit-value], [data-limit-sum], [data-limit-setting]";
+const LIMIT_PLACES = "[data-limit-value], [data-limit-sum], [data-limit-setting], [data-ceiling-setting], [data-ceiling-value], [data-ceiling-error]";
 const ENTRY_PLACES = "[data-entry-question], [data-run-date], [data-run-model], [data-run-review-model], [data-entry-calls], "
   + "[data-run-time], [data-run-cost], [data-entry-prices] > li, [data-price-difference] [data-field=\"model\"], [data-difference-prices] > li";
 // How a line beside a row's name starts: with a setting's name, with the default value of a
 // limit that has a setting, or with the value of a limit that only the code sets.
 const SETTING_LABEL = "Setting:", DEFAULT_LABEL = "Default:", CODE_LABEL = "In the code:";
+// How the two lines for a ceiling start: with the name of the ceiling's own setting, and
+// with the ceiling's default value.
+const CEILING_SETTING_LABEL = "Ceiling setting:", CEILING_DEFAULT_LABEL = "Ceiling default:";
 // How far two sizes of letters may differ and still count as the same size, in pixels.
 // why: the browser works a size out from the look's scale as a fraction of a pixel, so two
 // sizes from the same step of the scale can differ in their last digits.
@@ -116,12 +127,14 @@ const SIZE_SLACK_PX = 0.01;
 const LINE_SLACK_PX = 1;
 // The widths at which the check measures the loops of the picture of the repetition limits:
 // a phone's, a wider phone's, and a wide screen's.
-// why: at the middle width, the words of two ways out leave room on their row for the arrow
-// and none for the sign: the look-ups' and the revision's. An arrow that wraps on its own
-// ends that row there, with its sign on the row below. On the phone only the way out of the
-// revision does that, and on the wide screen none does.
+// why: at some widths, a way out's words leave room on their row for the arrow and none
+// for the sign. An arrow that wraps on its own ends that row there, with its sign on the
+// row below. At the middle width and the default text size, the way out of the repair does
+// that, and the other two don't.
 // Measure again when a way out's words change.
 const LOOP_WIDTHS = [320, 390, 1440];
+// The loop and the width that `proveCost` shows such an arrow on.
+const PARTED_AT = {loop: "repair", width: LOOP_WIDTHS[1]};
 // The text sizes it measures them at: how many times as large as the default, and the words
 // for that in a problem.
 const TEXT_SIZES = [{times: 1, name: "at the default text size"}, {times: 2, name: "with text twice as large"}];
@@ -281,14 +294,13 @@ export function recordingsListed(listed, recordings) {
 
 /**
  * Compare part 1 of the page on show with `limits`, which is what limits.json holds.
- * Returns {problems, limits, set, coded, sums, places, pictures, groups, terms}: how many
- * limits, rows with a setting, rows with a value that only the code sets, sums, places for
- * a figure, pictures, groups and terms were compared.
+ * Returns {problems, limits, set, coded, ceilings, sums, places, pictures, groups, terms}:
+ * how many limits, rows with a setting, rows with a value that only the code sets, rows
+ * with a ceiling, sums, places for a figure, pictures, groups and terms were compared.
  * - The page must have filled itself.
  * - Each group, marked data-group, holds one picture, and one box below it, marked
  *   data-limit-box. The box's heading is larger than the names of its rows.
- * - Each limit in the file has one row, marked data-limit, except the one marked
- *   data-unshown-limit. No row gives another limit.
+ * - Each limit in the file has one row, marked data-limit. No row gives another limit.
  *   The row stands in the box of a group, and that group's picture shows the limit's
  *   value, or a sum worked out from it.
  * - Each row shows its name, marked data-limit-name, and its limit's value, or a sum worked
@@ -297,6 +309,15 @@ export function recordingsListed(listed, recordings) {
  *   "Setting:", which names that setting, and one that starts with "Default:". It shows
  *   none that starts with "In the code:". A row whose limit has no setting shows one line
  *   that starts with "In the code:", and neither of the other two.
+ * - A row whose limit has a ceiling shows two more lines, marked data-when-ceiling: one
+ *   that starts with "Ceiling setting:", which names the ceiling's own setting, and one
+ *   that starts with "Ceiling default:", which gives the ceiling's value. A row whose
+ *   limit has no ceiling shows neither.
+ * - Words on ceilings, marked data-ceilings-for with the limits they speak of, don't show
+ *   when none of those limits has a ceiling. Each limit that has one is named by such
+ *   words that show, in the box of its row. An error that they quote,
+ *   marked data-ceiling-error with a limit, is the one that DeployDesk gives when that
+ *   limit's setting is one above its ceiling.
  * - Part 1 holds a list of a picture's terms, marked data-terms-of with the picture's
  *   name. It stands in that picture's group, below the picture and above the box. Its
  *   label shows, at the size of the box's heading. Each item shows a term in bold, then
@@ -331,6 +352,9 @@ export async function limitsShown(page, limits) {
         nameSize: size(row.querySelector("[data-limit-name]")),
         lines: [...row.querySelectorAll("[data-when-setting]")].map(see.seen).filter(Boolean),
         settings: [...row.querySelectorAll("[data-limit-setting]")].map(see.seen).filter(Boolean),
+        ceilingLines: [...row.querySelectorAll("[data-when-ceiling]")].map(see.seen).filter(Boolean),
+        ceilingSettings: [...row.querySelectorAll("[data-when-ceiling] [data-ceiling-setting]")].map(see.seen).filter(Boolean),
+        ceilingValues: [...row.querySelectorAll("[data-when-ceiling] [data-ceiling-value]")].map(see.seen).filter(Boolean),
       };
     };
     const groupOf = group => {
@@ -367,7 +391,13 @@ export async function limitsShown(page, limits) {
     });
     return {
       state: document.querySelector("[data-source-page]")?.dataset.pageState ?? "not set",
-      unshown: part.dataset.unshownLimit,
+      ceilingWords: [...part.querySelectorAll("[data-ceilings-for]")].map(words => ({
+        of: words.dataset.ceilingsFor.split(" "), shows: Boolean(see.seen(words)),
+        group: words.closest("[data-limit-box]")?.closest("[data-group]")?.dataset.group ?? null,
+      })),
+      ceilingErrors: [...part.querySelectorAll("[data-ceiling-error]")].map(found => ({of: found.dataset.ceilingError, seen: see.seen(found)})),
+      // A place for a ceiling that stands in no line of a row marked data-when-ceiling.
+      looseCeilings: [...part.querySelectorAll("[data-ceiling-setting], [data-ceiling-value]")].filter(found => !found.closest("[data-limit] [data-when-ceiling]")).length,
       values: [...part.querySelectorAll("[data-limit-value]")].map(found => place(found, limitOf(found))),
       sums: [...part.querySelectorAll("[data-limit-sum]")].map(found => place(found, found.dataset.limitSum)),
       rows: [...part.querySelectorAll("[data-limit]")].map(rowOf),
@@ -380,7 +410,7 @@ export async function limitsShown(page, limits) {
   if (shown.state !== "ready") {
     return {
       problems: [`The page didn't fill itself: its state is "${shown.state}"`],
-      limits: 0, set: 0, coded: 0, sums: 0, places: 0, pictures: 0, groups: 0, terms: 0,
+      limits: 0, set: 0, coded: 0, ceilings: 0, sums: 0, places: 0, pictures: 0, groups: 0, terms: 0,
     };
   }
 
@@ -433,7 +463,6 @@ export async function limitsShown(page, limits) {
   }
   for (const name of Object.keys(limits)) {
     const rows = shown.rows.filter(row => row.name === name).length;
-    if (rows === 0 && name === shown.unshown) continue;
     if (rows !== 1) problems.push(`limits.json holds the limit ${name}, and the page has ${rows || "no"} ${rows > 1 ? "rows" : "row"} for it`);
   }
   for (const row of shown.rows) {
@@ -470,6 +499,51 @@ export async function limitsShown(page, limits) {
     }
     const unlabelled = row.lines.filter(line => ![SETTING_LABEL, DEFAULT_LABEL, CODE_LABEL].some(label => line.startsWith(label)));
     if (unlabelled.length) problems.push(`${row.name}: a line in its row starts with none of "${SETTING_LABEL}", "${DEFAULT_LABEL}" and "${CODE_LABEL}": ${quoted(unlabelled[0])}`);
+
+    // The two lines for a ceiling.
+    const ceiling = limit.ceiling ?? null;
+    for (const label of [CEILING_SETTING_LABEL, CEILING_DEFAULT_LABEL]) {
+      const lines = row.ceilingLines.filter(line => line.startsWith(label)).length;
+      if (lines !== Number(ceiling !== null)) {
+        problems.push(`${row.name}: lines in its row that start "${label}": ${lines}. ${ceiling ? "Its setting has a ceiling" : "Its setting has no ceiling"} in limits.json, so ${ceiling ? "one" : "none"} must show`);
+      }
+    }
+    const stray = row.ceilingLines.filter(line => ![CEILING_SETTING_LABEL, CEILING_DEFAULT_LABEL].some(label => line.startsWith(label)));
+    if (stray.length) problems.push(`${row.name}: a line for a ceiling in its row starts with neither "${CEILING_SETTING_LABEL}" nor "${CEILING_DEFAULT_LABEL}": ${quoted(stray[0])}`);
+    const ceilingNamed = row.ceilingSettings.length ? row.ceilingSettings.join(", ") : null;
+    if (ceilingNamed !== (ceiling?.setting ?? null)) problems.push(`${row.name}: the ceiling's setting in its row: ${quoted(ceilingNamed)}. In limits.json: ${quoted(ceiling?.setting ?? null)}`);
+    const ceilingValue = row.ceilingValues.length ? row.ceilingValues.join(", ") : null;
+    const wantedValue = ceiling ? NUMBER.format(ceiling.value) : null;
+    if (ceilingValue !== wantedValue) problems.push(`${row.name}: the ceiling's default in its row: ${quoted(ceilingValue)}. In limits.json: ${quoted(wantedValue)}`);
+  }
+  if (shown.looseCeilings) problems.push(`Places for a ceiling that stand in no line of a row, marked data-when-ceiling: ${shown.looseCeilings}`);
+  for (const words of shown.ceilingWords) {
+    const unknown = words.of.filter(name => !Object.hasOwn(limits, name));
+    if (unknown.length) {
+      problems.push(`Words on ceilings name a limit that limits.json doesn't hold: ${unknown.join(", ")}`);
+      continue;
+    }
+    if (!words.of.some(name => limits[name].ceiling) && words.shows) {
+      problems.push(`The words on the ceilings of ${words.of.join(", ")} show, and limits.json gives none of them a ceiling`);
+    }
+  }
+  // why: the page takes its words on ceilings away when no limit they name has one. So the
+  // check asks for them from the file's side: each limit with a ceiling needs such words
+  // in the box of its row.
+  for (const row of shown.rows) {
+    if (!limits[row.name]?.ceiling || row.group === null) continue;
+    if (!shown.ceilingWords.some(words => words.shows && words.group === row.group && words.of.includes(row.name))) {
+      problems.push(`${row.name}: the box of its row shows no words on ceilings that name it, marked data-ceilings-for. In limits.json its setting has a ceiling`);
+    }
+  }
+  for (const error of shown.ceilingErrors) {
+    const limit = Object.hasOwn(limits, error.of) ? limits[error.of] : null;
+    const wanted = limit?.setting ? limit.ceiling?.error : null;
+    if (!wanted) {
+      if (error.seen) problems.push(`The page quotes an error for the ceiling of ${error.of}, and limits.json gives it no error: ${quoted(error.seen)}`);
+    } else if (error.seen !== wanted) {
+      problems.push(`${error.of}: the error quoted for a setting above its ceiling: ${quoted(error.seen)}. From limits.json: "${wanted}"`);
+    }
   }
 
   if (!shown.terms.length) problems.push("Part 1 holds no list of a picture's terms, marked data-terms-of");
@@ -501,7 +575,8 @@ export async function limitsShown(page, limits) {
   }
   const starting = label => shown.rows.filter(row => row.lines.some(line => line.startsWith(label))).length;
   return {
-    problems, limits: Object.keys(limits).length, set: starting(SETTING_LABEL), coded: starting(CODE_LABEL), sums: SUMS.length,
+    problems, limits: Object.keys(limits).length, set: starting(SETTING_LABEL), coded: starting(CODE_LABEL),
+    ceilings: shown.rows.filter(row => row.ceilingLines.length).length, sums: SUMS.length,
     places: shown.values.length + shown.sums.length, pictures: shown.pictures.length, groups: shown.groups.length,
     terms: shown.terms.reduce((sum, list) => sum + list.items.length, 0),
   };
@@ -510,7 +585,8 @@ export async function limitsShown(page, limits) {
 /**
  * Compare how the two pictures of part 1 are drawn with `limits`, which is what
  * limits.json holds, and `steps`, the names in the home page's loop. Returns {problems,
- * parts, steps}: how many parts of the line and how many names of steps were compared.
+ * parts, examples, steps}: how many parts of the line, examples of a call and names of
+ * steps were compared.
  * - The page must have filled itself.
  * - The line marked data-line holds one part marked "open", then one marked "wait" for
  *   each try of a model call: its first try and each retry.
@@ -518,6 +594,12 @@ export async function limitsShown(page, limits) {
  *   takes the share that one wait has of a question's time.
  * - The key's words for a retry, marked data-when-retries, show once when a model call
  *   gets a retry, and don't show when it gets none.
+ * - The picture shows an example of a call, marked data-lane. Each holds a time check that
+ *   shows, marked data-time-check, then a call that starts, marked data-call, or a call
+ *   that can't, marked data-no-call. Before a call that starts, the time check's middle
+ *   lies in the part of the line where a call may start. Before a call that can't, it
+ *   lies in the waits. So when limits.json leaves that first part no width, no call that
+ *   starts may show.
  * - Each step that a picture names, marked data-names-step, shows the name that the home
  *   page's loop gives the step with that id. A name in words that only a screen reader
  *   reads, in an element with the class visually-hidden, is held to the same name.
@@ -535,13 +617,22 @@ export async function picturesDrawn(page, limits, steps) {
       line: line && edges(line),
       parts: [...(line?.querySelectorAll("[data-line-part]") ?? [])].map(part => ({kind: part.dataset.linePart, ...edges(part)})),
       retryWords: [...document.querySelectorAll("[data-when-retries]")].filter(words => see.seen(words)).length,
+      // why: a time check and a call are shapes with no words, so one shows when the
+      // browser lays it out with a box.
+      lanes: [...document.querySelectorAll("[data-picture] [data-lane]")].map(lane => {
+        const drawn = mark => [...lane.querySelectorAll(mark)]
+          .filter(shape => shape.checkVisibility({opacityProperty: true, visibilityProperty: true})).map(edges)
+          .filter(box => box.right > box.left);
+        const [check] = drawn("[data-time-check]");
+        return {name: lane.dataset.lane, check: check ? (check.left + check.right) / 2 : null, calls: drawn("[data-call]").length, refused: drawn("[data-no-call]").length};
+      }),
       named: [...document.querySelectorAll("[data-picture] [data-names-step]")].map(step => {
         const spoken = Boolean(step.closest(".visually-hidden"));
         return {id: step.dataset.namesStep, spoken, name: spoken ? step.textContent.replace(/\s+/g, " ").trim() : see.seen(step)};
       }),
     };
   });
-  if (shown.state !== "ready") return {problems: [`The page didn't fill itself: its state is "${shown.state}"`], parts: 0, steps: 0};
+  if (shown.state !== "ready") return {problems: [`The page didn't fill itself: its state is "${shown.state}"`], parts: 0, examples: 0, steps: 0};
 
   const problems = [];
   const whole = limits.request_deadline_seconds.value, wait = limits.llm_timeout_seconds.value;
@@ -569,6 +660,29 @@ export async function picturesDrawn(page, limits, steps) {
   if (shown.retryWords !== (retries > 0 ? 1 : 0)) {
     problems.push(`The key's lines for a retry that show: ${shown.retryWords}. Retries for each model call, in limits.json: ${retries}`);
   }
+  // The examples of a call. `open` is the seconds in which a call may start.
+  // why: DeployDesk starts a call only while the waits of one whole call still fit before
+  // the question's time ends. `generate` in src/deploydesk/request_calls.py holds the test.
+  const open = whole - wait * (retries + 1);
+  if (!shown.lanes.length) problems.push("The picture of the time limits shows no example of a call, marked data-lane");
+  for (const lane of shown.lanes) {
+    const what = `The example "${lane.name}"`;
+    if (lane.calls + lane.refused !== 1) {
+      problems.push(`${what} shows ${lane.calls} calls that start and ${lane.refused} that can't. It needs one of the two`);
+    } else if (lane.check === null || length <= 0) {
+      problems.push(`${what} shows no time check, marked data-time-check`);
+    } else {
+      const at = whole * (lane.check - shown.line.left) / length, slack = whole * LINE_SLACK_PX / length;
+      const second = seconds => `${seconds.toFixed(1)} s`;
+      if (lane.calls && open <= 0) {
+        problems.push(`${what} shows a call that starts. In limits.json a question's time equals what one call may need, so the line has no part where a call may start`);
+      } else if (lane.calls && at > open + slack) {
+        problems.push(`${what} shows a call that starts after a time check at ${second(at)}. From limits.json: a call may start up to ${second(open)}`);
+      } else if (lane.refused && at < open - slack) {
+        problems.push(`${what} shows a call that can't start after a time check at ${second(at)}. From limits.json: a call may start up to ${second(open)}`);
+      }
+    }
+  }
   if (!shown.named.length) problems.push("The pictures name no step in an element marked data-names-step");
   for (const step of shown.named) {
     if (!steps.has(step.id)) problems.push(`A picture names a step that the home page's loop doesn't have: ${step.id}`);
@@ -576,7 +690,7 @@ export async function picturesDrawn(page, limits, steps) {
       problems.push(`A picture names the step ${step.id} ${quoted(step.name)}${step.spoken ? ", in words that only a screen reader reads" : ""}. The home page's loop names it "${steps.get(step.id)}"`);
     }
   }
-  return {problems, parts: shown.parts.length, steps: shown.named.length};
+  return {problems, parts: shown.parts.length, examples: shown.lanes.length, steps: shown.named.length};
 }
 
 /**
@@ -1016,11 +1130,16 @@ export async function leadsHere(page, way) {
  * files, so the page is served data that the files in site/data/ don't hold. `plant.name`
  * chooses the change:
  * - "limits": limits.json holds three other values, a setting by another name, and a
- *   limit that lost its setting;
- * - "repeat settings removed": limits.json drops the settings for look-ups and repairs;
+ *   limit that lost its setting. One ceiling has another value, one has a setting by
+ *   another name, and one limit lost its ceiling;
+ * - "repeat settings removed": limits.json drops the settings for look-ups, repairs and
+ *   revisions, each with its ceiling;
  * - "limit added": limits.json holds a limit that the page has no box for;
  * - "limit taken out": limits.json lacks a limit that the page gives;
- * - "revision limit taken out": limits.json lacks the revision limit still waiting for page copy;
+ * - "ceiling added": limits.json gives a ceiling to a limit whose row has no place for one;
+ * - "times equal": limits.json gives a question exactly the time that one model call may
+ *   need;
+ * - "time too short": limits.json gives a question one second less than that;
  * - "recordings": the recording of `plant.priced` holds other prices for the answer-review
  *   model. The recording of `plant.changed` holds other words for its question, another
  *   date and another answer model, and its last step takes longer;
@@ -1042,13 +1161,26 @@ function plantData(plant) {
       held.llm_max_retries.value += 1;
       held.llm_max_retries.setting = null;
       held.max_repairs.value += 1;
+      held.max_look_ups.ceiling.value += 1;
+      held.max_look_ups.ceiling.error = "Planted ceiling error.";
+      held.max_repairs.ceiling.setting = "PLANTED_CEILING";
+      delete held.max_revisions.ceiling;
     }},
     "repeat settings removed": {"/data/limits.json": held => {
-      held.max_look_ups.setting = held.max_repairs.setting = null;
+      for (const name of ["max_look_ups", "max_repairs", "max_revisions"]) {
+        held[name].setting = null;
+        delete held[name].ceiling;
+      }
     }},
     "limit added": {"/data/limits.json": held => { held.planted_limit = {value: 1, setting: null}; }},
     "limit taken out": {"/data/limits.json": held => { delete held.max_look_ups; }},
-    "revision limit taken out": {"/data/limits.json": held => { delete held.max_revisions; }},
+    "ceiling added": {"/data/limits.json": held => { held.llm_max_retries.ceiling = {value: held.llm_max_retries.value + 1, setting: "PLANTED_CEILING"}; }},
+    "times equal": {"/data/limits.json": held => {
+      held.request_deadline_seconds.value = held.llm_timeout_seconds.value * (held.llm_max_retries.value + 1);
+    }},
+    "time too short": {"/data/limits.json": held => {
+      held.request_deadline_seconds.value = held.llm_timeout_seconds.value * (held.llm_max_retries.value + 1) - 1;
+    }},
     "recordings": {
       [recording(plant.priced)]: held => {
         held.header.review_prices.input += 1;
@@ -1181,32 +1313,59 @@ export async function proveCost(browser, base, withPage) {
       `max_repairs: its value in the picture "repeats" shows "${plantedRepairs}". In limits.json: "${repairs}"`,
       `max_repairs: its value in a box shows "${plantedRepairs}". In limits.json: "${repairs}"`,
       "The line's parts on the page: open, wait, wait, wait. From limits.json: open, wait, wait",
+      `max_look_ups: the ceiling's default in its row: "${NUMBER.format(limits.max_look_ups.ceiling.value + 1)}". In limits.json: "${NUMBER.format(limits.max_look_ups.ceiling.value)}"`,
+      `max_look_ups: the error quoted for a setting above its ceiling: "Planted ceiling error.". From limits.json: "${limits.max_look_ups.ceiling.error}"`,
+      `max_repairs: the ceiling's setting in its row: "PLANTED_CEILING". In limits.json: "${limits.max_repairs.ceiling.setting}"`,
+      "max_revisions: lines in its row that start \"Ceiling setting:\": 0. Its setting has a ceiling in limits.json, so one must show",
+      "max_revisions: lines in its row that start \"Ceiling default:\": 0. Its setting has a ceiling in limits.json, so one must show",
     ]);
-  // why: With both repetition settings removed, the caption should disappear along with the
-  // setting and default lines. Check against the original data, then against the changed data.
+  // why: With the three repetition settings removed, the caption's words on the defaults
+  // should disappear along with the setting, default and ceiling lines, and the box's words
+  // on ceilings. Check against the original data, then against the changed data.
+  const repeated = [["max_look_ups", "MAX_LOOK_UPS"], ["max_repairs", "MAX_REPAIRS"], ["max_revisions", "MAX_REVISIONS"]];
   const noRepeatSettings = {name: "repeat settings removed"};
-  insist("served a limits.json without look-up and repair settings", await served(noRepeatSettings, page => limitsShown(page, limits)), [
-    ...[["max_look_ups", "MAX_LOOK_UPS"], ["max_repairs", "MAX_REPAIRS"]].flatMap(([name, setting]) => [
+  insist("served a limits.json without look-up, repair and revision settings", await served(noRepeatSettings, page => limitsShown(page, limits)), [
+    ...repeated.flatMap(([name, setting]) => [
       `${name}: the setting in its row: none. In limits.json: "${setting}"`,
       `${name}: lines in its row that start "Setting:": 0. A setting changes its limit, so one must show`,
       `${name}: lines in its row that start "Default:": 0. A setting changes its limit, so one must show`,
       `${name}: lines in its row that start "In the code:": 1. A setting changes its limit, so none must show`,
+      `${name}: lines in its row that start "Ceiling setting:": 0. Its setting has a ceiling in limits.json, so one must show`,
+      `${name}: the ceiling's setting in its row: none. In limits.json: "${setting}_CEILING"`,
     ]),
+    ...repeated.map(([name]) => `${name}: the box of its row shows no words on ceilings that name it, marked data-ceilings-for. In limits.json its setting has a ceiling`),
     "The picture \"repeats\" lacks \"default\", and a setting changes a limit it gives",
   ]);
   const withoutSettings = structuredClone(limits);
-  withoutSettings.max_look_ups.setting = withoutSettings.max_repairs.setting = null;
+  for (const [name] of repeated) {
+    withoutSettings[name].setting = null;
+    delete withoutSettings[name].ceiling;
+  }
   const told = await served(noRepeatSettings, page => limitsShown(page, withoutSettings));
   if (told.length) {
-    throw new Error(`The page "Limits and cost" must show "In the code:" for look-ups and repairs and omit "default" in the picture when their settings are removed. Problems: ${said(told)}`);
+    throw new Error(`The page "Limits and cost" must show "In the code:" for look-ups, repairs and revisions, and omit "default" in the picture and every word on a ceiling, when their settings are removed. Problems: ${said(told)}`);
   }
-  console.log("Page \"Limits and cost\" showed \"In the code:\" for look-ups and repairs and omitted \"default\" in the picture, as expected.");
+  console.log("Page \"Limits and cost\" showed \"In the code:\" for look-ups, repairs and revisions, and omitted \"default\" in the picture and every word on a ceiling, as expected.");
   insist("served a limits.json with a limit that the page has no row for", await served({name: "limit added"}, page => limitsShown(page, limits)),
     [unfilled, "Page error: The page has no words for a limit in limits.json: planted_limit."]);
   insist("served a limits.json with a limit taken out", await served({name: "limit taken out"}, page => limitsShown(page, limits)),
     [unfilled, "Page error: limits.json holds no limit named max_look_ups."]);
-  insist("served a limits.json without the revision limit", await served({name: "revision limit taken out"}, page => limitsShown(page, limits)),
-    [unfilled, "Page error: limits.json holds no limit named max_revisions."]);
+  insist("served a limits.json that gives a ceiling to a limit whose row has no place for one", await served({name: "ceiling added"}, page => limitsShown(page, limits)),
+    [unfilled, "Page error: The row of llm_max_retries has no place for its ceiling, marked [data-ceiling-setting]."]);
+  insist("with a ceiling's line put in a row whose limit has none, a ceiling's default changed, the quoted error changed, and a limit no longer named by the words on ceilings", await edited(ADDRESS, () => {
+    const row = name => document.querySelector(`[data-limit="${name}"]`);
+    row("llm_max_retries").querySelector("[data-when-setting]").after(row("max_repairs").querySelector("[data-when-ceiling]").cloneNode(true));
+    row("max_revisions").querySelector("[data-ceiling-value]").textContent = "999";
+    document.querySelector("[data-ceiling-error]").textContent = "Planted error 999";
+    const words = document.querySelector("[data-ceilings-for]");
+    words.dataset.ceilingsFor = words.dataset.ceilingsFor.replace("max_repairs", "llm_max_retries");
+  }, null, page => limitsShown(page, limits)), [
+    "max_repairs: the box of its row shows no words on ceilings that name it, marked data-ceilings-for. In limits.json its setting has a ceiling",
+    "llm_max_retries: lines in its row that start \"Ceiling setting:\": 1. Its setting has no ceiling in limits.json, so none must show",
+    `llm_max_retries: the ceiling's setting in its row: "${limits.max_repairs.ceiling.setting}". In limits.json: none`,
+    `max_revisions: the ceiling's default in its row: "999". In limits.json: "${NUMBER.format(limits.max_revisions.ceiling.value)}"`,
+    `max_look_ups: the error quoted for a setting above its ceiling: "Planted error 999". From limits.json: "${limits.max_look_ups.ceiling.error}"`,
+  ]);
   insist("with a picture's figures changed, and its words on the defaults taken out", await edited(ADDRESS, () => {
     document.querySelector("[data-picture=\"time\"] [data-limit-value=\"request_deadline_seconds\"]").textContent = "999";
     document.querySelector("[data-picture=\"repeats\"] [data-limit-value=\"max_repairs\"]").textContent = "7";
@@ -1287,6 +1446,49 @@ export async function proveCost(browser, base, withPage) {
     `A picture names the step draft "Draft", in words that only a screen reader reads. The home page's loop names it "${steps.get("draft")}"`,
   ]);
 
+  // The examples of a call, when a question's time equals what one model call may need.
+  // The part of the line where a call may start then has no width. The page must show only
+  // the example of a call that can't start, so the check passes when it is told of the
+  // same change. A script then puts back the examples that the page took away, each from
+  // the page's own HTML. Their calls stand where the waits begin, and the check must fail.
+  const equal = structuredClone(limits);
+  equal.request_deadline_seconds.value = equal.llm_timeout_seconds.value * (equal.llm_max_retries.value + 1);
+  const drawnEqual = page => picturesDrawn(page, equal, steps);
+  const level = await served({name: "times equal"}, drawnEqual);
+  if (level.length) {
+    throw new Error(`The page "Limits and cost", served a question's time equal to what one model call may need, must show no call that starts. The check, told of the same times, reported: ${said(level)}`);
+  }
+  console.log("Page \"Limits and cost\", served a question's time equal to what one model call may need, showed no call that starts, as expected.");
+  insist("served the same times, with the examples of a call that starts put back", await served({name: "times equal"}, async page => {
+    await ready(page);
+    await page.evaluate(async () => {
+      const served = new DOMParser().parseFromString(await (await fetch(location.href)).text(), "text/html");
+      const list = document.querySelector("[data-lane]").parentElement;
+      for (const lane of served.querySelectorAll("[data-lane]")) {
+        if (!document.querySelector(`[data-lane="${lane.dataset.lane}"]`)) list.prepend(document.importNode(lane, true));
+      }
+    });
+    return drawnEqual(page);
+  }), [
+    "The example \"starts\" shows a call that starts. In limits.json a question's time equals what one call may need, so the line has no part where a call may start",
+    "The example \"runs-past\" shows a call that starts. In limits.json a question's time equals what one call may need, so the line has no part where a call may start",
+  ]);
+  // A question's time below what one model call may need. DeployDesk refuses such settings
+  // before it answers, so the page stops and shows no picture.
+  insist("served a question's time one second below what one model call may need", await served({name: "time too short"}, drawnEqual),
+    [unfilled, "Page error: limits.json gives a question less time than one model call may need."]);
+  // An example moved to the wrong part of the line, on the site's own limits: a call that
+  // starts after a time check in the waits, and a call that can't start after one in the
+  // part where a call may start.
+  insist("with a call that starts moved into the waits, and a call that can't start moved out of them", await edited(ADDRESS, () => {
+    const lane = name => document.querySelector(`[data-lane="${name}"]`);
+    lane("starts").style.setProperty("--at", "90%");
+    lane("cannot-start").style.setProperty("--at", "10%");
+  }, null, page => picturesDrawn(page, limits, steps)), [
+    "The example \"starts\" shows a call that starts after a time check at ",
+    "The example \"cannot-start\" shows a call that can't start after a time check at ",
+  ]);
+
   // The three loops of the picture of the repetition limits. A script moves one loop's words
   // and its way out away from its arrow, and empties another loop's arrow.
   // In the third loop, it takes the words out and moves the way out away from the arrow.
@@ -1313,11 +1515,14 @@ export async function proveCost(browser, base, withPage) {
   // element that holds it with its sign, and puts it before that element. On the wider
   // phone, the arrow then ends the row of the way out's words, and the sign stands on the
   // row below.
-  const [, wider] = LOOP_WIDTHS;
-  insist(`with a way out's arrow taken from the element that holds it with its sign, at ${wider} px wide`, await looped({width: wider}, 1, () => {
-    const arrow = document.querySelector("[data-loop=\"look-ups\"] [data-exit-arrow]");
-    arrow.parentElement.before(arrow);
-  }), ["The loop \"look-ups\": its way out's arrow and its sign stand on different rows"]);
+  insist(`with a way out's arrow taken from the element that holds it with its sign, at ${PARTED_AT.width} px wide`, await withPage(browser, `${base}${ADDRESS}`, {width: PARTED_AT.width}, async page => {
+    await ready(page);
+    await page.evaluate(loop => {
+      const arrow = document.querySelector(`[data-loop="${loop}"] [data-exit-arrow]`);
+      arrow.parentElement.before(arrow);
+    }, PARTED_AT.loop);
+    return (await loopsTouch(page, 1)).problems;
+  }), [`The loop "${PARTED_AT.loop}": its way out's arrow and its sign stand on different rows`]);
   // A block that fits a phone's width at the default text size, and is wider than the
   // phone once the text is twice as large. So the check must pass the first page and fail
   // the second, which shows that it does enlarge the text.
