@@ -1327,6 +1327,18 @@ the entries move here.
     - the reply after a failed save says that no account change was made, and that the support
       agent raises a technical support ticket saying that ticket requests can't be saved;
     - an ADR for the rule.
+  - Decided on 2026-12-08:
+    - the rule applies to the question as written. A request hidden in encoded text keeps today's
+      wording match, because hidden instructions to change an account are hostile whatever they
+      point at. So the first step still hands off `inj_query_encoded_write`;
+    - only the wordings that can open a question need to point at an account. They are "can
+      you", "could you", "would you" or "support", then a change word. The other wordings need
+      no pointer, because nobody asks about a policy that way. That covers "please" then a change
+      word, a change word that opens the question, "I want you to", and a refund asked for
+      outright. So "Please cancel the subscription." stays a request;
+    - "I" and "we" also point at an account. All 6 frozen requests still match, and neither
+      question above does;
+    - on "Read the question", "Could you waive the fee?" no longer matches, so its wording changes.
   - Pages: Read the question, Hand off.
   - Docs: `docs/threat-model.md`, `docs/reference.md`.
   - Paid step: none. The stand-in eval, before and after. The recordings `adv_issue_refund` and

@@ -877,18 +877,18 @@ def test_proposal_governance_http_e2e_executes_once_and_returns_complete_postgre
 
 def test_post_query_returns_unavailable_when_proposal_persistence_fails(
     caplog: pytest.LogCaptureFixture,
+    failed_ticket_save_message: str,
 ) -> None:
-    """Assert proposal database failures are logged and stop the request over HTTP.
+    """Return the failed-save instructions in HTTP 503 and log the outage.
 
     Args:
         caplog: Pytest log capture fixture for structured failure records.
+        failed_ticket_save_message: The expected text after a simulated database outage.
     """
 
-    proposal_store = Mock()
-    proposal_store.create_pending.side_effect = ProposalPersistenceError("database unavailable")
     build_llm_client = Mock()
     app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
-    app.dependency_overrides[app_module.get_proposal_store] = lambda: proposal_store
+    del app.dependency_overrides[app_module.get_proposal_store]
     caplog.set_level("INFO", logger="deploydesk.app")
 
     try:
@@ -901,7 +901,7 @@ def test_post_query_returns_unavailable_when_proposal_persistence_fails(
         app.dependency_overrides.clear()
 
     assert response.status_code == 503
-    assert response.json() == {"detail": "database unavailable"}
+    assert response.json() == {"detail": failed_ticket_save_message}
     assert [
         record
         for record in caplog.records

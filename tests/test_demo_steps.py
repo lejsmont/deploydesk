@@ -185,6 +185,13 @@ def test_read_pages_word_lists_are_the_codes() -> None:
     assert lists["ask"] == _alternatives(tools.TOOL_SOLICITATION_PATTERN)[0]
 
 
+def test_account_pointer_openers_match_the_first_state_change_pattern() -> None:
+    """Require a pointer for each opener in the first pattern except please."""
+
+    openers, _ = _alternatives(tools.STATE_CHANGING_PATTERNS[0])
+    assert set(tools.ACCOUNT_POINTER_OPENERS) == openers - {"please"}
+
+
 def test_read_pages_encoded_example_decodes_to_a_request_for_a_change() -> None:
     """The page's example of encoded text is one the code hands off."""
     encoded = _marks(READ_PAGE).encoded

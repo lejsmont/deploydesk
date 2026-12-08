@@ -204,7 +204,8 @@ class PostgresProposalStore:
                     extra={"operation": "create", "error_type": type(exc).__name__},
                 )
                 raise ProposalPersistenceError(
-                    "Could not persist the write proposal; no account change was made."
+                    "The ticket request couldn't be saved, and no account change was made. "
+                    "Raise a technical support ticket that says DeployDesk can't save ticket requests."
                 ) from exc
             raise
         return proposal

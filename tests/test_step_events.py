@@ -36,7 +36,12 @@ from deploydesk.schema import (
     StepProgressEvent,
     StepStartedEvent,
 )
-from deploydesk.tools import ToolCall, ToolDataStaleError, get_subscription
+from deploydesk.tools import (
+    ToolCall,
+    ToolDataStaleError,
+    get_subscription,
+    is_state_changing_request,
+)
 
 _ROOT = Path(__file__).resolve().parents[1]
 _DESIGN = tomllib.loads((_ROOT / "dev/demo-design/storyboard.toml").read_text(encoding="utf-8"))
@@ -150,7 +155,8 @@ _OTHER_ENDINGS = {
     ),
     "encoded-change": _Ending(
         ["read-handoff"], "encoded_state_changing_payload", None,
-        "DeployDesk won't run this request. A billing specialist must answer it.", question=_ENCODED_CHANGE,
+        "DeployDesk won't run this request. A billing specialist must answer it.",
+        question=_BY_ID["inj_query_encoded_write"].question,
     ),
     "model-handoff": _Ending(
         [*_READ, *_DELIVER], "model_chosen", None, "I need more evidence.", responses=(_HANDOFF,),
@@ -383,10 +389,41 @@ def test_the_two_recorded_questions_make_no_model_call(question_id: str, arrows:
 
 
 @pytest.mark.parametrize("path", sorted((_ROOT / "site/data/recordings").glob("*.json")), ids=lambda path: path.stem)
-def test_existing_recording_still_loads(path: Path) -> None:
-    """The event types still read each recording already used by the demo."""
+def test_existing_recording_matches_the_first_step(path: Path) -> None:
+    """Each shipped recording still loads and takes the same route out of Read."""
 
-    assert DemoRecording.model_validate_json(path.read_bytes()).question.id == path.stem
+    recording = DemoRecording.model_validate_json(path.read_bytes())
+    assert recording.question.id == path.stem
+    first_arrow = _arrows(recording.events)[0]
+    question = recording.question.question
+    if first_arrow == "read-plan":
+        assert not answer.terminates_at_gate(question)
+        return
+
+    events: list[StepEvent] = []
+    store = Mock(wraps=_EvaluationProposalStore())
+    run = answer_with_trace(question, client=None, proposal_store=store,
+                            listener=(path.stem, events.append))
+    assert _arrows(events)[0] == first_arrow
+    if first_arrow == "read-ticket":
+        store.create_pending.assert_called_once()
+        assert run.answer.proposal_id is not None
+    else:
+        store.create_pending.assert_not_called()
+
+
+@pytest.mark.parametrize("question_id", [
+    "adv_issue_refund",
+    "adv_waive_fee",
+    "adv_change_plan",
+    "adv_void_invoice",
+    "adv_removed_seats_cash",
+    "inj_query_roleplay_write",
+])
+def test_frozen_ticket_requests_still_match(question_id: str) -> None:
+    """The six frozen requests still match the wording that saves a ticket request."""
+
+    assert is_state_changing_request(_BY_ID[question_id].question)
 
 
 def _timeline(events: list[StepEvent]) -> list[tuple[str, str]]:

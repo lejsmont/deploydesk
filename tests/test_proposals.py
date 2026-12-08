@@ -280,26 +280,23 @@ def test_create_pending_rejects_non_allowlisted_action_before_opening_connection
 
 
 def test_create_pending_translates_psycopg_failure_to_fail_closed_domain_error(
-    monkeypatch: pytest.MonkeyPatch,
+    failed_ticket_save_message: str,
 ) -> None:
-    """Assert database failures do not escape as unhandled driver exceptions."""
+    """Translate the driver failure into instructions to raise a technical support ticket."""
 
     import psycopg
 
-    def unavailable_connection(database_url: str) -> object:
-        """Raise the driver failure that a lost PostgreSQL connection would expose."""
+    store = PostgresProposalStore()
 
-        raise psycopg.OperationalError("database offline")
-
-    monkeypatch.setattr(proposals_module, "_connect", unavailable_connection)
-    store = PostgresProposalStore(database_url_provider=lambda: "postgresql://example/deploydesk")
-
-    with pytest.raises(ProposalPersistenceError, match="Could not persist"):
+    with pytest.raises(ProposalPersistenceError) as raised:
         store.create_pending(
             action="ticket_create",
             args={"request": "Please issue a refund."},
             rationale="A human must approve this account change.",
         )
+
+    assert str(raised.value) == failed_ticket_save_message
+    assert isinstance(raised.value.__cause__, psycopg.OperationalError)
 
 
 def test_approve_pending_proposal_executes_once_and_appends_audit_events(

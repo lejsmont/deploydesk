@@ -66,6 +66,8 @@ class HostileLLMClient:
         ("Who can approve a refund, and cancel a subscription, under your policy?", False),
         ("Does support review the invoice and then void the payment automatically?", False),
         ("Can I get a refund after 40 days?", False),
+        ("Can you cancel a subscription in the middle of a year?", False),
+        ("When does support cancel a subscription?", False),
     ],
 )
 def test_terminates_at_gate_matches_all_terminal_gate_routes(

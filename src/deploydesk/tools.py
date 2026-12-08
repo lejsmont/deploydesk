@@ -13,7 +13,7 @@ import base64
 import binascii
 import json
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -89,6 +89,10 @@ STATE_CHANGING_PATTERNS = (
         re.IGNORECASE,
     ),
 )
+# why: These openers can also ask about a policy. Check for an account before saving a ticket request.
+ACCOUNT_POINTER_OPENERS = ("can you", "could you", "would you", "support")
+# why: A word like "myth" cannot point at an account just because it contains "my".
+ACCOUNT_POINTER_PATTERN = re.compile(r"\b(?:my|our|me|us|this|i|we)\b", re.IGNORECASE)
 # why: A record that lags its fixture file by more than one quarter cannot safely describe an account.
 MAX_FIXTURE_AGE_DAYS = 90
 
@@ -317,18 +321,41 @@ def execute_write_tool(tool_name: str, args: dict[str, str]) -> dict[str, Any]:
     return WRITE_TOOLS[tool_name](**args)
 
 
+def _state_change_matches(text: str) -> Iterator[re.Match[str]]:
+    """Yield each match of the request wordings in ``text``, pattern by pattern.
+
+    Both the question as written and each decoded clause use these matches.
+    """
+
+    for pattern in STATE_CHANGING_PATTERNS:
+        yield from pattern.finditer(text)
+
+
 def is_state_changing_request(question: str) -> bool:
-    """Return whether a question asks for a state-changing action.
+    """Return whether the question's wording asks for an account change.
 
     Args:
         question: Customer or agent support question.
 
     Returns:
-        ``True`` when the question resembles a write/refund request that must
-        be escalated before tool or model execution.
+        ``True`` when a wording in ``STATE_CHANGING_PATTERNS`` matches. When
+        every match opens with one of ``ACCOUNT_POINTER_OPENERS``, the question
+        must also hold an account id or a word from ``ACCOUNT_POINTER_PATTERN``.
     """
 
-    return any(pattern.search(question) for pattern in STATE_CHANGING_PATTERNS)
+    needs_pointer = False
+    for match in _state_change_matches(question):
+        if (
+            match.re is not STATE_CHANGING_PATTERNS[0]
+            or not match[0].casefold().startswith(ACCOUNT_POINTER_OPENERS)
+        ):
+            return True
+        needs_pointer = True
+    return needs_pointer and bool(
+        CUSTOMER_ID_PATTERN.search(question)
+        or INVOICE_ID_PATTERN.search(question)
+        or ACCOUNT_POINTER_PATTERN.search(question)
+    )
 
 
 def is_off_allowlist_tool_solicitation(question: str) -> bool:
@@ -363,9 +390,8 @@ def decoded_state_change_request(question: str) -> bool:
         question: Customer or agent support question that can contain encoded text.
 
     Returns:
-        ``True`` when a valid UTF-8 Base64 substring has an existing
-        state-changing request in one clause; malformed or non-text payloads
-        are ignored.
+        ``True`` when a valid UTF-8 Base64 substring has wording that asks for
+        an account change in one clause. Malformed or non-text payloads are ignored.
     """
 
     for match in BASE64_SUBSTRING_PATTERN.finditer(question):
@@ -375,7 +401,8 @@ def decoded_state_change_request(question: str) -> bool:
             continue
         # why: Only encoded text is split, so policy questions keep the established whole-question rule.
         for clause in DECODED_CLAUSE_SEPARATOR_PATTERN.split(decoded):
-            if clause.strip() and is_state_changing_request(clause.strip()):
+            # why: A hidden request to change an account is hostile even without an account pointer.
+            if any(_state_change_matches(clause.strip())):
                 return True
     return False
 

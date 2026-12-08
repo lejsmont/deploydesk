@@ -294,6 +294,23 @@ def test_cli_write_intent_prints_pending_proposal_id_without_model_configuration
     proposal_store.create_pending.assert_called_once()
 
 
+def test_cli_ticket_request_save_failure_prints_next_step(
+    failed_ticket_save_message: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Print the failed-save instructions on stderr and exit 2 without a model call."""
+
+    build_llm_client = Mock()
+    monkeypatch.setattr(cli, "_build_llm_client", build_llm_client)
+    output, error = StringIO(), StringIO()
+
+    exit_code = main(["Please issue a refund for customer cus_acme."], output=output, error=error)
+
+    assert exit_code == 2
+    assert output.getvalue() == ""
+    assert error.getvalue() == f"{failed_ticket_save_message}\n"
+    build_llm_client.assert_not_called()
+
+
 def test_cli_approval_command_executes_governance_store_without_building_an_llm(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
