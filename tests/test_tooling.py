@@ -93,7 +93,7 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
         "eval-live:\n\tEMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval "
         '--runner product_live --report --dataset "$(EVAL_DATASET)"'
     ) in makefile
-    assert "lint:\n\t$(PYTHON) -m ruff check ." in makefile
+    assert "lint:\n\t$(PYTHON) -m ruff check --no-cache ." in makefile
     assert "lock:\n\t$(PYTHON) -m uv lock" in makefile
     assert "lock-check:\n\t$(PYTHON) -m uv lock --check" in makefile
     assert "typecheck:\n\t$(PYTHON) -m mypy src" in makefile

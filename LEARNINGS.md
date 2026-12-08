@@ -4083,3 +4083,16 @@ to the screen's edge. The menu has 17 px of padding on each side, so the room le
 wraps, "Cost" starts a third row, and the check fails. With "Built" for "Built with", the
 second row would still hold "Testing", with 7.9 px to spare. Both measurements come from macOS.
 CI runs the check on Linux, with the same Chrome and the same font files.
+
+## 2026-12-08 — ruff's cache hid three lint errors that CI found
+
+The first CI run in 13 days failed at lint, in three tests that import `conftest`. Commit
+`0344999` added `tests/conftest.py` on 2026-11-28. Since then, ruff counts `conftest` as part of
+the project and sorts it after `pytest`. ruff on a Mac reused its cached results for the three
+files, which hadn't changed, so `make lint` passed there. Its cache doesn't notice a new file that
+changes how an import counts. `make lint` now runs ruff with `--no-cache`, as CI has no cache. A
+full run takes 0.09 s.
+
+**A Makefile change needs a search of the tests first.**
+`test_makefile_exposes_definition_of_done_targets` holds each target's command word for word. The
+`--no-cache` change missed it, and the next CI run failed on it.
