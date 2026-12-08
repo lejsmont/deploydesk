@@ -1233,7 +1233,7 @@ the entries move here.
       `caffeinate -d -i make check` passed on that tree: exit 0, coverage 99.36%, 57/57 diagrams,
       Browser check time 272.7 s.
 
-- [ ] **F2 — The limits on one question become settings, and look-ups get a limit of their own**
+- [x] **F2 — The limits on one question become settings, and look-ups get a limit of their own**
   - Why: three limits are rules in the code, while the time limits are settings. `MAX_PLAN_STEPS`
     and `MAX_PARSE_ATTEMPTS` are in `src/deploydesk/answer.py:159-161`, and the one revision is the
     `first_look` test in `_review_node`. A question that needs three look-ups is always handed
@@ -1276,6 +1276,38 @@ the entries move here.
   - Paid step: none. The stand-in eval, before and after.
   - Done when: a test for each setting's default, its highest value, and a value above it; a test
     for a question with three look-ups that still searches.
+  - Evidence, 2026-12-08:
+    - the tests: `test_answer_limit_settings_default` and
+      `test_answer_limit_settings_respect_default_and_configured_ceilings` in `tests/test_config.py`.
+      The second sets each setting to its ceiling, then one above it, for all three.
+      `test_three_successful_look_ups_leave_room_for_the_search_and_draft` in
+      `tests/test_step_events.py` has a question with three look-ups that still searches;
+    - the code: `d147b38`, "F2 — Look-ups, repairs and revisions each get a setting and a
+      ceiling". It also lists the six settings in `.env.example`;
+    - the pages, docs and tests: `3fda16e`, "F2 — The pages and docs give the limits as settings
+      with ceilings, per ADR-0060". `docs/reference.md` lists the six settings in "Limits on
+      look-ups, repairs and revisions". `docs/running.md` names `MAX_REPAIRS` and `MAX_REVISIONS`
+      where it counts the calls, and links to that section;
+    - the ADR: `docs/adr/0060-limits-on-one-question-are-settings.md`, linked from ARCHITECTURE and
+      from `docs/adr/README.md`, committed in `3fda16e`;
+    - `limits.json` gains the revision limit, and each setting's ceiling with the error one above
+      it. `demo_data.py` takes that error from the code that raises it;
+    - the time picture: the browser check serves a question's time equal to one call's allowance.
+      It printed "showed no call that starts, as expected". Its plant, with the examples put back,
+      failed as expected;
+    - T16's leftovers are all in `3fda16e`. The comment on the example calls in
+      `site/css/cost.css` covers equal times. The brief's row for the page says "the wait for each
+      try". The Cost page's sentence on a cut-off reply names "a repair left", and
+      the next one says what happens at zero. You approved the brief's changes on 2026-12-08;
+    - no recording reaches any of the three limits, so no question needs a new recording;
+    - the stand-in eval on the frozen 53 eval questions, before and after: pass rate 1.00 in both,
+      and "no pass-rate drop detected". The two reports, `2026-12-08T125105.562805Z.md` on
+      `3ee2a61` and `2026-12-08T164851.217016Z.md` on `3fda16e`, stay out of the commit;
+    - the statement check: `dev/reviews/2026-12-08-f2-statements.md`. Rows: 705; rows that don't
+      hold: 79. Its "Decisions" section gives each one's outcome, and `3fda16e` holds the fixes;
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
+      `3fda16e`: exit 0, coverage 99.33%, 60/60 diagrams, Browser check time 346.5 s. ADR-0060's
+      own diagram check passed 3/3, since `make diagrams` then read only files that Git tracked.
 
 - [ ] **F3 — A policy question isn't taken for a request, and a failed save says what to do next**
   - Why: the first step matches wordings, not meaning. "Can you cancel a subscription in the middle
