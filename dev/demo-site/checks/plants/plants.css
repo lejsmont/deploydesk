@@ -27,8 +27,9 @@
 .answer-pushed #room-between { height: 100px; }
 /* why: A name that can't break inside a word runs past a sign this narrow. */
 #narrow-name { display: block; width: 20px; overflow-wrap: normal; }
-/* why: Each button is as wide as the row, so three buttons take three rows. */
-#three-rows > * { display: block; width: 100%; }
+/* why: Each button is as wide as the row, so three buttons take three rows. So does each
+ * link of the menu plant. */
+#three-rows > *, #menu-three-rows > * { display: block; width: 100%; }
 /* The landing plant. The tall block pushes the chunk below the window. A chunk is marked
  * with an outline: while the address names it, or for good on the plant whose mark stays. */
 .tall { height: 2000px; }

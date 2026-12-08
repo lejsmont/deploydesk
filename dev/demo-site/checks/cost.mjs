@@ -47,9 +47,9 @@
  *   reader meets. The script writes them all.
  * - The links in the page's main region, which prompt-loop.mjs's link check follows. One of
  *   them must lead to the measured result of answer review.
- * - The ways to the page. The menu doesn't lead to it, so three pages must each link to it,
- *   each at its own place: the home page under the facts of "This recording", the deep dive
- *   "Review, if switched on" in its part on the measured result, and the page "How
+ * - The ways to the page, besides the menu's link "Cost". Three pages must each link to
+ *   it, each at its own place: the home page under the facts of "This recording", the deep
+ *   dive "Review, if switched on" in its part on the measured result, and the page "How
  *   DeployDesk is built" at its end.
  *
  * The check takes the cost from the token totals in a recording's trace, where the page
@@ -134,9 +134,10 @@ const TEXT_SIZES = [{times: 1, name: "at the default text size"}, {times: 2, nam
 const SILENT_ATTRIBUTES = ["class", "id", "href", "role", "tabindex", "hidden", "viewBox", "d", "focusable", "aria-hidden", "aria-labelledby"];
 // The link that part 2 must hold: to the measured result of answer review.
 const MEASURED = "/steps/review/#measured";
-// The pages that must link to this one, because the menu doesn't. Each names the element
-// that the link must lie in, and the place in words. `under` is an element in it that the
-// link must stand below. `last` says that no words may show after the link.
+// The pages that must link to this one at a place of their own, besides the menu's link
+// "Cost". Each names the element that the link must lie in, and the place in words. `under`
+// is an element in it that the link must stand below. `last` says that no words may show
+// after the link.
 const WAYS_IN = [
   {address: "/", where: "under the facts of \"This recording\"", within: "[data-this-recording]", under: "dl"},
   {address: "/steps/review/", where: "in the part on the measured result", within: "#measured"},

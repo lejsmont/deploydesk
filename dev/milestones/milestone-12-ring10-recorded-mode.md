@@ -1575,7 +1575,7 @@ the entries move here.
       -d make check` passed on that tree: exit 0, coverage 99.34%, 57/57 diagrams, Browser check
       time 286.5 s.
 
-- [ ] **F13 — Every page's menu links to "Limits and cost", on at most two rows**
+- [x] **F13 — Every page's menu links to "Limits and cost", on at most two rows**
   - Why: T16 left "Cost" out of the menu, because a seventh link put the menu on three rows at
     320 px and at 375 px, in Chrome's phone view. In your proofread on 2026-12-07, you found no
     menu link to the page.
@@ -1587,12 +1587,25 @@ the entries move here.
     - If seven links take three rows, Fable measures shorter labels first, such as "Built" for
       "Built with", and brings them to you. A label changes only when you choose it.
     - The three links that lead to the page today stay.
+  - Decided on 2026-12-08: seven links took three rows at 320 px on every page. You chose
+    "Records" for the menu's link "Account records", which brings it back to two rows. The page
+    keeps its title. Row 1 has 5 px to spare at 320 px. You kept "Built with". If CI's Linux puts
+    the menu on three rows, "Built" keeps it on two: measured on macOS, with 7.9 px to spare.
   - Fable changes the menu on every page, and writes the check.
   - Pages: every page's menu.
   - Docs: `dev/demo-design/brief.md`, if it lists the menu's links, with your approval;
     `docs/running.md`, for the new check.
   - Paid step: none.
   - Done when: the check passes on every page at both widths, and its plant fails.
+  - Evidence, 2026-12-08:
+    - the check: `menuRows` in `dev/demo-site/checks/browser.mjs`, run by `checkMenus` in
+      `dev/demo-site/checks/check.mjs`. Its plant is `dev/demo-site/checks/plants/menu.html`;
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on this change, before F13 was
+      ticked here: exit 0, coverage 99.34%, 60/60 diagrams, Browser check time 292.9 s. It printed "Plant
+      menu.html failed as expected: Rows the menu takes: 3. At most: 2". All 34 menu lines, for
+      17 pages at 320 and 375 px, read "Rows the menu takes: 2. At most: 2.";
+    - you approved the new sentence in `dev/demo-design/brief.md` on 2026-12-08. The docs:
+      `docs/running.md`, `docs/reference.md` and LEARNINGS.md.
 
 ### Opening the site
 

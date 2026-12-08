@@ -4069,3 +4069,17 @@ it, on three stale values. Test option 17 in `docs/running.md` now lists both st
 **The ADR came after its code.** `write-adr.md` asks for the record in the same change
 as the code. Here the record waited for the words, which came after the code and the recordings were
 committed.
+
+## 2026-12-08 — The menu leads to "Limits and cost"
+
+F13 adds the link **Cost** to every page's menu. To keep the menu on two rows at 320 px, its
+link "Account records" became "Records". The page keeps its title. A browser check now counts the
+menu's rows on every page, in Chrome's phone view, 320 and 375 px wide.
+
+**Measure the room inside the padding.** The first measurement gave row 1 22 px to spare, counted
+to the screen's edge. The menu has 17 px of padding on each side, so the room left is 5 px.
+
+**Row 1 has little room left.** At 320 px, row 1 uses 280.7 px of its 286 px. If "Testing"
+wraps, "Cost" starts a third row, and the check fails. With "Built" for "Built with", the
+second row would still hold "Testing", with 7.9 px to spare. Both measurements come from macOS.
+CI runs the check on Linux, with the same Chrome and the same font files.

@@ -1194,8 +1194,9 @@ It runs these steps in order, and stops at the first that fails:
 4. It checks the diagrams.
 5. It runs `make demo-site-check`, which opens the demo site's pages in Chrome. First, each check
    must fail on a page made to fail it. Then every page in `site/` must pass every check, at 320,
-   768 and 1440 pixels wide, in light and dark mode. Next, it plays each recorded question on the
-   home page, as [test option 19](#test-option-19--play-the-demo-sites-home-page-and-measure-it)
+   768 and 1440 pixels wide, in light and dark mode. Next, it opens every page in Chrome's phone
+   view, 320 and 375 pixels wide. There the menu must take at most two rows. Next, it plays each
+   recorded question on the home page, as [test option 19](#test-option-19--play-the-demo-sites-home-page-and-measure-it)
    describes. Next, it follows each link from the home page to a chunk or an account record, as
    [test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
    describes. Next, it steps through the board of the deep dive "Search the policies", as
@@ -1222,9 +1223,11 @@ It runs these steps in order, and stops at the first that fails:
    describes.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
-line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
-each start with `Home —`. After them come the lines of the Policies page and the Account records
-page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
+line `Site pages checked: <n>. Browser visits: <n>.` comes first. The menu's lines follow, one for
+each page and width. Each has `Rows the menu takes: 2. At most: 2.` at its end. After them, the
+line `Pages whose menu was measured: <n>. Widths for each page: 2.` sums them up. The home page's
+lines come next, and each starts with `Home —`. After them come the lines of the Policies page
+and the Account records page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
 which test option 21 lists, and the lines of nine more deep dives, which test options 22, 23 and
 24 list. The lines of the prompt loop's deep dive come after those, and test option 25 lists them.
 The lines of the page "How DeployDesk is tested" come after those, and test option 26 lists them.
@@ -4430,8 +4433,8 @@ two parts:
    differently, with each price and its date. Under the entries, a link opens the measured
    result of answer review.
 
-The menu doesn't lead to this page. One more link put the menu on three rows on a phone 320
-pixels wide. Three pages link to it instead:
+The menu leads to this page, with its link **Cost**. Three pages also link to it, each at its own
+place:
 
 - the home page, under the facts of **This recording**;
 - the deep dive "Review, if switched on", in its part on the measured result;

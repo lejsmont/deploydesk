@@ -1,6 +1,6 @@
 /**
- * Prove each browser check catches its planted defect, then check the pages in site/. Then
- * run each page's own checks:
+ * Prove each browser check catches its planted defect, then check the pages in site/. Next,
+ * count the rows that each page's menu takes on a phone. Then run each page's own checks:
  * - the home page's, from home.mjs;
  * - the Policies page's and the Account records page's, from sources.mjs;
  * - those of the deep dive "Search the policies", from search.mjs;
@@ -18,7 +18,7 @@ import {join, relative, sep} from "node:path";
 import {createInterface} from "node:readline";
 import {fileURLToPath} from "node:url";
 
-import {accessibility, accountText, download, keyboard, layout, observe, playback, policy, startPlayback} from "./browser.mjs";
+import {accessibility, accountText, download, keyboard, layout, menuRows, observe, playback, policy, startPlayback} from "./browser.mjs";
 import {checkBuilt, proveBuilt} from "./built.mjs";
 import {checkCost, proveCost} from "./cost.mjs";
 import {checkHome, proveHome} from "./home.mjs";
@@ -36,13 +36,20 @@ const WIDTHS = [320, 768, 1440];
 const MODES = ["light", "dark"];
 const HEIGHT = 900;
 const WAIT_MS = 15_000;
+// Chrome's phone view, which a visit asks for with `phone`: 2 device pixels for each CSS
+// pixel, the page's viewport tag read as a phone reads it, and touch in place of a mouse.
+const PHONE_VIEW = {deviceScaleFactor: 2, isMobile: true, hasTouch: true};
+// The widths that the menu's rows are counted at, in the phone view.
+// why: F13 names both. 320 px is the narrowest screen the site is checked at. At 375 px,
+// the labels "How it's tested" and "How it's built" once put the menu on three rows.
+const MENU_WIDTHS = [320, 375];
 
-async function withPage(browser, url, {width = 320, mode = "light", reduced = false} = {}, check) {
+async function withPage(browser, url, {width = 320, mode = "light", reduced = false, phone = false} = {}, check) {
   const page = await browser.newPage();
   try {
     page.setDefaultTimeout(WAIT_MS);
     await page.setCacheEnabled(false);
-    await page.setViewport({width, height: HEIGHT});
+    await page.setViewport({width, height: HEIGHT, ...(phone ? PHONE_VIEW : {})});
     await page.emulateMediaFeatures([
       {name: "prefers-color-scheme", value: mode},
       {name: "prefers-reduced-motion", value: reduced ? "reduce" : "no-preference"},
@@ -97,6 +104,8 @@ async function checkPageWithPlayback(page, report) {
 
 async function proveChecks(browser, base) {
   await expectFailure(browser, base, "layout", layout, ["Sideways overflow:"]);
+  await expectFailure(browser, base, "menu", async page => (await menuRows(page)).problems,
+    ["Rows the menu takes: 3"], {width: MENU_WIDTHS[0], phone: true});
   await expectFailure(browser, base, "keyboard", async page => {
     const problems = await keyboard(page);
     if (problems.some(problem => problem.includes("#changed-shadow"))) {
@@ -169,13 +178,42 @@ async function sitePages() {
   return files;
 }
 
+/** Return the address that the site serves a page's file at. `file` is one of `sitePages`. */
+function addressOf(base, file) {
+  // why: Cloudflare serves index files at the folder and other HTML files without .html.
+  return `${base}/${file.endsWith("/index.html") || file === "index.html"
+    ? file.slice(0, -"index.html".length) : file.slice(0, -".html".length)}`;
+}
+
+/**
+ * Count the rows that the menu takes on every page of the site, in the phone view, at each
+ * of MENU_WIDTHS and at the default text size. Prints one line for each page and width, and
+ * returns true if a menu took more rows than `menuRows` allows.
+ */
+async function checkMenus(browser, base) {
+  const files = await sitePages();
+  let failed = false;
+  for (const file of files) {
+    for (const width of MENU_WIDTHS) {
+      const {summary, problems} = await withPage(browser, addressOf(base, file), {width, phone: true}, menuRows);
+      const label = `${file}, ${width} px, phone view — Menu`;
+      if (problems.length) {
+        failed = true;
+        console.error(`${label}: FAILED. ${problems.join(" | ")}`);
+      } else {
+        console.log(`${label}: passed. ${summary}.`);
+      }
+    }
+  }
+  console.log(`Pages whose menu was measured: ${files.length}. Widths for each page: ${MENU_WIDTHS.length}.`);
+  return failed;
+}
+
 async function checkSite(browser, base) {
   const files = await sitePages();
   let failed = false, players = 0, visits = 0;
   for (const file of files) {
-    // why: Cloudflare serves index files at the folder and other HTML files without .html.
-    const url = `${base}/${file.endsWith("/index.html") || file === "index.html"
-      ? file.slice(0, -"index.html".length) : file.slice(0, -".html".length)}`;
+    const url = addressOf(base, file);
     for (const mode of MODES) {
       for (const width of WIDTHS) {
         const label = `${file}, ${width} px, ${mode}`;
@@ -245,6 +283,7 @@ async function main() {
     await proveBuilt(browser, base, withPage);
     await proveCost(browser, base, withPage);
     if (await checkSite(browser, base)) process.exitCode = 1;
+    if (await checkMenus(browser, base)) process.exitCode = 1;
     if (await checkHome(browser, base, withPage)) process.exitCode = 1;
     if (await checkSources(browser, base, withPage)) process.exitCode = 1;
     if (await checkSearch(browser, base, withPage, WIDTHS)) process.exitCode = 1;

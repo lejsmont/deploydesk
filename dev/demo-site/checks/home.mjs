@@ -13,7 +13,7 @@ import {readFile, readdir, stat} from "node:fs/promises";
 
 import {costOf, lengthMs, stayMs, visitsOf} from "../../../site/js/run.js";
 import {WORDS, sayTheSame} from "../../../site/js/words.js";
-import {atFastestSpeed, playback, showWholePage, withPolicy} from "./browser.mjs";
+import {atFastestSpeed, playback, rowsOf, showWholePage, withPolicy} from "./browser.mjs";
 
 const RECORDINGS = new URL("../../../site/data/recordings/", import.meta.url);
 const PAGE_ONLY = new URL("../page-only-questions.jsonl", import.meta.url);
@@ -997,17 +997,7 @@ export async function choosing(page, recordings) {
  */
 export async function controlRows(page) {
   await ready(page);
-  const rows = await page.$eval("[data-recording-controls]", controls => {
-    const boxes = [...controls.children].map(child => child.getBoundingClientRect())
-      .filter(box => box.height > 0).sort((a, b) => a.top - b.top);
-    // A control starts a new row when it lies below every control before it.
-    let count = 0, bottom = -Infinity;
-    for (const box of boxes) {
-      if (box.top >= bottom) count += 1;
-      bottom = Math.max(bottom, box.bottom);
-    }
-    return count;
-  });
+  const rows = await rowsOf(page, "[data-recording-controls]");
   return {rows, problems: rows > MOST_ROWS ? [`Rows the controls take: ${rows}. At most: ${MOST_ROWS}`] : []};
 }
 

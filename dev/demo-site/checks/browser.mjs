@@ -8,6 +8,12 @@ const FONT = /\.(?:woff2?|ttf|otf)$/i;
 const PLAYER = "[data-recording-player]";
 const SPEED = "[data-recording-speed]";
 const PLAY = "[data-recording-play]";
+// The menu: the nav in the page's header, with a link for each page it leads to.
+const MENU = "body > header nav";
+// why: the header stays in view while the page scrolls, so every screen of a page gives up
+// the room the menu takes. Measured at 320 px: with two rows the header is 93 px tall, and
+// with three 137 px, over a fifth of a phone's screen 640 px tall.
+const MOST_MENU_ROWS = 2;
 
 /** Start listening before navigation so errors and quick animations cannot go unnoticed. */
 export async function observe(page) {
@@ -51,6 +57,37 @@ export async function layout(page) {
   const overflow = await page.evaluate(() =>
     document.documentElement.scrollWidth - document.documentElement.clientWidth);
   return overflow > 0 ? [`Sideways overflow: ${overflow} px`] : [];
+}
+
+/**
+ * Count the rows that an element's children take on screen. `selector` names the element,
+ * and the first one that matches is read. A child that takes no room isn't counted. Throws
+ * an Error when no element matches.
+ */
+export async function rowsOf(page, selector) {
+  return page.$eval(selector, parent => {
+    const boxes = [...parent.children].map(child => child.getBoundingClientRect())
+      .filter(box => box.height > 0).sort((a, b) => a.top - b.top);
+    // A child starts a new row when it lies below every child before it.
+    let count = 0, bottom = -Infinity;
+    for (const box of boxes) {
+      if (box.top >= bottom) count += 1;
+      bottom = Math.max(bottom, box.bottom);
+    }
+    return count;
+  });
+}
+
+/**
+ * Count the rows that the links of the page's menu take, and report them when they take
+ * more than MOST_MENU_ROWS. Returns {summary, problems}: `summary` is the line to print,
+ * with the count and the most allowed. The check sets the screen's width before it opens
+ * the page.
+ */
+export async function menuRows(page) {
+  const rows = await rowsOf(page, MENU);
+  const summary = `Rows the menu takes: ${rows}. At most: ${MOST_MENU_ROWS}`;
+  return {summary, problems: rows > MOST_MENU_ROWS ? [summary] : []};
 }
 
 /** Tab through the page and report every stop with no visible change in its outline or shadow. */

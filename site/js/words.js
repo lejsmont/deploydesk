@@ -259,9 +259,8 @@ export const WORDS = {
   runData: "Data version",
   runTook: "All steps took",
   runCost: "All steps cost",
-  // The link under the facts of a run, to the page "Limits and cost".
-  // why: a seventh link put the menu on three rows on a phone 320 px wide, so the menu doesn't
-  // lead to that page.
+  // The link under the facts of a run, to the page "Limits and cost". The menu leads to that
+  // page too, with its link "Cost".
   costPage: "See the limits on one question, and what each recorded question cost",
 
   // When the page can't play.
