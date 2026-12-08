@@ -10,8 +10,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
-import conftest as shared_fixtures
 import pytest
+
+import conftest as shared_fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
 

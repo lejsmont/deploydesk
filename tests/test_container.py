@@ -8,7 +8,6 @@ import shlex
 from pathlib import Path, PurePosixPath
 
 from conftest import LOCAL_RUNTIME_ENVIRONMENT_VARIABLES
-
 from tests.documentation_text import collapse_whitespace
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]

@@ -185,7 +185,7 @@ corpus-rank-check:
 	@$(PYTHON) -m src.corpus_rank_check --before="$$BEFORE" --after="$$AFTER"
 
 lint:
-	$(PYTHON) -m ruff check .
+	$(PYTHON) -m ruff check --no-cache .
 
 typecheck:
 	$(PYTHON) -m mypy src

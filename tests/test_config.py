@@ -9,10 +9,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
-import conftest as shared_fixtures
 import pytest
-from conftest import isolate_runtime_environment
 
+import conftest as shared_fixtures
+from conftest import isolate_runtime_environment
 from deploydesk.config import (
     CHROMA_TELEMETRY_LOGGER,
     LLMSettings,
