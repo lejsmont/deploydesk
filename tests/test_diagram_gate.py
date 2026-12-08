@@ -25,7 +25,7 @@ BAD_FIXTURES = {
 def test_check_selects_only_named_exemptions_and_propagates_diagram_status(
     tmp_path: Path, checker_status: int, missing_source: bool
 ) -> None:
-    """The real Makefile checks new tracked sources and fails when its checker fails."""
+    """Check which files Make selects before git add and how it reports checker failures."""
     shutil.copyfile(PROJECT_ROOT / "Makefile", tmp_path / "Makefile")
     exemptions = re.findall(
         r"^DIAGRAM_EXEMPTIONS \+= (.+)$",
@@ -45,8 +45,13 @@ def test_check_selects_only_named_exemptions_and_propagates_diagram_status(
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("diagram\n", encoding="utf-8")
+    ignored_source = "docs/ignored-diagram.md"
+    (tmp_path / ".gitignore").write_text(f"/{ignored_source}\n", encoding="utf-8")
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    new_source = "docs/adr/0061-new.md"
+    (tmp_path / new_source).write_text("diagram\n", encoding="utf-8")
+    (tmp_path / ignored_source).write_text("diagram\n", encoding="utf-8")
     if missing_source:
         (tmp_path / "docs/nested/design.md").unlink()
     for package in ("puppeteer", "mermaid"):
@@ -76,7 +81,9 @@ def test_check_selects_only_named_exemptions_and_propagates_diagram_status(
         text=True,
         check=False,
     )
-    assert set(result.stdout.splitlines()) == expected | {"dev/skills/mermaid-c4/tools/verify.mjs"}
+    assert set(result.stdout.splitlines()) == expected | {
+        new_source, "dev/skills/mermaid-c4/tools/verify.mjs",
+    }
     assert (result.returncode != 0) == (missing_source or checker_status != 0), result.stderr
     if missing_source:
         assert "no such file: docs/nested/design.md" in result.stderr

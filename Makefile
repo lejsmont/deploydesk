@@ -21,7 +21,8 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-cvd.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 # why: Exercises syntax that Mermaid cannot render.
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
-DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
+# why: Catch errors before git add and report tracked files that are missing from disk.
+DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files --cached --others --exclude-standard 'docs/*.md' 'README.md' '*.mmd'))
 
 .PHONY: install test test-mcp test-pgvector index-parity stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-group loop-propose loop-review loop-read-logs loop-send loop-history loop-record-edit loop-revert loop-deployed loop-retest loop-result loop-next
 

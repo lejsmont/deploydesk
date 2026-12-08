@@ -1176,9 +1176,10 @@ To install only Chrome again, run `npx --prefix dev/skills/mermaid-c4 puppeteer 
 chrome`.
 
 To check the result, run `make diagrams`. Every diagram it selects should pass. The diagrams use
-Mermaid, a text format that GitHub draws as pictures. `make diagrams` checks the tracked Markdown
-under `docs/`, `README.md`, and the tracked `.mmd` files. It skips the four bad examples that the
-`Makefile` names, which are bad on purpose.
+Mermaid, a text format that GitHub draws as pictures. `make diagrams` checks the Markdown
+under `docs/`, `README.md`, and the `.mmd` files, including new files that Git doesn't track yet.
+It skips the files that `.gitignore` names, and the four bad examples that the `Makefile` names,
+which are bad on purpose.
 
 **Step 3.** Run everything:
 
@@ -1285,7 +1286,7 @@ make lock-check
 make typecheck
 # Run the tests of DeployDesk and the prompt loop, including the browser tests
 make test
-# Check the Mermaid diagrams in tracked Markdown and .mmd files
+# Check the Mermaid diagrams in Markdown and .mmd files, new ones included
 make diagrams
 ```
 

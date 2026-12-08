@@ -4117,3 +4117,11 @@ F1's new ADR had the same gap, and a line in Codex's brief covered it then. Run 
 **A page's limit marks need a test that reads them.** "Plan the next step" and "Look up the
 account" gained `data-limit` marks, but `STATED_LIMITS` didn't list those pages. So no test read
 those marks until the test listed them.
+
+## 2026-12-08 — `make diagrams` checks new files before `git add`
+
+This closes the gap in the entry above. In F1 and in F2, `make check` passed while a new ADR's
+diagrams failed, because `make diagrams` read only the files that Git tracks. It now also reads
+new files, unless `.gitignore` names them. A tracked file deleted from disk still fails the check.
+`tests/test_diagram_gate.py` holds both: a new ADR reaches the checker, and an ignored file
+doesn't.
