@@ -1397,7 +1397,7 @@ the entries move here.
     the new one.
   - Done when: the report committed.
 
-- [ ] **F12 — Plan the next step decides how a question ends after a look-up or a search, and a
+- [x] **F12 — Plan the next step decides how a question ends after a look-up or a search, and a
   decline means that DeployDesk can't answer**
   - Why:
     - After a failed account look-up, the question goes to Check the result, which has no draft to
@@ -1533,6 +1533,47 @@ the entries move here.
     the test that holds the graph's routes equal to the storyboard and the home page, with the new
     arrows; the two recordings, the three prompt edits in the history file, the ADR and AGENTS.md's
     two rows committed.
+  - Evidence, 2026-12-07:
+    - each line of "Where each question ends": `test_each_ending_records_its_route_and_reason` in
+      `tests/test_step_events.py`. Its 19 cases cover the 15 lines. Each case checks the arrows,
+      the reason in the trace and the reply. Each way a look-up can fail is a case of
+      `test_answer_graph_tool_failure_modes_decline_with_a_visible_attempt` in
+      `tests/test_answer.py`;
+    - every decline records a reason: `test_every_decline_records_a_reason` in
+      `tests/test_step_events.py`, with its 14 declines;
+    - one of two look-ups fails: `test_an_answer_after_a_failed_look_up_names_it` in
+      `tests/test_step_events.py`. `test_a_failed_look_up_counts_toward_the_limit` checks that it
+      counts as one of the three. `test_failed_look_ups_reach_every_prompt_that_reads_look_ups`
+      checks that the draft, the repair, the revision and answer review all read it;
+    - the graph's routes: `test_mapping_covers_the_compiled_graph_and_storyboard` in
+      `tests/test_step_events.py` holds the graph to the storyboard.
+      `test_home_page_holds_the_storyboards_steps_arrows_and_paths` in `tests/test_demo_home.py`
+      holds the home page to it: 11 steps, 14 arrows and 7 left-out paths. `plan-decline` and
+      `read-handoff` are among the arrows, and `account-check`, `check-handoff` and
+      `empty-search` are gone;
+    - the code: `abc5da6`, "F12 — Plan decides how a question ends after its look-ups and its
+      search";
+    - the two recordings: `page_unknown_customer_plan` and `inj_query_allowlist_probe`, recorded
+      again on `abc5da6` and committed in `b90817b`. The site data's manifest followed in
+      `a0e6741`. Neither question reaches Write a draft, so neither made a model call;
+    - the three prompt edits in the history file, committed in `abc5da6`: `change-0005` for
+      `answer_draft.txt`, `change-0006` for `answer_revision.txt` and `change-0007` for
+      `reviewer.txt`;
+    - the ADR: `docs/adr/0059-plan-decides-how-a-question-ends.md`, linked from ARCHITECTURE and
+      from `docs/adr/README.md`, committed in `87c28c5`;
+    - AGENTS.md's two rows, committed in `87c28c5`. The handoff row you approved differs from the
+      one above. It adds a request for a change. It gives chunks that don't cover the question as
+      one reason for the answer model to hand off;
+    - the stand-in eval on the frozen 53 eval questions, before and after: pass rate 1.00 in both,
+      and "no pass-rate drop detected". The two reports, `2026-12-07T103010.476415Z.md` on
+      `6c9cec3` and `2026-12-07T224224.116639Z.md` on `87c28c5`, stay out of the commit;
+    - Codex's statement check, in its round-2 report: entries checked: 732; findings: 33. Claude
+      Code checked each finding against the code, and `87c28c5` holds the fixes. `dev/reviews/`
+      holds no record of this check;
+    - you accepted the change report, and committed it on 2026-12-07 — `87c28c5`, "F12 — Words,
+      pages and tests for Plan deciding how a question ends". `ORT_DISABLE_TELEMETRY=1 caffeinate
+      -d make check` passed on that tree: exit 0, coverage 99.34%, 57/57 diagrams, Browser check
+      time 286.5 s.
 
 - [ ] **F13 — Every page's menu links to "Limits and cost", on at most two rows**
   - Why: T16 left "Cost" out of the menu, because a seventh link put the menu on three rows at
