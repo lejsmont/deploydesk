@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from src.demo_data import main
 
-from deploydesk import answer, config
+from deploydesk import config
 from deploydesk.config import PROJECT_ROOT
 from deploydesk.data_version import DEFAULT_DATA_DIR, data_version
 from deploydesk.ingest import add_chunk_summaries, load_corpus_chunks, load_corpus_docs
@@ -223,7 +223,7 @@ def test_export_demo_data_is_identical_across_runs(tmp_path: Path, recordings: P
     assert all(payload.endswith(b"\n") for payload in first.values())
 
 
-def _expected_limits() -> dict[str, dict[str, int | float | str | None]]:
+def _expected_limits() -> dict[str, dict[str, object]]:
     timeouts = config.LLMTimeoutSettings()
     return {
         "request_deadline_seconds": {
@@ -231,8 +231,18 @@ def _expected_limits() -> dict[str, dict[str, int | float | str | None]]:
         },
         "llm_timeout_seconds": {"value": timeouts.timeout_seconds, "setting": "LLM_TIMEOUT_SECONDS"},
         "llm_max_retries": {"value": timeouts.max_retries, "setting": "LLM_MAX_RETRIES"},
-        "max_plan_steps": {"value": answer.MAX_PLAN_STEPS, "setting": None},
-        "max_parse_attempts": {"value": answer.MAX_PARSE_ATTEMPTS, "setting": None},
+        "max_look_ups": {
+            "value": config.DEFAULT_MAX_LOOK_UPS, "setting": "MAX_LOOK_UPS",
+            "ceiling": {"value": config.DEFAULT_MAX_LOOK_UPS_CEILING, "setting": "MAX_LOOK_UPS_CEILING"},
+        },
+        "max_repairs": {
+            "value": config.DEFAULT_MAX_REPAIRS, "setting": "MAX_REPAIRS",
+            "ceiling": {"value": config.DEFAULT_MAX_REPAIRS_CEILING, "setting": "MAX_REPAIRS_CEILING"},
+        },
+        "max_revisions": {
+            "value": config.DEFAULT_MAX_REVISIONS, "setting": "MAX_REVISIONS",
+            "ceiling": {"value": config.DEFAULT_MAX_REVISIONS_CEILING, "setting": "MAX_REVISIONS_CEILING"},
+        },
     }
 
 
@@ -243,6 +253,9 @@ def configured_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("REQUEST_DEADLINE_SECONDS", "90")
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "12")
     monkeypatch.setenv("LLM_MAX_RETRIES", "3")
+    for setting in ("MAX_LOOK_UPS", "MAX_REPAIRS", "MAX_REVISIONS"):
+        monkeypatch.setenv(setting, "4")
+        monkeypatch.setenv(f"{setting}_CEILING", "12")
 
 
 def test_export_writes_the_codes_limits(tmp_path: Path, recordings: Path) -> None:

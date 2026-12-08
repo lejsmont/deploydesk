@@ -11,12 +11,28 @@
     "value": 1,
     "setting": "LLM_MAX_RETRIES"
   },
-  "max_plan_steps": {
+  "max_look_ups": {
     "value": 3,
-    "setting": null
+    "setting": "MAX_LOOK_UPS",
+    "ceiling": {
+      "value": 10,
+      "setting": "MAX_LOOK_UPS_CEILING"
+    }
   },
-  "max_parse_attempts": {
-    "value": 3,
-    "setting": null
+  "max_repairs": {
+    "value": 2,
+    "setting": "MAX_REPAIRS",
+    "ceiling": {
+      "value": 3,
+      "setting": "MAX_REPAIRS_CEILING"
+    }
+  },
+  "max_revisions": {
+    "value": 1,
+    "setting": "MAX_REVISIONS",
+    "ceiling": {
+      "value": 2,
+      "setting": "MAX_REVISIONS_CEILING"
+    }
   }
 }

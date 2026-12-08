@@ -3,8 +3,8 @@
 The compiled LangGraph path runs each question through fixed steps. After every look-up and
 search, the plan step chooses what comes next: another look-up, the search, a draft, or a
 decline. The answer model drafts from the chunks, and code checks each reply's shape and
-citations. Each draft can get up to two repairs before DeployDesk declines. Answer review, when
-it is on, accepts a draft, asks for one revision, or declines. Every decline says why. The
+citations. Each draft can get repairs up to its limit. Answer review, when it is on, accepts a
+draft, asks for a revision while one is left, or declines. Every decline says why. The
 offline fallback copies sentences from the chunks without calling a model.
 """
 
@@ -22,7 +22,11 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import ValidationError
 
-from deploydesk.config import configured_reviewer_llm_settings
+from deploydesk.config import (
+    AnswerLimits,
+    configured_answer_limits,
+    configured_reviewer_llm_settings,
+)
 from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import (
@@ -121,8 +125,7 @@ class _AnswerGraphState(TypedDict):
     k: int
     chroma_dir: Path
     retriever: Retriever
-    max_parse_attempts: int
-    max_steps: int
+    limits: AnswerLimits
     fixtures_dir: Path
     tool_registry: ToolRegistry
     proposal_store: ProposalStore
@@ -193,12 +196,6 @@ LOOK_UP_FAILURE_REPLIES: dict[LookUpFailure, str] = {
     "timeout": "The look-up for {id} took too long.",
     "unavailable": "The records were unavailable when I looked up {id}.",
 }
-# why: Two account look-ups and one policy search fit. The limit keeps the graph below
-# LangGraph's recursion limit, and answer review can ask for a revision only while fewer
-# drafts than this have been written. Recheck both before changing it.
-MAX_PLAN_STEPS = 3
-# why: Re-measure how often a second repair recovers a usable draft and what the extra call costs.
-MAX_PARSE_ATTEMPTS = 3
 PROMPT_BOUNDARY_MARKERS = ANSWER_SECTION_MARKERS
 REVISION_BOUNDARY_MARKERS = ANSWER_PROMPT_MARKERS
 # why: Both draft prompts request the same Answer fields, which must change together.
@@ -240,8 +237,7 @@ def answer_with_trace(
     k: int = 8,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     retriever: Retriever = retrieve,
-    max_parse_attempts: int = MAX_PARSE_ATTEMPTS,
-    max_steps: int = MAX_PLAN_STEPS,
+    limits: AnswerLimits | None = None,
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
     proposal_store: ProposalStore | None = None,
@@ -256,8 +252,8 @@ def answer_with_trace(
         k: Maximum number of retrieval chunks to include as context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
-        max_parse_attempts: Number of model calls allowed for each draft, including its first call.
-        max_steps: Limit on searches and look-ups combined. A value of one also rules out a revision.
+        limits: Look-ups and revisions per question and repairs per draft. If omitted, read
+            the settings once for the question.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
         proposal_store: Where a pending proposal is saved when the question asks to
@@ -287,8 +283,7 @@ def answer_with_trace(
         k=k,
         chroma_dir=chroma_dir,
         retriever=retriever,
-        max_parse_attempts=max_parse_attempts,
-        max_steps=max_steps,
+        limits=configured_answer_limits() if limits is None else limits,
         fixtures_dir=fixtures_dir,
         tool_registry=tool_registry,
         proposal_store=proposal_store,
@@ -690,8 +685,7 @@ def _run_answer_graph(
     k: int,
     chroma_dir: Path,
     retriever: Retriever,
-    max_parse_attempts: int,
-    max_steps: int,
+    limits: AnswerLimits,
     fixtures_dir: Path,
     tool_registry: ToolRegistry,
     proposal_store: ProposalStore | None,
@@ -706,8 +700,7 @@ def _run_answer_graph(
         k: Maximum number of retrieval chunks for model context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
-        max_parse_attempts: Number of model calls allowed for each draft, including its first call.
-        max_steps: Limit on drafts and a separate limit on searches and look-ups combined.
+        limits: Look-ups and revisions per question and repairs per draft.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
         proposal_store: Where a pending proposal is saved. The default opens
@@ -723,7 +716,6 @@ def _run_answer_graph(
         ValueError: If retrieval, request settings, or the injected adapter's reply cap is invalid.
     """
 
-    _validate_max_steps(max_steps)
     calls = RequestCalls(client=client)
     initial_state: _AnswerGraphState = {
         "question": question,
@@ -732,8 +724,7 @@ def _run_answer_graph(
         "k": k,
         "chroma_dir": chroma_dir,
         "retriever": retriever,
-        "max_parse_attempts": max_parse_attempts,
-        "max_steps": max_steps,
+        "limits": limits,
         "fixtures_dir": fixtures_dir,
         "tool_registry": tool_registry,
         "proposal_store": proposal_store or PostgresProposalStore(),
@@ -862,11 +853,12 @@ def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "abstain", "e
 
 
 def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Choose the next look-up or search within their limit, a decline, or the first draft."""
+    """Choose a look-up, the single search, a decline, or the first draft."""
 
     next_tool_call = _next_tool_call(state["question"], state["tool_calls"])
     if next_tool_call is not None:
-        if state["act_observe_iterations"] >= state["max_steps"]:
+        # why: The trace counts the search too. Only look-ups spend this limit, even if they fail.
+        if len(state["tool_calls"]) >= state["limits"].look_ups:
             return _action_limit_decline()
         return {
             "planned_tool_call": next_tool_call,
@@ -880,8 +872,6 @@ def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
             "next_action": "abstain",
         }
     if not state["has_retrieved"]:
-        if state["act_observe_iterations"] >= state["max_steps"]:
-            return _action_limit_decline()
         return {
             "retrieval_query": _policy_retrieval_query(state["question"], state["tool_results"]),
             "next_action": "retrieve",
@@ -980,7 +970,7 @@ def _observe_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Draft from the evidence, or revise a checked draft within the same call limit."""
+    """Draft from the evidence, using answer review's reason when revising a checked draft."""
 
     failed_look_ups = _failed_look_ups(state["tool_calls"])
     if state["review_revision"]:
@@ -1048,7 +1038,7 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
             prompt=prompt,
             raw_response=raw_response,
             chunks=state["chunks"],
-            max_parse_attempts=state["max_parse_attempts"],
+            max_repairs=state["limits"].repairs,
             calls=state["calls"],
             events=events,
         )
@@ -1154,7 +1144,7 @@ def _route_after_validate(state: _AnswerGraphState) -> Literal["abstain", "revie
 
 
 def _review_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Review a checked draft and choose to send it, ask for one revision, or decline."""
+    """Review a checked draft and send it, ask for a revision if one is left, or decline."""
 
     answer = state["answer"]
     if answer is None:
@@ -1205,10 +1195,9 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
         }
 
     previous_reviews = state["reviews"]
-    first_look = not previous_reviews
+    # why: Each earlier reading led to a revision. All other outcomes end the question.
     can_revise = (
-        first_look and result.verdict == "revise"
-        and state["calls"].totals["draft"].application_calls < state["max_steps"]
+        result.verdict == "revise" and len(previous_reviews) < state["limits"].revisions
     )
     review = AnswerReview(
         verdict=result.verdict, reason=result.critique, reviewed_draft=answer,
@@ -1289,15 +1278,8 @@ def _policy_retrieval_query(question: str, tool_results: list[ToolResult]) -> st
     return f"{question}\n\nObserved account facts: {'; '.join(facts)}"
 
 
-def _validate_max_steps(max_steps: int) -> None:
-    """Check the setting for the action and draft limits before running the graph."""
-
-    if not 1 <= max_steps <= MAX_PLAN_STEPS:
-        raise ValueError(f"max_steps must be between 1 and {MAX_PLAN_STEPS}")
-
-
 def _action_limit_decline() -> dict[str, object]:
-    """Decline when the next look-up or search would go past the question's limit."""
+    """Decline when the next look-up would go past the question's limit."""
 
     return {
         "deficiency": _decline_deficiency("action_limit", "action_limit"),
@@ -1312,21 +1294,21 @@ def _validate_generated_answer(
     prompt: str,
     raw_response: str | LLMTruncationError,
     chunks: list[Chunk],
-    max_parse_attempts: int,
+    max_repairs: int,
     calls: RequestCalls,
     events: StepEvents | None,
 ) -> _GeneratedAnswerValidation:
     """Check each reply, and repair a failed one with the draft prompt, the reply and the reason.
 
-    A cut-off reply gets no repair. In place of one, the check sends the draft prompt alone,
-    with a larger reply limit.
+    If a repair is left, a cut-off reply can spend it on a larger reply once per question.
+    The check sends only the draft prompt for that call.
 
     Args:
         client: LLM client used to request a corrected response when needed.
         prompt: The draft's own prompt, with the question, chunks, and look-up results.
         raw_response: First response or named cut-off error from the generation node.
         chunks: Retrieved chunks valid for citations.
-        max_parse_attempts: Maximum replies to check for this draft, including the first reply.
+        max_repairs: Maximum calls to fix or expand this draft's first reply.
         calls: This request's shared model-call accounting.
         events: Where to record the replies and repair arrows, if the caller listens.
 
@@ -1334,12 +1316,11 @@ def _validate_generated_answer(
         The checked answer, or the deficiency and reason for a decline.
     """
 
-    attempts = max(1, max_parse_attempts)
+    attempts = max_repairs + 1  # why: The first reply also goes through the check.
     response = raw_response
     last_error: Exception | None = None
     reason: RepairReason = "unreadable"
 
-    # why: Repairing malformed JSON uses model calls without spending another tool look-up step.
     for attempt in range(attempts):
         draft: Answer | None = None
         larger_reply_limit: int | None = None

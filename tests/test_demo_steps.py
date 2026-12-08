@@ -8,7 +8,7 @@ browser check reads the code. So these tests do:
 - the page's lists of words are the lists in the code's patterns, word for word;
 - its example of encoded text decodes to a request for a change;
 - the words that make a question need a look-up, on "Plan the next step", are the code's;
-- the slots that page draws for a question's look-ups and searches are as many as the code allows;
+- the slots on that page match the default look-up limit;
 - the steps that a deep dive names on a question's path are the storyboard's, as the home
   page's are.
 
@@ -192,11 +192,11 @@ def test_read_pages_encoded_example_decodes_to_a_request_for_a_change() -> None:
 
 def test_plan_pages_look_up_words_and_limit_are_the_codes() -> None:
     """The words that make a question need a look-up are the code's, for an invoice id and for a
-    customer id. The page draws as many slots as the code allows look-ups and searches."""
+    customer id. The page draws one slot for each look-up allowed by default."""
     marks = _marks(PLAN_PAGE)
     assert set(marks.lists["invoice_id"]) == tools.INVOICE_TERMS
     assert set(marks.lists["customer_id"]) == tools.ACCOUNT_TERMS
-    assert marks.slots == answer.MAX_PLAN_STEPS
+    assert marks.slots == config.DEFAULT_MAX_LOOK_UPS
 
 
 def _loop_steps(script: str) -> list[dict[str, str]]:
@@ -286,9 +286,8 @@ def _code_limits() -> dict[str, float]:
         "reply-tokens": config.DEFAULT_LLM_MAX_OUTPUT_TOKENS,
         "larger-reply-tokens": config.DEFAULT_LLM_TRUNCATION_MAX_OUTPUT_TOKENS,
         "seconds": config.configured_request_deadline_seconds(),
-        "look-ups": answer.MAX_PLAN_STEPS,
-        # why: `max_parse_attempts` counts the first reply too, so one fewer is a repair.
-        "repairs": defaults["max_parse_attempts"] - 1,
+        "look-ups": config.DEFAULT_MAX_LOOK_UPS,
+        "repairs": config.DEFAULT_MAX_REPAIRS,
         "review-tokens": config.DEFAULT_REVIEWER_MAX_OUTPUT_TOKENS,
         "reason-characters": config.DEFAULT_REVIEWER_MAX_CRITIQUE_CHARS,
     }
@@ -311,8 +310,8 @@ def test_limits_reader_collects_marked_numbers_fields_and_the_other_words() -> N
 @pytest.mark.parametrize("page", sorted(STATED_LIMITS), ids=lambda page: page.parent.name)
 def test_deep_dives_state_the_codes_limits(page: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Each number a page marks is the one that the code sets by default: the chunks handed
-    over, the tokens of a reply and of a larger reply, the seconds for a question, the look-ups
-    and searches, the repairs for each draft, and the tokens and characters that
+    over, the tokens of a reply and of a larger reply, the seconds for a question, the look-ups,
+    the repairs for each draft, and the tokens and characters that
     answer review keeps. A page states every limit listed for it, and writes none of the larger
     numbers without a mark."""
     # why: a developer's own setting must not change what the code's default is here.

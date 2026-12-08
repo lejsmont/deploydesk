@@ -15,6 +15,7 @@ from langchain_core.runnables.graph import Graph
 import deploydesk.retrieve as retrieve_module
 from deploydesk import answer, request_calls, step_events
 from deploydesk.answer import answer_with_trace
+from deploydesk.config import AnswerLimits
 from deploydesk.ingest import ingest_corpus
 from deploydesk.llm import LLMTruncationError, LLMUsage
 from deploydesk.offline.demo_recording import DemoRecording
@@ -278,24 +279,56 @@ def test_a_failed_look_up_is_not_tried_again() -> None:
 
     question = "What are the plans of customers cus_unknown, cus_acme and cus_globex?"
     subscription = Mock(side_effect=get_subscription)
-    answer_with_trace(question, client=None, tool_registry={"get_subscription": subscription})
+    client = Mock(generate=Mock(return_value=_DRAFT))
+    answer_with_trace(question, client=client, retriever=_search,
+                      tool_registry={"get_subscription": subscription})
     assert [call.kwargs["customer_id"] for call in subscription.call_args_list] == [
         "cus_unknown", "cus_acme", "cus_globex",
     ]
 
 
-def test_a_failed_look_up_counts_toward_the_limit() -> None:
-    """A search would be the fourth action after three look-ups, even if one failed."""
+def test_three_successful_look_ups_leave_room_for_the_search_and_draft() -> None:
+    """After finding three fixture records, search once and draft from the evidence."""
 
-    question = "What are the plans of customers cus_unknown, cus_acme and cus_globex?"
-    search = Mock(side_effect=AssertionError("search should not start"))
+    customer_ids = ["cus_acme", "cus_globex", "cus_lumen"]
+    question = f"What are the plans of customers {', '.join(customer_ids)}?"
+    search = Mock(side_effect=_search)
+    client = Mock(generate=Mock(return_value=_DRAFT))
     events: list[StepEvent] = []
-    run = answer_with_trace(question, client=None, retriever=search, listener=("limit", events.append))
-    search.assert_not_called()
-    assert run.trace.act_observe_iterations == 3
+    run = answer_with_trace(question, client=client, retriever=search, listener=("three", events.append))
+
+    search.assert_called_once()
+    client.generate.assert_called_once()
+    assert [call.args["customer_id"] for call in run.trace.tool_calls] == customer_ids
+    assert [call.outcome for call in run.trace.tool_calls] == ["ok", "ok", "ok"]
+    assert run.trace.act_observe_iterations == 4
+    assert run.answer.text == _CHUNK.text
+    assert _arrows(events) == [*_READ, *_LOOK_UP * 3, *_DELIVER]
+
+
+@pytest.mark.parametrize("extra_id", ["", ", cus_lumen"], ids=["search-fits", "fourth-look-up-declines"])
+def test_a_failed_look_up_counts_toward_the_limit(extra_id: str) -> None:
+    """Spend a look-up on a failed record and search if the three look-ups are enough."""
+
+    question = f"What are the plans of customers cus_unknown, cus_acme and cus_globex{extra_id}?"
+    search = Mock(side_effect=_search)
+    client = Mock(generate=Mock(return_value=_DRAFT))
+    events: list[StepEvent] = []
+    run = answer_with_trace(question, client=client, retriever=search, listener=("limit", events.append))
+
     assert [call.outcome for call in run.trace.tool_calls] == ["not_found", "ok", "ok"]
-    assert run.trace.escalation_reason == "action_limit"
-    assert _arrows(events) == [*_READ, *_LOOK_UP * 3, "fourth-look-up"]
+    if extra_id:
+        search.assert_not_called()
+        client.generate.assert_not_called()
+        assert run.trace.act_observe_iterations == 3
+        assert run.trace.escalation_reason == "action_limit"
+        assert _arrows(events) == [*_READ, *_LOOK_UP * 3, "fourth-look-up"]
+    else:
+        search.assert_called_once()
+        client.generate.assert_called_once()
+        assert run.trace.act_observe_iterations == 4
+        assert run.trace.final_decision == "answered"
+        assert _arrows(events) == [*_READ, *_LOOK_UP * 3, *_DELIVER]
 
 
 @pytest.mark.parametrize("reply", [_DRAFT, _HANDOFF], ids=["answer", "handoff"])
@@ -558,13 +591,13 @@ def test_events_follow_real_work_and_use_elapsed_milliseconds(monkeypatch: pytes
     now = 5_000_000_000
     events: list[StepEvent] = []
     monkeypatch.setattr(step_events, "monotonic_ns", lambda: now)
-    validate_limit = answer._validate_max_steps
+    read_limits = answer.configured_answer_limits
     observe = answer._observe_node
 
-    def set_up(max_steps: int) -> None:
+    def set_up() -> AnswerLimits:
         nonlocal now
         now += 1_999_999
-        validate_limit(max_steps)
+        return read_limits()
 
     def search(*args: object) -> list[Chunk]:
         nonlocal now
@@ -578,12 +611,14 @@ def test_events_follow_real_work_and_use_elapsed_milliseconds(monkeypatch: pytes
         now += 2_000_001
         return observe(state)
 
-    monkeypatch.setattr(answer, "_validate_max_steps", set_up)
+    configured_limits = Mock(side_effect=set_up)
+    monkeypatch.setattr(answer, "configured_answer_limits", configured_limits)
     monkeypatch.setattr(answer, "_observe_node", count_lookup)
     monkeypatch.setattr(answer, "_ANSWER_GRAPH", answer._build_answer_graph())
     answer_with_trace(_QUESTION, client=Mock(generate=Mock(return_value=_DRAFT)),
                       retriever=search, listener=("question-id", events.append))
 
+    configured_limits.assert_called_once_with()
     _assert_order(events, "question-id")
     times = {entry: event.at for entry, event in zip(_timeline(events), events, strict=True)}
     assert times["step_started", "read"] == 1
@@ -767,13 +802,16 @@ def test_after_the_last_repair(draft: str, kind: str) -> None:
     assert run.trace.deficiency.kind == kind
 
 
-def test_check_with_no_repair_left_sends_no_repair_arrow() -> None:
+def test_check_with_no_repair_left_sends_no_repair_arrow(monkeypatch: pytest.MonkeyPatch) -> None:
     """A check with no calls left declines without taking the loop arrow."""
 
+    monkeypatch.setenv("MAX_REPAIRS", "0")
     events: list[StepEvent] = []
-    answer_with_trace(_QUESTION, client=Mock(generate=Mock(return_value="broken JSON")),
-                      retriever=_search, max_parse_attempts=1, listener=("no-repair", events.append))
+    client = Mock(generate=Mock(return_value="broken JSON"))
+    run = answer_with_trace(_QUESTION, client=client, retriever=_search, listener=("no-repair", events.append))
 
+    client.generate.assert_called_once()
+    assert run.trace.escalation_reason == "parse_budget_exhausted"
     assert _arrows(events)[-2:] == ["draft-check", "check-decline"]
     replies = _finished(events, "check")[0].result.checked_replies
     assert replies is not None
@@ -939,7 +977,7 @@ def test_check_with_no_repair_left_declines_an_unknown_citation() -> None:
 
     events: list[StepEvent] = []
     answer_with_trace(_QUESTION, client=Mock(generate=Mock(return_value=_UNKNOWN_CITATION)),
-                      retriever=_search, max_parse_attempts=1, max_steps=1,
+                      retriever=_search, limits=AnswerLimits(look_ups=0, repairs=0),
                       listener=("check-decline", events.append))
 
     check, = _finished(events, "check")
@@ -967,7 +1005,7 @@ def test_finished_steps_count_each_model_calls_tokens_in_order() -> None:
         return reply
 
     client.generate.side_effect = generate
-    run = answer_with_trace(_QUESTION, client=client, retriever=_search, max_parse_attempts=3,
+    run = answer_with_trace(_QUESTION, client=client, retriever=_search, limits=AnswerLimits(repairs=2),
                             listener=("call-tokens", events.append))
 
     draft, = _finished(events, "draft")
@@ -1084,9 +1122,10 @@ def test_search_event_tells_unknown_rankings_from_an_empty_pool(
     client = Mock(generate=Mock(return_value=_DRAFT))
     if default:
         monkeypatch.setattr(retrieve_module, "ChromaVectorStore", lambda _path: Mock(query=blank))
-        answer_with_trace(_QUESTION, client=client, max_steps=1, listener=("empty-pool", events.append))
+        answer_with_trace(_QUESTION, client=client, limits=AnswerLimits(look_ups=0),
+                          listener=("empty-pool", events.append))
     else:
-        answer_with_trace(_QUESTION, client=client, retriever=blank, max_steps=1,
+        answer_with_trace(_QUESTION, client=client, retriever=blank, limits=AnswerLimits(look_ups=0),
                           listener=("unknown-ranks", events.append))
         blank.assert_called_once_with(_QUESTION, 8, answer.DEFAULT_CHROMA_DIR)
     search, = _finished(events, "search")
@@ -1101,7 +1140,7 @@ def test_check_rejection_keeps_the_reason_in_the_checked_reply(draft: str, reaso
 
     events: list[StepEvent] = []
     client = Mock(generate=Mock(side_effect=[draft]))
-    answer_with_trace(_QUESTION, client=client, retriever=_search, max_parse_attempts=1,
+    answer_with_trace(_QUESTION, client=client, retriever=_search, limits=AnswerLimits(repairs=0),
                       listener=("check-rejected", events.append))
 
     check, = _finished(events, "check")

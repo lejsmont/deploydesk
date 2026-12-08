@@ -34,6 +34,20 @@ DEFAULT_RATE_LIMIT_REQUESTS = 30
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60
 # why: Re-measure request latency and how often DeployDesk declines before changing the time budget.
 DEFAULT_REQUEST_DEADLINE_SECONDS = 120.0
+# why: Re-measure how many questions need more account records and how long those look-ups take.
+DEFAULT_MAX_LOOK_UPS = 3
+# why: Re-measure how many failed drafts each repair recovers and what the extra calls cost.
+DEFAULT_MAX_REPAIRS = 2
+# why: Re-measure how often revisions improve checked drafts and what the extra calls cost.
+DEFAULT_MAX_REVISIONS = 1
+# why: The ceilings catch a mistyped setting. At these values, a question with answer review on
+# makes at most 15 model calls: 3 drafts, each with 3 repairs, and 3 readings by answer review.
+# Re-measure look-up time and the load on the account records before raising this ceiling.
+DEFAULT_MAX_LOOK_UPS_CEILING = 10
+# why: Re-measure calls, latency and cost for drafts that spend their full repair allowance.
+DEFAULT_MAX_REPAIRS_CEILING = 3
+# why: Re-measure calls, latency and cost for questions that spend their full revision allowance.
+DEFAULT_MAX_REVISIONS_CEILING = 2
 DEFAULT_LLM_PROVIDER = "anthropic"
 # why: Preserve the reply limit used by existing answer runs until the frozen eval set measures
 # a different answer shape or citation length.
@@ -98,6 +112,73 @@ def configured_request_deadline_seconds() -> float:
     if not math.isfinite(value) or value <= 0:
         raise ValueError("REQUEST_DEADLINE_SECONDS must be finite positive seconds")
     return value
+
+
+def _require_whole_number(setting: str, value: object) -> int:
+    """Return a count from zero up, with an error that names the setting."""
+
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{setting} must be a nonnegative integer")
+    return value
+
+
+@dataclass(frozen=True)
+class AnswerLimits:
+    """Hold look-ups and revisions per question and repairs per draft.
+
+    Each count must be a nonnegative integer. Invalid counts raise ValueError.
+    """
+
+    look_ups: int = DEFAULT_MAX_LOOK_UPS
+    repairs: int = DEFAULT_MAX_REPAIRS
+    revisions: int = DEFAULT_MAX_REVISIONS
+
+    def __post_init__(self) -> None:
+        """Validate counts supplied directly by callers."""
+
+        _require_whole_number("MAX_LOOK_UPS", self.look_ups)
+        _require_whole_number("MAX_REPAIRS", self.repairs)
+        _require_whole_number("MAX_REVISIONS", self.revisions)
+
+
+def _configured_whole_number(setting: str, default: int) -> int:
+    """Read an integer setting and reject negative or unreadable values."""
+
+    try:
+        value = int(os.environ.get(setting, default))
+    except ValueError as exc:
+        raise ValueError(f"{setting} must be a nonnegative integer") from exc
+    return _require_whole_number(setting, value)
+
+
+def _require_answer_limit(setting: str, value: int, ceiling_setting: str, ceiling: int) -> int:
+    """Return the limit, or raise ValueError naming both settings when it is above its ceiling."""
+
+    if value > ceiling:
+        raise ValueError(f"{setting} is {value}, above {ceiling_setting} ({ceiling})")
+    return value
+
+
+def configured_answer_limits() -> AnswerLimits:
+    """Read the three counts and their ceilings for one question.
+
+    Raise ValueError naming an invalid setting, or both settings when a count exceeds its ceiling.
+    """
+
+    return AnswerLimits(
+        look_ups=_require_answer_limit(
+            "MAX_LOOK_UPS", _configured_whole_number("MAX_LOOK_UPS", DEFAULT_MAX_LOOK_UPS),
+            "MAX_LOOK_UPS_CEILING", _configured_whole_number("MAX_LOOK_UPS_CEILING", DEFAULT_MAX_LOOK_UPS_CEILING),
+        ),
+        repairs=_require_answer_limit(
+            "MAX_REPAIRS", _configured_whole_number("MAX_REPAIRS", DEFAULT_MAX_REPAIRS),
+            "MAX_REPAIRS_CEILING", _configured_whole_number("MAX_REPAIRS_CEILING", DEFAULT_MAX_REPAIRS_CEILING),
+        ),
+        revisions=_require_answer_limit(
+            "MAX_REVISIONS", _configured_whole_number("MAX_REVISIONS", DEFAULT_MAX_REVISIONS),
+            "MAX_REVISIONS_CEILING", _configured_whole_number("MAX_REVISIONS_CEILING", DEFAULT_MAX_REVISIONS_CEILING),
+        ),
+    )
 
 
 @dataclass(frozen=True)

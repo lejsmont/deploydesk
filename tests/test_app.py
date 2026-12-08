@@ -1800,3 +1800,32 @@ def test_post_query_rejects_impossible_request_budget_as_unavailable(
     errors = [record for record in caplog.records if record.message == "http_query_unavailable"]
     assert errors and errors[-1].error_type == "ValueError"
     assert not any('"event":"request_completed"' in record.message for record in caplog.records)
+
+
+@pytest.mark.parametrize(("setting", "value", "ceiling"), [
+    ("MAX_LOOK_UPS", "11", 10), ("MAX_REPAIRS", "4", 3), ("MAX_REVISIONS", "3", 2),
+])
+def test_post_query_rejects_answer_limit_above_its_ceiling(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, setting: str, value: str, ceiling: int,
+) -> None:
+    """Return a logged 503 with both setting names before searching or calling the model."""
+
+    monkeypatch.setenv(setting, value)
+    client = Mock()
+    retriever = Mock(return_value=[])
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (client, TEST_LLM_SETTINGS)
+    app.dependency_overrides[app_module.get_retriever] = lambda: retriever
+    caplog.set_level("INFO")
+    try:
+        response = TestClient(app).post(
+            "/query", json={"question": "What is the refund policy?"}, headers=API_KEY_HEADERS,
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == f"{setting} is {value}, above {setting}_CEILING ({ceiling})"
+    client.generate.assert_not_called()
+    retriever.assert_not_called()
+    assert any(record.message == "http_query_unavailable" and record.error_type == "ValueError"
+               for record in caplog.records)

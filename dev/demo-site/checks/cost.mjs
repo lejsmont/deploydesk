@@ -96,9 +96,6 @@ const SUMS = [
   // src/deploydesk/request_calls.py holds the sum.
   ["call-allowance", ["llm_timeout_seconds", "llm_max_retries"],
     limits => limits.llm_timeout_seconds.value * (limits.llm_max_retries.value + 1)],
-  // why: limits.json counts a draft's first model call among its model calls, so the
-  // repairs are one fewer.
-  ["repairs", ["max_parse_attempts"], limits => limits.max_parse_attempts.value - 1],
 ];
 // The places that may show a figure, in part 1 and in part 2. A figure that shows anywhere
 // else in its part is a problem.
@@ -290,7 +287,8 @@ export function recordingsListed(listed, recordings) {
  * - The page must have filled itself.
  * - Each group, marked data-group, holds one picture, and one box below it, marked
  *   data-limit-box. The box's heading is larger than the names of its rows.
- * - Each limit in the file has one row, marked data-limit, and no row gives another limit.
+ * - Each limit in the file has one row, marked data-limit, except the one marked
+ *   data-unshown-limit. No row gives another limit.
  *   The row stands in the box of a group, and that group's picture shows the limit's
  *   value, or a sum worked out from it.
  * - Each row shows its name, marked data-limit-name, and its limit's value, or a sum worked
@@ -369,6 +367,7 @@ export async function limitsShown(page, limits) {
     });
     return {
       state: document.querySelector("[data-source-page]")?.dataset.pageState ?? "not set",
+      unshown: part.dataset.unshownLimit,
       values: [...part.querySelectorAll("[data-limit-value]")].map(found => place(found, limitOf(found))),
       sums: [...part.querySelectorAll("[data-limit-sum]")].map(found => place(found, found.dataset.limitSum)),
       rows: [...part.querySelectorAll("[data-limit]")].map(rowOf),
@@ -434,6 +433,7 @@ export async function limitsShown(page, limits) {
   }
   for (const name of Object.keys(limits)) {
     const rows = shown.rows.filter(row => row.name === name).length;
+    if (rows === 0 && name === shown.unshown) continue;
     if (rows !== 1) problems.push(`limits.json holds the limit ${name}, and the page has ${rows || "no"} ${rows > 1 ? "rows" : "row"} for it`);
   }
   for (const row of shown.rows) {
@@ -1017,9 +1017,10 @@ export async function leadsHere(page, way) {
  * chooses the change:
  * - "limits": limits.json holds three other values, a setting by another name, and a
  *   limit that lost its setting;
- * - "setting gained": limits.json gives max_plan_steps a setting;
+ * - "repeat settings removed": limits.json drops the settings for look-ups and repairs;
  * - "limit added": limits.json holds a limit that the page has no box for;
  * - "limit taken out": limits.json lacks a limit that the page gives;
+ * - "revision limit taken out": limits.json lacks the revision limit still waiting for page copy;
  * - "recordings": the recording of `plant.priced` holds other prices for the answer-review
  *   model. The recording of `plant.changed` holds other words for its question, another
  *   date and another answer model, and its last step takes longer;
@@ -1040,11 +1041,14 @@ function plantData(plant) {
       held.llm_timeout_seconds.setting = "PLANTED_SETTING";
       held.llm_max_retries.value += 1;
       held.llm_max_retries.setting = null;
-      held.max_parse_attempts.value += 1;
+      held.max_repairs.value += 1;
     }},
-    "setting gained": {"/data/limits.json": held => { held.max_plan_steps.setting = "PLANTED_SETTING"; }},
+    "repeat settings removed": {"/data/limits.json": held => {
+      held.max_look_ups.setting = held.max_repairs.setting = null;
+    }},
     "limit added": {"/data/limits.json": held => { held.planted_limit = {value: 1, setting: null}; }},
-    "limit taken out": {"/data/limits.json": held => { delete held.max_plan_steps; }},
+    "limit taken out": {"/data/limits.json": held => { delete held.max_look_ups; }},
+    "revision limit taken out": {"/data/limits.json": held => { delete held.max_revisions; }},
     "recordings": {
       [recording(plant.priced)]: held => {
         held.header.review_prices.input += 1;
@@ -1161,8 +1165,8 @@ export async function proveCost(browser, base, withPage) {
   ]);
 
   // Part 1: the limits and the two pictures.
-  const repairs = NUMBER.format(limits.max_parse_attempts.value - 1);
-  const plantedRepairs = NUMBER.format(limits.max_parse_attempts.value);
+  const repairs = NUMBER.format(limits.max_repairs.value);
+  const plantedRepairs = NUMBER.format(limits.max_repairs.value + 1);
   insist("served a changed limits.json",
     await served({name: "limits"}, page => both(page, shown => limitsShown(shown, limits), shown => picturesDrawn(shown, limits, steps))), [
       "request_deadline_seconds: its value in the picture \"time\" shows \"121\". In limits.json: \"120\"",
@@ -1174,50 +1178,53 @@ export async function proveCost(browser, base, withPage) {
       "llm_max_retries: lines in its row that start \"Default:\": 0. A setting changes its limit, so one must show",
       "llm_max_retries: lines in its row that start \"In the code:\": 1. A setting changes its limit, so none must show",
       "The sum call-allowance in the picture \"time\" shows \"90\". From limits.json: \"60\"",
-      `The sum repairs in the picture "repeats" shows "${plantedRepairs}". From limits.json: "${repairs}"`,
-      `The sum repairs in a box shows "${plantedRepairs}". From limits.json: "${repairs}"`,
+      `max_repairs: its value in the picture "repeats" shows "${plantedRepairs}". In limits.json: "${repairs}"`,
+      `max_repairs: its value in a box shows "${plantedRepairs}". In limits.json: "${repairs}"`,
       "The line's parts on the page: open, wait, wait, wait. From limits.json: open, wait, wait",
     ]);
-  // A limit that gains a setting. With no edit to its file, the page must show "Setting:"
-  // and "Default:" in the limit's row in place of "In the code:", and the limit's picture
-  // must say that its limits are the defaults. So the check fails while it holds the page
-  // to the site's limits.json, and passes once it is told of the same change.
-  insist("served a limits.json that gives max_plan_steps a setting", await served({name: "setting gained"}, page => limitsShown(page, limits)), [
-    "max_plan_steps: the setting in its row: \"PLANTED_SETTING\". In limits.json: none",
-    "max_plan_steps: lines in its row that start \"Setting:\": 1. No setting changes its limit, so none must show",
-    "max_plan_steps: lines in its row that start \"Default:\": 1. No setting changes its limit, so none must show",
-    "max_plan_steps: lines in its row that start \"In the code:\": 0. No setting changes its limit, so one must show",
-    "The picture \"repeats\" says \"default\", and no setting changes a limit it gives",
+  // why: With both repetition settings removed, the caption should disappear along with the
+  // setting and default lines. Check against the original data, then against the changed data.
+  const noRepeatSettings = {name: "repeat settings removed"};
+  insist("served a limits.json without look-up and repair settings", await served(noRepeatSettings, page => limitsShown(page, limits)), [
+    ...[["max_look_ups", "MAX_LOOK_UPS"], ["max_repairs", "MAX_REPAIRS"]].flatMap(([name, setting]) => [
+      `${name}: the setting in its row: none. In limits.json: "${setting}"`,
+      `${name}: lines in its row that start "Setting:": 0. A setting changes its limit, so one must show`,
+      `${name}: lines in its row that start "Default:": 0. A setting changes its limit, so one must show`,
+      `${name}: lines in its row that start "In the code:": 1. A setting changes its limit, so none must show`,
+    ]),
+    "The picture \"repeats\" lacks \"default\", and a setting changes a limit it gives",
   ]);
-  const gained = structuredClone(limits);
-  gained.max_plan_steps.setting = "PLANTED_SETTING";
-  const told = await served({name: "setting gained"}, page => limitsShown(page, gained));
+  const withoutSettings = structuredClone(limits);
+  withoutSettings.max_look_ups.setting = withoutSettings.max_repairs.setting = null;
+  const told = await served(noRepeatSettings, page => limitsShown(page, withoutSettings));
   if (told.length) {
-    throw new Error(`The page "Limits and cost", served a limits.json that gives max_plan_steps a setting, must show "Setting:" and "Default:" in the limit's row, no "In the code:", and "default" in its picture. The check, told of the setting, reported: ${said(told)}`);
+    throw new Error(`The page "Limits and cost" must show "In the code:" for look-ups and repairs and omit "default" in the picture when their settings are removed. Problems: ${said(told)}`);
   }
-  console.log("Page \"Limits and cost\", served the same limits.json, showed \"Setting:\" and \"Default:\" in the limit's row, no \"In the code:\", and \"default\" in its picture, as expected.");
+  console.log("Page \"Limits and cost\" showed \"In the code:\" for look-ups and repairs and omitted \"default\" in the picture, as expected.");
   insist("served a limits.json with a limit that the page has no row for", await served({name: "limit added"}, page => limitsShown(page, limits)),
     [unfilled, "Page error: The page has no words for a limit in limits.json: planted_limit."]);
   insist("served a limits.json with a limit taken out", await served({name: "limit taken out"}, page => limitsShown(page, limits)),
-    [unfilled, "Page error: limits.json holds no limit named max_plan_steps."]);
+    [unfilled, "Page error: limits.json holds no limit named max_look_ups."]);
+  insist("served a limits.json without the revision limit", await served({name: "revision limit taken out"}, page => limitsShown(page, limits)),
+    [unfilled, "Page error: limits.json holds no limit named max_revisions."]);
   insist("with a picture's figures changed, and its words on the defaults taken out", await edited(ADDRESS, () => {
     document.querySelector("[data-picture=\"time\"] [data-limit-value=\"request_deadline_seconds\"]").textContent = "999";
-    document.querySelector("[data-picture=\"repeats\"] [data-limit-sum=\"repairs\"]").textContent = "7";
+    document.querySelector("[data-picture=\"repeats\"] [data-limit-value=\"max_repairs\"]").textContent = "7";
     document.querySelector("[data-picture=\"time\"] [data-by-default-for]").remove();
   }, null, page => limitsShown(page, limits)), [
     "request_deadline_seconds: its value in the picture \"time\" shows \"999\". In limits.json: \"120\"",
-    `The sum repairs in the picture "repeats" shows "7". From limits.json: "${repairs}"`,
+    `max_repairs: its value in the picture "repeats" shows "7". In limits.json: "${repairs}"`,
     "The picture \"time\" lacks \"default\", and a setting changes a limit it gives",
   ]);
   insist("with one row moved to the other group's box, one moved out of every box, and one doubled", await edited(ADDRESS, () => {
     const row = name => document.querySelector(`[data-limit="${name}"]`);
     const box = document.querySelector("[data-group=\"time\"] [data-limit-box]");
-    box.append(row("max_parse_attempts"), row("llm_timeout_seconds").cloneNode(true));
-    document.querySelector("#limits").append(row("max_plan_steps"));
+    box.append(row("max_repairs"), row("llm_timeout_seconds").cloneNode(true));
+    document.querySelector("#limits").append(row("max_look_ups"));
   }, null, page => limitsShown(page, limits)), [
-    "max_parse_attempts: the picture of its group, \"time\", shows neither its value nor a sum worked out from it",
+    "max_repairs: the picture of its group, \"time\", shows neither its value nor a sum worked out from it",
     "limits.json holds the limit llm_timeout_seconds, and the page has 2 rows for it",
-    "max_plan_steps: its row stands in no box, marked data-limit-box, of a group that holds a picture",
+    "max_look_ups: its row stands in no box, marked data-limit-box, of a group that holds a picture",
   ]);
   // The lines beside a row's name. A script copies a row's "Default:" line as "In the
   // code:", changes another row's default value, takes a third row's value out, and makes
@@ -1229,12 +1236,12 @@ export async function proveCost(browser, base, withPage) {
     coded.firstChild.data = `${labels.code} `;
     line("llm_timeout_seconds", labels.default).after(coded);
     line("request_deadline_seconds", labels.default).querySelector("[data-limit-value]").textContent = "999";
-    line("max_plan_steps", labels.code).querySelector("[data-limit-value]").remove();
+    line("max_look_ups", labels.default).querySelector("[data-limit-value]").remove();
     line("llm_max_retries", labels.default).querySelector("[data-limit-value]").dataset.limitValue = "llm_timeout_seconds";
   }, {default: DEFAULT_LABEL, code: CODE_LABEL}, page => limitsShown(page, limits)), [
     "llm_timeout_seconds: lines in its row that start \"In the code:\": 1. A setting changes its limit, so none must show",
     "request_deadline_seconds: its value in a box shows \"999\". In limits.json: \"120\"",
-    "max_plan_steps: its row shows neither its value nor a sum worked out from it",
+    "max_look_ups: its row shows neither its value nor a sum worked out from it",
     "llm_max_retries: its row gives a figure of another limit: llm_timeout_seconds",
   ]);
   insist("with a box's heading the same size as its rows' names", await edited(ADDRESS, () => {

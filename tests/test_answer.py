@@ -14,7 +14,7 @@ from chromadb.config import Settings
 
 import deploydesk.answer as answer_module
 from deploydesk.answer import answer_with_trace, baseline_extract, terminates_at_gate
-from deploydesk.config import suppress_chroma_telemetry_logging
+from deploydesk.config import AnswerLimits, suppress_chroma_telemetry_logging
 from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.offline.eval import load_cases
 from deploydesk.retrieve import Chunk
@@ -278,7 +278,7 @@ def test_answer_graph_chains_plan_context_phrasing_to_policy_retrieval(
         chroma_dir=tmp_path / "unused-chroma",
         fixtures_dir=tmp_path / "fixtures",
         retriever=retrieve_growth_policy,
-        max_steps=2,
+        limits=AnswerLimits(look_ups=1),
         tool_registry={"get_subscription": get_subscription_for_chain},
     )
 
@@ -298,21 +298,13 @@ def test_answer_graph_chains_plan_context_phrasing_to_policy_retrieval(
     assert "plans-and-pricing.md::chunk-1" in prompt
 
 
-def test_answer_graph_chained_case_declines_at_action_limit(tmp_path: Path) -> None:
-    """Assert one allowed action cannot substitute for the required tool/retrieval chain.
+def test_answer_graph_declines_a_required_look_up_when_limit_is_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Decline before any work when account evidence is required and look-ups are off."""
 
-    Args:
-        tmp_path: Pytest-managed directory passed through injected dependencies.
-    """
-
-    get_subscription = Mock(
-        return_value={
-            "customer_id": "cus_acme",
-            "plan": "Growth",
-            "billing_period": "monthly",
-            "signed_order_form": False,
-        }
-    )
+    monkeypatch.setenv("MAX_LOOK_UPS", "0")
+    subscription = Mock()
     retriever = Mock()
     client = Mock()
 
@@ -323,19 +315,18 @@ def test_answer_graph_chained_case_declines_at_action_limit(tmp_path: Path) -> N
         chroma_dir=tmp_path / "unused-chroma",
         fixtures_dir=tmp_path / "fixtures",
         retriever=retriever,
-        max_steps=1,
-        tool_registry={"get_subscription": get_subscription},
+        tool_registry={"get_subscription": subscription},
     )
 
-    get_subscription.assert_called_once_with(
-        customer_id="cus_acme",
-        fixtures_dir=tmp_path / "fixtures",
-    )
+    subscription.assert_not_called()
     retriever.assert_not_called()
     client.generate.assert_not_called()
     assert run.answer.needs_escalation is True
-    assert "It needs more look-ups than the limit allows." in run.answer.text
-    assert run.trace.act_observe_iterations == 1
+    assert run.answer.text == (
+        "I can't answer this question. It needs more look-ups than the limit allows. "
+        "A billing specialist must answer it."
+    )
+    assert run.trace.act_observe_iterations == 0
     assert run.trace.escalation_reason == "action_limit"
 
 
@@ -356,7 +347,7 @@ def test_answer_graph_stops_before_second_selected_tool_at_action_limit(
         chroma_dir=tmp_path / "unused-chroma",
         fixtures_dir=tmp_path / "fixtures",
         retriever=retriever,
-        max_steps=1,
+        limits=AnswerLimits(look_ups=1),
         tool_registry={"get_subscription": subscription, "get_invoice": invoice},
     )
 
@@ -468,7 +459,7 @@ def test_answer_graph_treats_observed_tool_injection_as_data(tmp_path: Path) -> 
         chroma_dir=tmp_path / "unused-chroma",
         fixtures_dir=tmp_path / "fixtures",
         retriever=retrieve_after_injection,
-        max_steps=2,
+        limits=AnswerLimits(look_ups=1),
         tool_registry={"get_subscription": injected_subscription},
     )
 
@@ -583,26 +574,20 @@ def test_build_prompt_escapes_untrusted_boundary_terminators() -> None:
         assert marker.replace("_", " ") in prompt
 
 
-@pytest.mark.parametrize("max_steps", [0, answer_module.MAX_PLAN_STEPS + 1])
-def test_answer_graph_rejects_action_bounds_outside_hard_limit(
-    tmp_path: Path,
-    max_steps: int,
+def test_answer_graph_uses_injected_limits_without_reading_settings(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert callers cannot configure a graph action budget that can overrun the hard cap.
+    """Honor limits supplied by the caller and search a policy question with no look-ups."""
 
-    Args:
-        tmp_path: Pytest-managed directory passed through injected dependencies.
-        max_steps: Invalid action limit selected by the parametrized case.
-    """
-
-    with pytest.raises(ValueError, match="max_steps must be between"):
-        answer_with_trace(
-            "Can I get a refund after 40 days?",
-            client=Mock(),
-            chroma_dir=tmp_path / "unused-chroma",
-            retriever=Mock(),
-            max_steps=max_steps,
-        )
+    monkeypatch.setenv("MAX_LOOK_UPS", "invalid")
+    retriever = Mock(return_value=[])
+    run = answer_with_trace(
+        "Can I get a refund after 40 days?", client=None, retriever=retriever,
+        limits=AnswerLimits(look_ups=0, repairs=0, revisions=0),
+    )
+    retriever.assert_called_once()
+    assert run.trace.act_observe_iterations == 1
+    assert run.trace.escalation_reason == "empty_search"
 
 
 def test_answer_with_trace_synthesizes_cross_chunk_answer_with_mocked_model(
@@ -1547,10 +1532,10 @@ def test_second_repair_sees_only_the_latest_failed_reply(tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize(
-    ("responses", "max_parse_attempts", "log_reason", "log_level"),
+    ("responses", "max_repairs", "log_reason", "log_level"),
     [
-        (["not json"], 1, "invalid_model_output", "INFO"),
-        (["not json", TimeoutError("model retry timed out")], 2, "llm_client_error", "ERROR"),
+        (["not json"], 0, "invalid_model_output", "INFO"),
+        (["not json", TimeoutError("model retry timed out")], 1, "llm_client_error", "ERROR"),
     ],
     ids=["parse_exhausted", "repair_client_error"],
 )
@@ -1558,7 +1543,7 @@ def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
     responses: list[str | Exception],
-    max_parse_attempts: int,
+    max_repairs: int,
     log_reason: str,
     log_level: str,
 ) -> None:
@@ -1580,8 +1565,7 @@ def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
         client=client,
         chroma_dir=tmp_path / "unused-chroma",
         retriever=Mock(return_value=[chunk]),
-        max_parse_attempts=max_parse_attempts,
-        max_steps=1,
+        limits=AnswerLimits(look_ups=0, repairs=max_repairs),
     )
 
     assert run.answer.needs_escalation is True
@@ -1598,7 +1582,7 @@ def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
         and record.levelname == log_level
         for record in caplog.records
     )
-    assert client.generate.call_count == max_parse_attempts
+    assert client.generate.call_count == max_repairs + 1
 
 
 def test_answer_graph_rejects_a_pass_without_a_checked_draft(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1654,7 +1638,7 @@ def test_repair_names_the_reason_and_resends_the_evidence(
     caplog.set_level("INFO", logger="deploydesk.answer")
 
     run = answer_with_trace(question, client=client, retriever=retriever,
-                            tool_registry={"get_subscription": lookup}, max_steps=2)
+                            tool_registry={"get_subscription": lookup}, limits=AnswerLimits(look_ups=1))
 
     assert run.answer.text == chunks[0].text
     retriever.assert_called_once()
@@ -1756,8 +1740,7 @@ def test_answer_graph_declines_when_injected_search_finds_no_chunks(
             client=client,
             chroma_dir=tmp_path / "unused-chroma",
             retriever=retriever,
-            max_parse_attempts=1,
-            max_steps=2,
+            limits=AnswerLimits(look_ups=1, repairs=0),
         )
 
     assert run.answer.needs_escalation is True
@@ -1810,8 +1793,7 @@ def test_answer_graph_reports_unmet_subquestion_for_grounded_draft_without_citat
         client=client,
         chroma_dir=tmp_path / "unused-chroma",
         retriever=Mock(return_value=[chunk]),
-        max_parse_attempts=1,
-        max_steps=1,
+        limits=AnswerLimits(look_ups=0, repairs=0),
     )
 
     assert run.answer.needs_escalation is True
@@ -1853,8 +1835,7 @@ def test_answer_graph_repairs_json_without_searching_again(
         client=client,
         chroma_dir=tmp_path / "unused-chroma",
         retriever=retriever,
-        max_parse_attempts=2,
-        max_steps=1,
+        limits=AnswerLimits(look_ups=0, repairs=1),
     )
 
     assert run.answer.needs_escalation is False
@@ -1886,8 +1867,7 @@ def test_answer_with_trace_rejects_citations_not_present_in_retrieved_context(
         "Can I get a refund after 40 days on a renewal?",
         client=client,
         chroma_dir=chroma_dir,
-        max_parse_attempts=1,
-        max_steps=2,
+        limits=AnswerLimits(look_ups=1, repairs=0),
     )
 
     assert run.answer.needs_escalation is True

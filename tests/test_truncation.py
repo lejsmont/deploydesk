@@ -13,7 +13,7 @@ from unittest.mock import Mock
 import pytest
 
 from deploydesk.answer import answer_with_trace
-from deploydesk.config import configured_llm_truncation_max_output_tokens
+from deploydesk.config import AnswerLimits, configured_llm_truncation_max_output_tokens
 from deploydesk.llm import (
     AnthropicLLMClient,
     LLMClient,
@@ -137,18 +137,16 @@ def test_graph_cut_off_draft_spends_existing_repair_call_and_delivers_full_answe
 
 
 @pytest.mark.parametrize(("provider", "cutoff"), [("anthropic", "max_tokens"), ("openai", "length")])
-@pytest.mark.parametrize("max_steps", [1, 3])
 def test_graph_two_cut_off_replies_keep_decline_reason_in_saved_case_and_logs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture,
-    provider: str, cutoff: str, max_steps: int,
+    provider: str, cutoff: str,
 ) -> None:
     """A larger cut-off reply ends in a decline, with its cause saved and logged."""
 
     caplog.set_level("INFO", logger="deploydesk.answer")
     client, create = _client(monkeypatch, provider, [("partial", cutoff)] * 2)
     run = answer_with_trace(
-        "What is the policy?", client=client, retriever=_retrieve, max_parse_attempts=4,
-        max_steps=max_steps,
+        "What is the policy?", client=client, retriever=_retrieve, limits=AnswerLimits(repairs=3),
     )
     assert create.call_count == 2
     assert run.answer.needs_escalation is True
@@ -192,23 +190,24 @@ def test_unusable_output_keeps_parse_exhaustion_apart_from_cut_off_answer(respon
 
     client = Mock()
     client.generate.side_effect = responses
-    run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve, max_parse_attempts=2)
+    run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve,
+                            limits=AnswerLimits(repairs=1))
     assert run.trace.escalation_reason == "parse_budget_exhausted"
     assert client.generate.call_count == 2
 
 
-@pytest.mark.parametrize("max_parse_attempts", [1, 2, 3])
-def test_cut_off_reply_without_remaining_repair_call_declines(max_parse_attempts: int) -> None:
+@pytest.mark.parametrize("max_repairs", [0, 1, 2])
+def test_cut_off_reply_without_remaining_repair_call_declines(max_repairs: int) -> None:
     """A cut-off initial reply or final repair cannot add a call beyond its allowance."""
 
     client = Mock()
-    client.generate.side_effect = ["invalid"] * (max_parse_attempts - 1) + [LLMTruncationError("cut off")]
+    client.generate.side_effect = ["invalid"] * max_repairs + [LLMTruncationError("cut off")]
     run = answer_with_trace(
         "What is the policy?", client=client, retriever=_retrieve,
-        max_parse_attempts=max_parse_attempts,
+        limits=AnswerLimits(repairs=max_repairs),
     )
     assert run.trace.escalation_reason == "answer_truncated"
-    assert client.generate.call_count == max_parse_attempts
+    assert client.generate.call_count == max_repairs + 1
     assert run.trace.model_calls["repair"].expanded_reply_calls == 0
 
 

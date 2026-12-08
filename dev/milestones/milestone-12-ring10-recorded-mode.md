@@ -1253,6 +1253,18 @@ the entries move here.
       keep the loop's steps under LangGraph's recursion limit;
     - the repair setting counts repairs, as the page shows them;
     - an ADR, because look-ups get a limit apart from the search's.
+  - Decided on 2026-12-08:
+    - LangGraph 1.2.12, which `uv.lock` pins, allows 10,007 steps, so its recursion limit keeps
+      no setting low. Repairs run inside one step, so it never limited them. Each setting gets a
+      ceiling instead, and each ceiling is a setting too;
+    - the settings, with their defaults and their ceilings' defaults:
+      - `MAX_LOOK_UPS`: 3, at most `MAX_LOOK_UPS_CEILING`, default 10;
+      - `MAX_REPAIRS`: 2, at most `MAX_REPAIRS_CEILING`, default 3;
+      - `MAX_REVISIONS`: 1, at most `MAX_REVISIONS_CEILING`, default 2;
+    - each setting and each ceiling may be 0. A value above its ceiling stops the request with an
+      error that names both settings;
+    - at the ceilings' defaults, a question makes at most 15 model calls with answer review on.
+      That is 3 drafts, each with 3 repairs, and 3 readings by answer review.
   - Pages: Limits and cost, Plan the next step, Look up the account, Answer review.
   - Docs: README, `.env.example`, `docs/reference.md`, `docs/running.md`, ARCHITECTURE.
   - Left from T16's recheck:
@@ -1605,7 +1617,9 @@ the entries move here.
       menu.html failed as expected: Rows the menu takes: 3. At most: 2". All 34 menu lines, for
       17 pages at 320 and 375 px, read "Rows the menu takes: 2. At most: 2.";
     - you approved the new sentence in `dev/demo-design/brief.md` on 2026-12-08. The docs:
-      `docs/running.md`, `docs/reference.md` and LEARNINGS.md.
+      `docs/running.md`, `docs/reference.md` and LEARNINGS.md;
+    - CI on Linux passed on 2026-12-08, run 48057230438 at `3ee2a61`. All 34 menu lines read
+      "Rows the menu takes: 2. At most: 2.", so "Built with" stays.
 
 ### Opening the site
 

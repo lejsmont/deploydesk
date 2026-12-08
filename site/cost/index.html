@@ -51,15 +51,14 @@
            and the box's heading are one level below the picture's heading.
            - data-limit-value takes a limit's value. It names the limit, by its name in
              limits.json. Inside an element marked data-limit it may leave the name out.
-           - data-limit-sum takes a number worked out from limits: "call-allowance" is
-             the wait times one more than the retries, and "repairs" is one fewer than a
-             draft's model calls.
+           - data-limit-sum takes "call-allowance": the wait times one more than the retries.
            - data-by-default-for names one limit or more, and stays only when a setting
              changes one of them.
            - An element marked data-limit is a box's row for one limit: the limit's name,
              marked data-limit-name, and beside it the lines that say where the limit is
-             set, then any detail. Every limit in limits.json needs one, or the script
-             stops. A row holds three such lines, each marked data-when-setting. The two
+             set, then any detail. The limit named by data-unshown-limit is waiting for
+             page copy. Every other limit needs a row, or the script stops.
+             A row holds three such lines, each marked data-when-setting. The two
              marked "true" give the setting's name and the default value. The one marked
              "false" gives a value that only the code sets. The script keeps the lines
              that fit the limit, and writes the setting's name into data-limit-setting.
@@ -75,7 +74,7 @@
           <h1 class="sign title-sign"><span class="face"><span class="body">Limits and cost</span></span></h1>
         </div>
 
-        <section class="part stack gap-s3" id="limits" aria-labelledby="limits-title">
+        <section class="part stack gap-s3" id="limits" aria-labelledby="limits-title" data-unshown-limit="max_revisions">
           <h2 id="limits-title">The time and repetition limits in DeployDesk's agentic loop</h2>
           <p class="lead">DeployDesk limits each question in two ways: in time, and in how often a step repeats.</p>
           <p class="fallback">This part needs the page's script, which draws both pictures and writes each limit's value and its setting from the site's data.</p>
@@ -218,13 +217,13 @@
               <figcaption class="stack gap-s-3">
                 <p class="tag">Illustration</p>
                 <h3>The repetition limits: how often each step may repeat</h3>
-                <p data-by-default-for="max_plan_steps max_parse_attempts">The limits are the defaults.</p>
+                <p data-by-default-for="max_look_ups max_repairs">The limits are the defaults.</p>
               </figcaption>
               <div class="loops">
                 <p class="at" data-row="plan"><span class="station" data-kind="plan" data-names-step="plan">Plan the next step</span></p>
                 <div class="loop" data-loop="look-ups">
                   <span class="arrow" data-loop-arrow aria-hidden="true"><span class="shaft"></span></span>
-                  <p data-loop-words>If an account record or the policies are still to be read: a look-up or a search. At most <b data-limit-value="max_plan_steps"></b> in all.</p>
+                  <p data-loop-words>If an account record or the policies are still to be read: a look-up or a search. At most <b data-limit-value="max_look_ups"></b> in all.</p>
                   <p class="way" data-loop-exit><span class="way-label">If the question would need one more</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
                   <p class="chips"><span class="station" data-kind="work" data-names-step="account">Look up the account</span> <span class="station" data-kind="work" data-names-step="search">Search the policies</span></p>
                 </div>
@@ -232,7 +231,7 @@
                 <p class="at" data-row="check"><span class="station" data-kind="check" data-names-step="check">Check the result</span></p>
                 <div class="loop" data-loop="repair">
                   <span class="arrow" data-loop-arrow aria-hidden="true"><span class="turn"></span><span class="stem"></span></span>
-                  <p data-loop-words>If a reply fails the check: a repair. The answer model gets the evidence again, with its failed reply and the reason. At most <b data-limit-sum="repairs"></b> for each draft.</p>
+                  <p data-loop-words>If a reply fails the check: a repair. The answer model gets the evidence again, with its failed reply and the reason. At most <b data-limit-value="max_repairs"></b> for each draft.</p>
                   <p class="way" data-loop-exit><span class="way-label">If the reply still fails after the last repair</span> <span class="way-to"><span class="way-arrow" data-exit-arrow aria-hidden="true"></span> <span class="visually-hidden">leads to</span> <span class="station" data-kind="end" data-names-step="decline">Decline</span></span></p>
                 </div>
                 <p class="at" data-row="review"><span class="station" data-kind="check" data-names-step="review">Review, if switched on</span></p>
@@ -247,7 +246,7 @@
 
             <div class="box card limit-box" data-limit-box>
               <h4>The repetition limits: settings and detail</h4>
-              <div class="limit-row" data-limit="max_plan_steps">
+              <div class="limit-row" data-limit="max_look_ups">
                 <div class="limit-head">
                   <p class="limit-name" data-limit-name>Look-ups and searches</p>
                   <div class="limit-lines meter">
@@ -258,13 +257,13 @@
                 </div>
                 <p>Look-ups and searches share this limit, so they change together. Without it, a question could repeat a step until the loop stopped with an error.</p>
               </div>
-              <div class="limit-row" data-limit="max_parse_attempts">
+              <div class="limit-row" data-limit="max_repairs">
                 <div class="limit-head">
                   <p class="limit-name" data-limit-name>Repairs for each draft</p>
                   <div class="limit-lines meter">
                     <p data-when-setting="true">Setting: <span class="data" data-limit-setting></span></p>
-                    <p data-when-setting="true">Default: <span data-limit-sum="repairs"></span></p>
-                    <p data-when-setting="false">In the code: <span data-limit-sum="repairs"></span></p>
+                    <p data-when-setting="true">Default: <span data-limit-value></span></p>
+                    <p data-when-setting="false">In the code: <span data-limit-value></span></p>
                   </div>
                 </div>
                 <p>The check asks for a repair when a reply:</p>

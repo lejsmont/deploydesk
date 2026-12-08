@@ -5,10 +5,9 @@
  *
  * Part 1 comes from limits.json. It is two groups, each a picture with one box under it. A
  * picture or a box marks a place for a limit's value, and the script fills each place in
- * the same way. Every limit has a row in a box. Beside the limit's name, the row says where
- * the limit is set: the setting's name and the default value, or a value that only the code
- * sets. Two numbers are worked out from limits: the time a model call needs before it may
- * start, and the repairs for each draft. The picture of the time limits also takes its
+ * the same way. Each limit has a row in a box, except the one marked data-unshown-limit.
+ * Beside the limit's name, the row gives its setting and default, or its value in the code.
+ * The script works out the time a model call needs before it may start. The picture also takes its
  * proportions: the question's time, one wait, and the tries of one model call.
  *
  * Part 2 holds one entry for each recording that manifest.json lists. For each recording:
@@ -30,7 +29,7 @@
  * What a test can read:
  * - data-limit-value: a limit's value. It names its limit, or stands in an element marked
  *   data-limit that does;
- * - data-limit-sum: a number worked out from limits, "call-allowance" or "repairs";
+ * - data-limit-sum: the time a model call needs before starting, marked "call-allowance";
  * - data-by-default-for: left on the page only when a setting changes a limit it names;
  * - in an element marked data-limit, a limit's row: the lines marked data-when-setting. Those
  *   marked "true" are left when a setting changes the limit, and the one marked "false"
@@ -75,8 +74,7 @@ const ROLES = [
 ];
 
 /**
- * Takes what limits.json holds. Returns the two numbers that the page works out from it,
- * by the names the page marks them with.
+ * Return the call allowance from limits.json under the name the page uses for it.
  */
 function limitSums(limits) {
   return {
@@ -84,20 +82,17 @@ function limitSums(limits) {
     // when the wait for a reply fits once for each of them. See `_call_allowance_seconds`
     // in src/deploydesk/request_calls.py.
     "call-allowance": limits.llm_timeout_seconds.value * (limits.llm_max_retries.value + 1),
-    // why: limits.json counts a draft's first call among its model calls, so the repairs
-    // are one fewer. See the docstring of `answer_with_trace` in src/deploydesk/answer.py.
-    "repairs": limits.max_parse_attempts.value - 1,
   };
 }
 
 /**
  * Writes part 1 from `limits`, which is what limits.json holds: each limit's value in every
- * place that a picture or a box marks for it, the two sums, and in each limit's row the
+ * place that a picture or a box marks for it, the call allowance, and in each row the
  * name of its setting. A row keeps only the lines that fit its limit: those for a limit
  * with a setting, or the one for a limit that only the code sets.
  *
- * Throws an Error when limits.json holds a limit that the page has no row for, or the page
- * names a limit or a sum that limits.json can't give.
+ * Throws an Error when an unmarked limit has no row, or the page names a limit or a sum
+ * that limits.json can't give.
  */
 function showLimits(limits) {
   const held = name => {
@@ -106,7 +101,10 @@ function showLimits(limits) {
   };
   const rows = [...page.querySelectorAll("[data-limit]")];
   const worded = new Set(rows.map(row => row.dataset.limit));
-  const unworded = Object.keys(limits).filter(name => !worded.has(name));
+  // why: The revision limit is in limits.json before its figure and row have page copy.
+  const unshown = page.querySelector("[data-unshown-limit]")?.dataset.unshownLimit;
+  if (unshown) held(unshown);
+  const unworded = Object.keys(limits).filter(name => name !== unshown && !worded.has(name));
   if (unworded.length) throw new Error(`The page has no words for a limit in limits.json: ${unworded.join(", ")}.`);
 
   for (const place of page.querySelectorAll("[data-limit-value]")) {
@@ -126,7 +124,7 @@ function showLimits(limits) {
   for (const words of page.querySelectorAll("[data-by-default-for]")) {
     if (!words.dataset.byDefaultFor.split(" ").some(name => held(name).setting !== null)) words.remove();
   }
-  for (const name of ["llm_timeout_seconds", "llm_max_retries", "max_parse_attempts"]) held(name);
+  for (const name of ["llm_timeout_seconds", "llm_max_retries"]) held(name);
   const sums = limitSums(limits);
   for (const place of page.querySelectorAll("[data-limit-sum]")) {
     if (!Object.hasOwn(sums, place.dataset.limitSum)) throw new Error(`The page asks for a sum that this script doesn't work out: ${place.dataset.limitSum}.`);

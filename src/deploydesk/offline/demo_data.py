@@ -12,11 +12,20 @@ from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pydantic import BaseModel, JsonValue, RootModel
+from pydantic import BaseModel, Field, JsonValue, RootModel
 
-from deploydesk.answer import MAX_PARSE_ATTEMPTS, MAX_PLAN_STEPS
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH, ChunkSummaryFileError
-from deploydesk.config import DEFAULT_REQUEST_DEADLINE_SECONDS, PROJECT_ROOT, LLMTimeoutSettings
+from deploydesk.config import (
+    DEFAULT_MAX_LOOK_UPS,
+    DEFAULT_MAX_LOOK_UPS_CEILING,
+    DEFAULT_MAX_REPAIRS,
+    DEFAULT_MAX_REPAIRS_CEILING,
+    DEFAULT_MAX_REVISIONS,
+    DEFAULT_MAX_REVISIONS_CEILING,
+    DEFAULT_REQUEST_DEADLINE_SECONDS,
+    PROJECT_ROOT,
+    LLMTimeoutSettings,
+)
 from deploydesk.data_version import DEFAULT_DATA_DIR, data_version
 from deploydesk.ingest import add_chunk_summaries, load_corpus_chunks, load_corpus_docs
 from deploydesk.offline.demo_recording import DemoRecording, RecordingQuestion
@@ -90,11 +99,19 @@ class DemoManifest(BaseModel, extra="forbid"):
     recordings: list[str]
 
 
+class LimitCeiling(BaseModel, extra="forbid"):
+    """The default ceiling for a limit and the setting that changes it."""
+
+    value: int
+    setting: str
+
+
 class Limit(BaseModel, extra="forbid"):
-    """One limit's default value, and the setting that changes it, or None when no setting does."""
+    """One limit's default, its setting if it has one, and its ceiling if it has one."""
 
     value: int | float
     setting: str | None
+    ceiling: LimitCeiling | None = Field(default=None, exclude_if=lambda ceiling: ceiling is None)
 
 
 class Limits(RootModel[dict[str, Limit]]):
@@ -110,8 +127,18 @@ def _limits() -> Limits:
         ),
         "llm_timeout_seconds": Limit(value=timeouts.timeout_seconds, setting="LLM_TIMEOUT_SECONDS"),
         "llm_max_retries": Limit(value=timeouts.max_retries, setting="LLM_MAX_RETRIES"),
-        "max_plan_steps": Limit(value=MAX_PLAN_STEPS, setting=None),
-        "max_parse_attempts": Limit(value=MAX_PARSE_ATTEMPTS, setting=None),
+        "max_look_ups": Limit(
+            value=DEFAULT_MAX_LOOK_UPS, setting="MAX_LOOK_UPS",
+            ceiling=LimitCeiling(value=DEFAULT_MAX_LOOK_UPS_CEILING, setting="MAX_LOOK_UPS_CEILING"),
+        ),
+        "max_repairs": Limit(
+            value=DEFAULT_MAX_REPAIRS, setting="MAX_REPAIRS",
+            ceiling=LimitCeiling(value=DEFAULT_MAX_REPAIRS_CEILING, setting="MAX_REPAIRS_CEILING"),
+        ),
+        "max_revisions": Limit(
+            value=DEFAULT_MAX_REVISIONS, setting="MAX_REVISIONS",
+            ceiling=LimitCeiling(value=DEFAULT_MAX_REVISIONS_CEILING, setting="MAX_REVISIONS_CEILING"),
+        ),
     })
 
 

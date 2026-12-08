@@ -15,7 +15,9 @@ import conftest as shared_fixtures
 from conftest import isolate_runtime_environment
 from deploydesk.config import (
     CHROMA_TELEMETRY_LOGGER,
+    AnswerLimits,
     LLMSettings,
+    configured_answer_limits,
     configured_answerer_llm_settings,
     configured_api_key,
     configured_database_url,
@@ -39,6 +41,76 @@ from deploydesk.config import (
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
+
+
+def test_answer_limit_settings_default() -> None:
+    """Use three look-ups, two repairs and one revision when settings are absent."""
+
+    assert configured_answer_limits() == AnswerLimits(look_ups=3, repairs=2, revisions=1)
+
+
+@pytest.mark.parametrize(("setting", "field", "default_ceiling"), [
+    ("MAX_LOOK_UPS", "look_ups", 10), ("MAX_REPAIRS", "repairs", 3), ("MAX_REVISIONS", "revisions", 2),
+])
+def test_answer_limit_settings_respect_default_and_configured_ceilings(
+    monkeypatch: pytest.MonkeyPatch, setting: str, field: str, default_ceiling: int,
+) -> None:
+    """Accept the ceiling, reject one above it, and accept a ceiling raised to that value."""
+
+    monkeypatch.setenv(setting, str(default_ceiling))
+    assert getattr(configured_answer_limits(), field) == default_ceiling
+
+    higher = default_ceiling + 1
+    ceiling_setting = f"{setting}_CEILING"
+    monkeypatch.setenv(setting, str(higher))
+    with pytest.raises(ValueError) as raised:
+        configured_answer_limits()
+    assert str(raised.value) == f"{setting} is {higher}, above {ceiling_setting} ({default_ceiling})"
+
+    monkeypatch.setenv(ceiling_setting, str(higher))
+    assert getattr(configured_answer_limits(), field) == higher
+
+    monkeypatch.setenv(setting, str(higher + 1))
+    with pytest.raises(ValueError) as raised:
+        configured_answer_limits()
+    assert str(raised.value) == f"{setting} is {higher + 1}, above {ceiling_setting} ({higher})"
+
+
+def test_answer_limit_settings_accept_zero_counts_and_ceilings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Allow a person to turn off look-ups, repairs and revisions with zero."""
+
+    for setting in ("MAX_LOOK_UPS", "MAX_REPAIRS", "MAX_REVISIONS"):
+        monkeypatch.setenv(setting, "0")
+        monkeypatch.setenv(f"{setting}_CEILING", "0")
+    assert configured_answer_limits() == AnswerLimits(look_ups=0, repairs=0, revisions=0)
+
+
+@pytest.mark.parametrize("setting", [
+    "MAX_LOOK_UPS", "MAX_REPAIRS", "MAX_REVISIONS",
+    "MAX_LOOK_UPS_CEILING", "MAX_REPAIRS_CEILING", "MAX_REVISIONS_CEILING",
+])
+@pytest.mark.parametrize("value", ["-1", "1.5"])
+def test_answer_limit_settings_reject_invalid_numbers(
+    monkeypatch: pytest.MonkeyPatch, setting: str, value: str,
+) -> None:
+    """Name the setting when a count or ceiling is negative or fractional."""
+
+    monkeypatch.setenv(setting, value)
+    with pytest.raises(ValueError) as raised:
+        configured_answer_limits()
+    assert str(raised.value) == f"{setting} must be a nonnegative integer"
+
+
+@pytest.mark.parametrize(("field", "setting"), [
+    ("look_ups", "MAX_LOOK_UPS"), ("repairs", "MAX_REPAIRS"), ("revisions", "MAX_REVISIONS"),
+])
+@pytest.mark.parametrize("value", [True, -1, 1.5, "1"])
+def test_answer_limits_reject_invalid_counts(field: str, setting: str, value: int | float | str) -> None:
+    """Reject caller-supplied counts that are negative, fractional, text or booleans."""
+
+    with pytest.raises(ValueError) as raised:
+        AnswerLimits(**{field: value})  # type: ignore[arg-type]
+    assert str(raised.value) == f"{setting} must be a nonnegative integer"
 
 
 def test_project_root_without_data_uses_module_location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

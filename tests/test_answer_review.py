@@ -12,6 +12,7 @@ import pytest
 
 import deploydesk.answer as answer_module
 from deploydesk.answer import answer_with_trace
+from deploydesk.config import AnswerLimits
 from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
 from deploydesk.obs import log_request_trace
 from deploydesk.offline.eval import EvalCase, _grade_case
@@ -187,13 +188,58 @@ def test_revision_without_citation_is_rejected_before_second_review() -> None:
 
     run = answer_with_trace(
         "When is payment due?", client=answerer, reviewer_client=reviewer,
-        retriever=_retrieve, max_steps=2, max_parse_attempts=1,
+        retriever=_retrieve, limits=AnswerLimits(repairs=0, revisions=1),
     )
 
     assert run.trace.final_decision == "abstained"
     assert "validator_rejection" in run.trace.validation_verdicts
     assert [review.verdict for review in run.trace.reviews] == ["revise"]
     assert len(reviewer.prompts) == 1
+
+
+def test_zero_revisions_declines_the_first_revise_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Decline when answer review asks for a revision and revisions are off."""
+
+    monkeypatch.setenv("MAX_REVISIONS", "0")
+    answerer = ScriptedClient([_draft()])
+    reviewer = ScriptedClient([_review("revise")])
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer, retriever=_retrieve,
+    )
+
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.escalation_reason == "review_rejected"
+    assert [review.revision_requested for review in run.trace.reviews] == [False]
+    assert len(answerer.prompts) == len(reviewer.prompts) == 1
+
+
+def test_two_revisions_can_pass_after_three_repairs_per_draft(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give each draft its repair allowance, then deliver the third checked draft."""
+
+    monkeypatch.setenv("MAX_REPAIRS", "3")
+    monkeypatch.setenv("MAX_REVISIONS", "2")
+    drafts = ["First checked draft.", "First checked revision.", "Second checked revision."]
+    answerer = ScriptedClient([
+        reply for draft in drafts for reply in ["bad JSON", "bad JSON", "bad JSON", _draft(text=draft)]
+    ])
+    reviewer = ScriptedClient([_review("revise"), _review("revise"), _review("accept")])
+    search = Mock(side_effect=_retrieve)
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer, retriever=search,
+    )
+
+    search.assert_called_once()
+    assert run.answer.text == drafts[-1]
+    assert run.trace.final_decision == "answered"
+    assert [review.reviewed_draft.text for review in run.trace.reviews] == drafts
+    assert [review.verdict for review in run.trace.reviews] == ["revise", "revise", "accept"]
+    assert [review.revision_requested for review in run.trace.reviews] == [True, True, False]
+    assert drafts[0] in answerer.prompts[4]
+    assert drafts[1] in answerer.prompts[8]
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 3
+    assert run.trace.model_calls["repair"].application_calls == 9
+    assert run.trace.model_calls["review"].application_calls == 3
 
 
 def test_revision_gets_its_repairs_then_declines() -> None:
@@ -630,7 +676,7 @@ def test_invalid_citations_reach_no_review_call() -> None:
     reviewer = ScriptedClient([_review("accept")])
     run = answer_with_trace(
         "When is payment due?", client=answerer, reviewer_client=reviewer,
-        retriever=_retrieve, max_steps=1, max_parse_attempts=1,
+        retriever=_retrieve, limits=AnswerLimits(repairs=0),
     )
 
     assert run.trace.final_decision == "abstained"
