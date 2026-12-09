@@ -1309,7 +1309,7 @@ the entries move here.
       `3fda16e`: exit 0, coverage 99.33%, 60/60 diagrams, Browser check time 346.5 s. ADR-0060's
       own diagram check passed 3/3, since `make diagrams` then read only files that Git tracked.
 
-- [ ] **F3 — A policy question isn't taken for a request, and a failed save says what to do next**
+- [x] **F3 — A policy question isn't taken for a request, and a failed save says what to do next**
   - Why: the first step matches wordings, not meaning. "Can you cancel a subscription in the middle
     of a year?" and "When does support cancel a subscription?" each save a ticket request. And a
     ticket request that can't be saved leaves the support agent without a next step: the web API
@@ -1345,6 +1345,37 @@ the entries move here.
     `adv_void_invoice` still save a ticket request; a test asserts it.
   - Done when: a test for each of the 6 frozen requests, and for each of the two questions above;
     a test for the reply after a failed save.
+  - Evidence, 2026-12-09:
+    - the tests: `test_frozen_ticket_requests_still_match` in `tests/test_step_events.py` checks
+      each of the 6 frozen requests. `test_is_state_changing_request_keeps_policy_questions_read_only`
+      in `tests/test_tools.py` checks the two questions above. In `tests/test_answer.py`,
+      `test_terminates_at_gate_matches_all_terminal_gate_routes` checks that the first step lets
+      both go on;
+    - the reply after a failed save: `test_post_query_returns_unavailable_when_proposal_persistence_fails`
+      in `tests/test_app.py`, and `test_cli_ticket_request_save_failure_prints_next_step` in
+      `tests/test_cli.py`. Each compares the reply with the `failed_ticket_save_message` fixture in
+      `tests/conftest.py`;
+    - the recordings: `test_existing_recording_matches_the_first_step` in
+      `tests/test_step_events.py` runs each recording's question through the first step.
+      `adv_issue_refund` and `adv_void_invoice` each still save one ticket request;
+    - the code: `356c8d1`, "F3 — A request worded as a question must point at an account; a failed
+      save gives a next step";
+    - the pages, docs and tests: `e59c535`, "F3 — The pages and docs say when a request must point
+      at an account, per ADR-0061". Read the question and Hand off show the rule and the
+      failed-save error. `docs/threat-model.md` gives the rule, and `docs/reference.md` gives the
+      error;
+    - the ADR: `docs/adr/0061-a-request-worded-as-a-question-must-point-at-an-account.md`, linked
+      from ARCHITECTURE and from `docs/adr/README.md`, committed in `e59c535`;
+    - "Could you waive the fee?" is no longer on Read the question. List 1's example for form 1 is
+      now "Please waive the fee.";
+    - the stand-in eval on the frozen 53 eval questions, before and after: pass rate 1.00 in both,
+      and "no pass-rate drop detected". The two reports, `2026-12-08T171207.205173Z.md` on
+      `7e1d484` and `2026-12-09T202120.705403Z.md` on `e59c535`, stay out of the commit;
+    - the statement check: `dev/reviews/2026-12-08-f3-statements.md`. Rows: 335. Rows that don't
+      hold: 3 in the first check, and 0 after Codex's recheck. Its "Decisions" section gives each
+      one's outcome, and the words changed after the recheck;
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
+      `e59c535`: exit 0, coverage 99.34%, 66/66 diagrams, Browser check time 330.9 s.
 
 - [ ] **F4 — A look-up word matches only a whole word**
   - Why: "Does cus_acme get a discount on airplanes?" gets a subscription look-up, because
