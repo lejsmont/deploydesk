@@ -690,6 +690,14 @@ it.
 A ticket request is a request to create a ticket. DeployDesk saves it until a billing specialist,
 the person who answers handed-off questions, approves or rejects it.
 
+DeployDesk saves a ticket request when its first step finds a request to change an account.
+[ARCHITECTURE](ARCHITECTURE.md#gate-should-work-start) gives the wordings it looks for. If
+PostgreSQL can't save the ticket request, the web service answers HTTP 503, and
+`python3 -m src.cli` exits with status 2. Both give this error:
+
+> The ticket request couldn't be saved, and no account change was made. Raise a technical
+> support ticket that says DeployDesk can't save ticket requests.
+
 | Command | What it does | Costs money? |
 | --- | --- | --- |
 | `python3 -m src.governance` | Creates or updates the PostgreSQL tables for ticket requests and their history. Run it before you use approvals. Safe to run again. Prints `Governance schema is ready.` `make migrate-governance` runs the same command. | no |

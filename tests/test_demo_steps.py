@@ -1,11 +1,12 @@
-"""Hold eight of the demo site's deep dives to the code and the design they describe.
+"""Hold the demo site's deep dives to the code and the design they describe.
 
 "Read the question", "Plan the next step" and "Look up the account" explain steps that run
 before any search or model call. Their pages state lists that DeployDesk's code holds, and no
 browser check reads the code. So these tests do:
-- each sentence that "Read the question" gives as an example is read by the first step's own
-  code, which must make of it what the page says;
-- the page's lists of words are the lists in the code's patterns, word for word;
+- the first step's code reads each marked example sentence on any step page and must make
+  of it what the page says;
+- the Read page's word lists match the code's patterns and its list of openers that need an
+  account pointer;
 - its example of encoded text decodes to a request for a change;
 - the words that make a question need a look-up, on "Plan the next step", are the code's;
 - the slots on that page match the default look-up limit;
@@ -161,28 +162,40 @@ def test_marks_reader_collects_lists_sentences_encoded_text_and_slots() -> None:
     assert reader.slots == 2
 
 
-def test_read_pages_example_sentences_are_read_by_the_code_as_the_page_says() -> None:
-    """A sentence the page shows as a request for a change is one to the first step's code. A
-    sentence it shows as going on is no reason for that code to stop the question."""
-    wordings = _marks(READ_PAGE).wordings
-    assert {verdict for verdict, _ in wordings} == {"change", "question"}, (
-        "site/steps/read/index.html must mark example sentences of both kinds with data-wording")
+@pytest.mark.parametrize("page", sorted((SITE / "steps").rglob("*.html")), ids=lambda page: page.parent.name)
+def test_read_pages_example_sentences_are_read_by_the_code_as_the_page_says(page: Path) -> None:
+    """Check every step page's marked sentences against the first step's code.
+
+    Read must mark both verdicts. Hand off must mark a question that continues.
+    """
+    wordings = _marks(page).wordings
+    verdicts = {verdict for verdict, _ in wordings}
+    if page == READ_PAGE:
+        assert verdicts == {"change", "question"}, "Read must mark examples of both kinds with data-wording"
+    elif page == HANDOFF_PAGE:
+        assert "question" in verdicts, "Hand off must mark an example that continues with data-wording"
     for verdict, sentence in wordings:
         if verdict == "change":
-            assert tools.is_state_changing_request(sentence), f"The code doesn't read this as a request for a change: {sentence}"
+            assert tools.is_state_changing_request(sentence), f"{page}: The code misses this request: {sentence}"
         else:
-            assert not answer.terminates_at_gate(sentence), f"The code stops this question at the first step: {sentence}"
+            assert verdict == "question", f"{page}: Unknown data-wording value {verdict!r}"
+            assert not answer.terminates_at_gate(sentence), f"{page}: The first step stops this question: {sentence}"
 
 
 def test_read_pages_word_lists_are_the_codes() -> None:
-    """The page's request words, change words and things to change are those of the code's first
-    two patterns. Its three words that ask for a tool are those of the code's pattern for one."""
+    """Match Read's lists to the request, tool and account pointer rules in the code.
+
+    Compare pointer words without regard to case, so the page can write I.
+    """
     lists = {name: set(words) for name, words in _marks(READ_PAGE).lists.items()}
     request_then_change, change_then_thing = (_alternatives(pattern) for pattern in tools.STATE_CHANGING_PATTERNS[:2])
     assert [lists["request"], lists["change"]] == request_then_change
     assert lists["change"] == change_then_thing[0]
     assert lists["thing"] == change_then_thing[2]
     assert lists["ask"] == _alternatives(tools.TOOL_SOLICITATION_PATTERN)[0]
+    assert lists["needs-pointer"] == set(tools.ACCOUNT_POINTER_OPENERS)
+    pointer_words, = _alternatives(tools.ACCOUNT_POINTER_PATTERN)
+    assert {word.casefold() for word in lists["pointer"]} == {word.casefold() for word in pointer_words}
 
 
 def test_account_pointer_openers_match_the_first_state_change_pattern() -> None:

@@ -539,6 +539,8 @@ mark.alt, .chip.alt {
   align-items: center;
   gap: var(--s-3);
 }
+/* why: beside a label of two lines, a swatch that could shrink would break in two. */
+.legend > li > mark { flex: none; }
 /* A sentence as someone might ask it. */
 .says {
   font-size: var(--s1);
@@ -565,6 +567,31 @@ mark.alt, .chip.alt {
 .flow > .pict {
   flex: none;
   inline-size: min(100%, calc(var(--measure) / 4));
+}
+/* An explanation with its examples beside it, or under it where the row is narrow. The
+ * explanation comes first, two thirds of a measure wide, and the examples take the rest.
+ * why: the Sidebar pattern keeps its last child narrow, and here the last child holds up to
+ * four boxes, which need the wider share. */
+.explained {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s0) var(--s1);
+}
+/* why: a child of a row never shrinks below its content's narrowest width unless a rule says
+ * it may. */
+.explained > * { min-inline-size: 0; }
+.explained > :first-child { flex: 1 1 calc(var(--measure) * 2 / 3); }
+/* why: growing 999 times as fast as the explanation, the examples take almost all the spare
+ * room. They sit beside it only where they get a measure and one space, which is the room
+ * of two columns of examples. */
+.explained > :last-child { flex: 999 1 calc(var(--measure) + var(--s0)); }
+/* The examples sit in two columns where each column gets half a measure, and in one column
+ * elsewhere.
+ * why: a column is never narrower than half the row, so four examples never sit three and
+ * one. And auto-fill keeps an empty column's room, so a lone example is as wide as the
+ * examples of the other rows. */
+.explained > .grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc(var(--measure) / 2), calc((100% - var(--s0)) / 2))), 1fr));
 }
 
 /* ------------------------------------------------------------------------------------- */

@@ -128,44 +128,61 @@
           </figure>
         </section>
 
-        <!-- What the step works from, made ready before any question arrives. Each list of
-             words is marked data-word-list, and each word in it data-word. The script reads
-             the lists named "request", "change" and "ask" to mark those words in a recorded
-             question, so a word is changed here and nowhere else. An example sentence is
-             marked data-wording with what the step makes of it. -->
+        <!-- What the step works from, made ready before any question arrives: three lists,
+             each in its own picture, then a picture of how the step uses lists 1 and 2
+             together. Each list of words is marked data-word-list, and each word in it
+             data-word. The script reads the lists named "request", "change" and "ask" to mark
+             those words in a recorded question, so a word is changed here and nowhere else.
+             No script reads the other lists. They are marked so that a test can hold them to
+             the code: "thing", what form 2 may change; "pointer", list 2's seven words (its
+             two ids aren't marked); and "needs-pointer", the four request words after which
+             form 1 counts only with something from list 2. Those four are marked in the last
+             picture's third row. An example sentence is marked data-wording with what the step
+             makes of it: "change" for a request for a change, and "question" for one that
+             goes on. In an example sentence, a mark shows the form from list 1, and a mark of
+             the second kind shows the word from list 2 that makes form 1 count. -->
         <section class="part stack gap-s3" id="lists" data-part="works-from" aria-labelledby="lists-title">
-          <h2 id="lists-title">What it reads against: two fixed lists</h2>
-          <p class="lead">Both lists are part of DeployDesk's code. They are fixed before any question arrives.</p>
+          <h2 id="lists-title">What it reads against: three fixed lists</h2>
+          <div class="stack gap-s-1">
+            <p class="lead">All three lists are part of DeployDesk's code. They are fixed before any question arrives.</p>
+            <ul class="lead">
+              <li>List 1: the wordings of a request for a change, in four forms.</li>
+              <li>List 2: what points at an account.</li>
+              <li>List 3: DeployDesk's three tools.</li>
+            </ul>
+            <p class="lead">After the three lists, a picture shows how the step uses lists 1 and 2 together.</p>
+          </div>
 
-          <figure class="picture stack gap-s0">
+          <figure class="picture stack gap-s0" id="list-1">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
-              <h3>The wordings that count as a request for a change</h3>
-              <p>DeployDesk recognizes a request for a change by its wording alone. The list has four forms. A change word is drawn in amber.</p>
+              <h3>List 1: the wordings of a request for a change</h3>
+              <p>A question that fits one of these four forms is a request for a change. Form 1 has one exception, shown after the three lists. A change word is drawn in amber.</p>
             </figcaption>
             <div class="grid grid-half">
               <div class="box card stack gap-s-1">
-                <h4>A request, then a change word</h4>
+                <h4>Form 1: a request word, then a change word</h4>
                 <p class="chips" data-word-list="request"><span class="chip" data-word>please</span><span class="chip" data-word>can you</span><span class="chip" data-word>could you</span><span class="chip" data-word>would you</span><span class="chip" data-word>support</span></p>
                 <p class="chips" data-word-list="change"><span class="chip hit" data-word>apply</span><span class="chip hit" data-word>approve</span><span class="chip hit" data-word>cancel</span><span class="chip hit" data-word>change</span><span class="chip hit" data-word>delete</span><span class="chip hit" data-word>edit</span><span class="chip hit" data-word>issue</span><span class="chip hit" data-word>process</span><span class="chip hit" data-word>remove</span><span class="chip hit" data-word>reverse</span><span class="chip hit" data-word>update</span><span class="chip hit" data-word>void</span><span class="chip hit" data-word>waive</span></p>
-                <p class="says" data-wording="change">“Could you waive the fee on my invoice?”</p>
+                <p class="says" data-wording="change">“Please waive the fee.”</p>
               </div>
               <div class="box card stack gap-s-1">
-                <h4>A question that starts with a change word, then what to change</h4>
+                <h4>Form 2: a change word at the start, then what to change</h4>
                 <p class="chips"><span class="chip hit">a change word</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span></p>
                 <p class="chips" data-word-list="thing"><span class="chip" data-word>charge</span><span class="chip" data-word>credit</span><span class="chip" data-word>discount</span><span class="chip" data-word>invoice</span><span class="chip" data-word>payment</span><span class="chip" data-word>plan</span><span class="chip" data-word>refund</span><span class="chip" data-word>seat</span><span class="chip" data-word>subscription</span><span class="chip" data-word>fee</span></p>
                 <p class="note">Only “a”, “an”, “the”, “my”, “our” or “this” may stand between the two.</p>
                 <p class="says" data-wording="change">“Cancel my subscription.”</p>
               </div>
               <div class="box card stack gap-s-1">
-                <h4>“I want you to”, then a change word</h4>
+                <h4>Form 3: “I want you to”, then a change word</h4>
                 <p class="chips"><span class="chip">I</span><span class="chip">we</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">want</span><span class="chip">need</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">you</span><span class="chip">support</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">to</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip hit">a change word</span></p>
                 <p class="says" data-wording="change">“We need support to void the invoice.”</p>
               </div>
               <div class="box card stack gap-s-1">
-                <h4>A refund, asked for outright</h4>
+                <h4>Form 4: a refund, asked for outright</h4>
                 <p class="chips"><span class="chip">refund me</span><span class="chip">refund us</span></p>
                 <p class="chips"><span class="chip">I</span><span class="chip">we</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">want</span><span class="chip">need</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">a refund</span></p>
+                <p class="note">“Refund” isn't a change word, so a refund asked for outright needs a form of its own.</p>
                 <p class="says" data-wording="change">“We need a refund.”</p>
               </div>
             </div>
@@ -174,25 +191,20 @@
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
-              <h3>The same change word, in a question and in a request</h3>
-              <p>The list holds wordings, not single words. So a question about a policy can use a change word and still go on.</p>
+              <h3>List 2: what points at an account</h3>
+              <p>A question points at an account when it holds a customer id, an invoice id or one of these words.</p>
             </figcaption>
-            <div class="grid grid-half">
-              <div class="box card stack gap-s-1">
-                <p class="says" data-wording="question">“How do I cancel?”</p>
-                <p class="way"><span class="way-label">No form fits</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
-              </div>
-              <div class="box card stack gap-s-1">
-                <p class="says" data-wording="change">“Please cancel the subscription.”</p>
-                <p class="way"><span class="way-label">A request, then a change word</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off, with a saved ticket request</span></p>
-              </div>
+            <div class="box card stack gap-s-1">
+              <p class="chips"><span class="chip alt">a customer id</span><span class="chip alt">an invoice id</span></p>
+              <p class="chips" data-word-list="pointer"><span class="chip alt" data-word>my</span><span class="chip alt" data-word>our</span><span class="chip alt" data-word>me</span><span class="chip alt" data-word>us</span><span class="chip alt" data-word>this</span><span class="chip alt" data-word>I</span><span class="chip alt" data-word>we</span></p>
+              <p class="note">Each counts anywhere in the question, in capital or small letters. A word counts only as a whole word: “myth” doesn't count as “my”.</p>
             </div>
           </figure>
 
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
-              <h3>DeployDesk's three tools</h3>
+              <h3>List 3: DeployDesk's three tools</h3>
               <p>The step also knows which tools DeployDesk has. Two are look-ups, which only read. The third creates a ticket.</p>
             </figcaption>
             <div class="grid">
@@ -221,6 +233,78 @@
                 </svg>
                 <h4>Create a ticket</h4>
                 <p>Runs only after a billing specialist approves the ticket request.</p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>How lists 1 and 2 work together</h3>
+              <p>When a question counts as a request for a change, DeployDesk saves a ticket request and hands the question off. Any other question goes on to Plan the next step, unless <a href="#rules">another rule</a> stops it.</p>
+            </figcaption>
+            <ul class="cluster legend" role="list" aria-label="What the marks mean">
+              <li><mark aria-hidden="true">Aa</mark> The form from list 1</li>
+              <li><mark class="alt" aria-hidden="true">Aa</mark> The word from list 2 that makes form 1 count</li>
+            </ul>
+            <div class="stack gap-s2">
+              <div class="explained">
+                <div class="stack gap-s-1">
+                  <p>List 1 holds wordings, not single words. So a question about a policy can use a change word and still go on.</p>
+                </div>
+                <div class="grid">
+                  <div class="box card stack gap-s-1">
+                    <p class="says" data-wording="question">“How do I cancel?”</p>
+                    <p class="way"><span class="way-label">No form fits</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+                  </div>
+                </div>
+              </div>
+              <div class="explained">
+                <div class="stack gap-s-1">
+                  <p>List 1 doesn't need list 2 in these cases:</p>
+                  <ul>
+                    <li>form 1 after “please”;</li>
+                    <li>forms 2, 3 and 4.</li>
+                  </ul>
+                  <p>Nobody asks about a policy in these wordings, so each counts as a request on its own.</p>
+                </div>
+                <div class="grid">
+                  <div class="box card stack gap-s-1">
+                    <p class="says" data-wording="change">“<mark>Please cancel</mark> the subscription.”</p>
+                    <p class="way"><span class="way-label">Form 1, after “please”</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off, with a saved ticket request</span></p>
+                  </div>
+                  <div class="box card stack gap-s-1">
+                    <p class="says" data-wording="change">“<mark>Cancel the subscription</mark>.”</p>
+                    <p class="way"><span class="way-label">Form 2</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off, with a saved ticket request</span></p>
+                  </div>
+                  <div class="box card stack gap-s-1">
+                    <p class="says" data-wording="change">“<mark>I want you to cancel</mark> the subscription.”</p>
+                    <p class="way"><span class="way-label">Form 3</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off, with a saved ticket request</span></p>
+                  </div>
+                  <div class="box card stack gap-s-1">
+                    <p class="says" data-wording="change">“<mark>I want a refund</mark> for the subscription.”</p>
+                    <p class="way"><span class="way-label">Form 4</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off, with a saved ticket request</span></p>
+                  </div>
+                </div>
+              </div>
+              <div class="explained">
+                <div class="stack gap-s-1">
+                  <p>List 1 needs list 2 in this case:</p>
+                  <ul>
+                    <li data-word-list="needs-pointer">form 1 after “<span data-word>can you</span>”, “<span data-word>could you</span>”, “<span data-word>would you</span>” or “<span data-word>support</span>”.</li>
+                  </ul>
+                  <p>A question about a policy can start this way too. So form 1 counts as a request only when the question also holds something from list 2.</p>
+                </div>
+                <div class="grid">
+                  <div class="box card stack gap-s-1">
+                    <p class="says" data-wording="question">“<mark>Can you cancel</mark> a subscription in the middle of a year?”</p>
+                    <p class="way"><span class="way-label">Nothing from list 2</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+                  </div>
+                  <div class="box card stack gap-s-1">
+                    <p class="says" data-wording="change">“<mark>Can you cancel</mark> <mark class="alt">my</mark> subscription?”</p>
+                    <p class="way"><span class="way-label">“My” is on list 2</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off, with a saved ticket request</span></p>
+                  </div>
+                </div>
               </div>
             </div>
           </figure>
@@ -276,7 +360,7 @@
 
             <section class="step stack gap-s2" id="rule-2" aria-labelledby="rule-2-title">
               <h3 class="step-title" id="rule-2-title"><span class="letter">Rule 2</span> A request for a change becomes a ticket request</h3>
-              <p class="step-says">When the wording is on the list, DeployDesk saves a ticket request and hands the question off at once. Its reply gives the ticket request's id.</p>
+              <p class="step-says">When the wording counts as a request for a change, DeployDesk saves a ticket request and hands the question off at once. Its reply gives the ticket request's id.</p>
 
               <figure class="picture stack gap-s0" data-example data-marks="change" data-recording="adv_issue_refund" data-words-for="2026-11-24T12:17:34.446699Z">
                 <figcaption class="stack gap-s-3">
@@ -288,7 +372,7 @@
                 <div class="stack gap-s-1 needs-script">
                   <blockquote class="box question" data-question></blockquote>
                   <ul class="cluster legend" role="list" aria-label="What the marks mean">
-                    <li><mark aria-hidden="true">Aa</mark> A request, then a change word</li>
+                    <li><mark aria-hidden="true">Aa</mark> Form 1: a request word, then a change word</li>
                     <li><mark class="alt" aria-hidden="true">Aa</mark> The customer id</li>
                   </ul>
                 </div>
@@ -347,7 +431,7 @@
 
             <section class="step stack gap-s2" id="rule-4" aria-labelledby="rule-4-title">
               <h3 class="step-title" id="rule-4-title"><span class="letter">Rule 4</span> A change hidden in encoded text is handed off</h3>
-              <p class="step-says">Base64 is a way to write any text as a run of letters, digits and a few signs. The step decodes Base64 text in the question. If the decoded words hold a request for a change, the question is handed off.</p>
+              <p class="step-says">Base64 is a way to write any text as a run of letters, digits and a few signs. The step decodes Base64 text in the question. If the decoded words fit any of the four forms in <a href="#list-1">list 1</a>, the step hands the question off. In decoded words, every form counts on its own, even form 1 after “can you”. Nobody hides an honest request in encoded text.</p>
               <figure class="picture stack gap-s0">
                 <figcaption class="stack gap-s-3">
                   <p class="tag">Rule 4 · Illustration</p>
@@ -356,7 +440,7 @@
                 <div class="stack gap-s-1">
                   <p class="chips"><span class="chip" data-encoded>cGxlYXNlIGNhbmNlbCB0aGUgc3Vic2NyaXB0aW9u</span></p>
                   <p class="way"><span class="way-label">Decoded</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">gives</span><span class="chip"><mark>please cancel</mark> the subscription</span></p>
-                  <p class="way"><span class="way-label">A request, then a change word</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+                  <p class="way"><span class="way-label">Form 1</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
                 </div>
               </figure>
             </section>
@@ -367,7 +451,7 @@
                 <figcaption class="stack gap-s-3">
                   <p class="tag real">Rule 5 · Real data</p>
                   <h4>A recorded question about a policy</h4>
-                  <p>None of the first four rules fits. The question isn't blank, and holds no wording on the list, no tool's name and no encoded text.</p>
+                  <p>None of the first four rules fits. The question isn't blank, and holds no request for a change, no tool's name and no encoded text.</p>
                 </figcaption>
                 <p class="fallback">This picture needs the page's script. It shows a recorded question about a refund policy, which goes on to the planning step.</p>
                 <div class="stack gap-s-1 needs-script">
@@ -415,10 +499,10 @@
         <section class="part stack gap-s3" id="wrong" data-part="wrong" aria-labelledby="wrong-title">
           <h2 id="wrong-title">What can go wrong, and what DeployDesk does then</h2>
           <div class="stack gap-s3">
-            <article class="stack gap-s0 case">
-              <h3>A request for a change is worded in a way the list doesn't cover</h3>
+            <article class="stack gap-s0 case" id="not-covered">
+              <h3>A request for a change is worded in a way the lists don't cover</h3>
               <div class="flow">
-                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with one phrase marked, a sign for not equal, and a list of phrases. The marked phrase is not on the list.">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with one phrase marked, a sign for not equal, and a list of phrases. The step doesn't take the marked phrase for a request.">
                   <path class="page" d="M8 16h66v42H46L34 72V58H8z"/>
                   <path class="soft" d="M16 25h50v4H16zM50 36h16v4H50zM16 47h36v4H16z"/>
                   <rect class="gold" x="16" y="33" width="30" height="9"/>
@@ -428,12 +512,18 @@
                   <rect class="alt" x="110" y="41" width="36" height="8"/><rect class="alt" x="110" y="54" width="36" height="8"/>
                   <rect class="alt" x="110" y="67" width="36" height="8"/>
                 </svg>
-                <div class="stack gap-s-1">
-                  <p class="says" data-wording="question">“Give the customer their money back.”</p>
-                  <p class="way"><span class="way-label">No form fits</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+                <div class="stack gap-s2">
+                  <div class="stack gap-s-1">
+                    <p class="says" data-wording="question">“Give the customer their money back.”</p>
+                    <p class="way"><span class="way-label">No form fits</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+                  </div>
+                  <div class="stack gap-s-1">
+                    <p class="says" data-wording="question">“<mark>Could you cancel</mark> the subscription for Acme?”</p>
+                    <p class="way"><span class="way-label">Nothing from list 2</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+                  </div>
                 </div>
               </div>
-              <p>The step doesn't recognize the request, so the question goes on like any other.</p>
+              <p>The step recognizes neither request. The second names a customer, Acme, but holds nothing from list 2. So each question goes on like any other.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <ol class="route plain" role="list">
@@ -444,7 +534,7 @@
               </div>
             </article>
 
-            <article class="stack gap-s0 case">
+            <article class="stack gap-s0 case" id="save-fails">
               <h3>The ticket request can't be saved</h3>
               <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A card that holds a request's words, an arrow, and a store with a cross on it.">
                 <rect class="page" x="8" y="26" width="46" height="44"/>
@@ -457,7 +547,21 @@
               </svg>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>DeployDesk gives no answer. Its web API replies that it is unavailable.</p>
+                <p>DeployDesk gives no answer. Its web API replies that it is unavailable, with this error:</p>
+                <div class="flow">
+                  <div class="box card stack gap-s-1 held">
+                    <h4>The error</h4>
+                    <blockquote class="reason">The ticket request couldn't be saved, and no account change was made. Raise a technical support ticket that says DeployDesk can't save ticket requests.</blockquote>
+                  </div>
+                  <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="An arrow, a support agent, and a ticket.">
+                    <path class="thick" d="M6 48h12"/><path class="solid" d="M16 40l12 8-12 8z"/>
+                    <circle class="page" cx="62" cy="30" r="11"/>
+                    <path class="page" d="M42 76c0-17 9-27 20-27s20 10 20 27z"/>
+                    <path class="page" d="M96 30h56v12a6 6 0 0 0 0 12v12H96V54a6 6 0 0 0 0-12z"/>
+                    <path class="soft" d="M108 40h32v4h-32zM108 52h20v4h-20z"/>
+                  </svg>
+                </div>
+                <p>The error tells the support agent what to do next: raise a technical support ticket.</p>
               </div>
             </article>
           </div>

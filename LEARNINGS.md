@@ -4125,3 +4125,25 @@ diagrams failed, because `make diagrams` read only the files that Git tracks. It
 new files, unless `.gitignore` names them. A tracked file deleted from disk still fails the check.
 `tests/test_diagram_gate.py` holds both: a new ADR reaches the checker, and an ignored file
 doesn't.
+
+## 2026-12-08 — A request worded as a question must point at an account
+
+"Can you cancel a subscription in the middle of a year?" saved a ticket request, because "can you"
+then a change word is one of the request wordings. Now, after "can you", "could you", "would you"
+or "support", the question must also point at an account. An id points at one, and so does a word
+such as "my" or "we".
+[ADR-0061](docs/adr/0061-a-request-worded-as-a-question-must-point-at-an-account.md) records why.
+The other wordings, and a request hidden in Base64, need no pointer.
+
+The first form of the rule asked every wording for a pointer. Running it over the frozen 53 eval
+questions and the Read page's marked sentences showed two losses, before anyone wrote code. The
+first step would stop handing off the hidden request in `inj_query_encoded_write`. Four of the
+page's example requests would stop matching, "Please cancel the subscription." among them. A rule
+that narrows a match is cheapest to check against the cases that already pass.
+
+Tests read the 6 frozen requests from `golden_53.jsonl` by id. Another holds each recording's
+first step to the code, so a new recording needs no code edit.
+
+When PostgreSQL can't save a ticket request, the web API and the CLI now tell the support agent to
+raise a technical support ticket. Their tests simulate the database failure and check the exact
+text.

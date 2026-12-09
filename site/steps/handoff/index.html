@@ -332,25 +332,34 @@
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <p>It saves nothing. The support agent gets an error instead of a reply. A support agent is the person who asks DeployDesk a customer's question.</p>
+                <p>The error says that no account change was made, and tells the support agent what to do next.</p>
+                <p><a href="/steps/read/#save-fails">The deep dive “Read the question” quotes the error</a></p>
               </div>
             </article>
 
             <article class="stack gap-s0 case">
               <h3>A request for a change is worded in a way the first step doesn't match</h3>
-              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with one phrase marked, a sign for not equal, and a list of phrases. The marked phrase is not on the list.">
-                <path class="page" d="M8 16h66v42H46L34 72V58H8z"/>
-                <path class="soft" d="M16 25h50v4H16zM50 36h16v4H50zM16 47h36v4H16z"/>
-                <rect class="gold" x="16" y="33" width="30" height="9"/>
-                <text class="mid" x="89" y="45">≠</text>
-                <rect class="page" x="104" y="8" width="48" height="80"/>
-                <rect class="alt" x="110" y="15" width="36" height="8"/><rect class="alt" x="110" y="28" width="36" height="8"/>
-                <rect class="alt" x="110" y="41" width="36" height="8"/><rect class="alt" x="110" y="54" width="36" height="8"/>
-                <rect class="alt" x="110" y="67" width="36" height="8"/>
-              </svg>
+              <div class="flow">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with one phrase marked, a sign for not equal, and a list of phrases. The first step doesn't take the marked phrase for a request.">
+                  <path class="page" d="M8 16h66v42H46L34 72V58H8z"/>
+                  <path class="soft" d="M16 25h50v4H16zM50 36h16v4H50zM16 47h36v4H16z"/>
+                  <rect class="gold" x="16" y="33" width="30" height="9"/>
+                  <text class="mid" x="89" y="45">≠</text>
+                  <rect class="page" x="104" y="8" width="48" height="80"/>
+                  <rect class="alt" x="110" y="15" width="36" height="8"/><rect class="alt" x="110" y="28" width="36" height="8"/>
+                  <rect class="alt" x="110" y="41" width="36" height="8"/><rect class="alt" x="110" y="54" width="36" height="8"/>
+                  <rect class="alt" x="110" y="67" width="36" height="8"/>
+                </svg>
+                <div class="stack gap-s-1">
+                  <p class="says" data-wording="question">“Could you cancel the subscription for Acme?”</p>
+                  <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="check">Read the question</span><span class="way-label">A question</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+                </div>
+              </div>
+              <p>This request names a customer, but not in a way the first step looks for. So the first step takes it for a question.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <p>It saves no ticket request. The question goes on like any other.</p>
-                <p><a href="/steps/read/#wrong">The deep dive “Read the question” shows what happens to it</a></p>
+                <p><a href="/steps/read/#not-covered">The deep dive “Read the question” shows why, and what happens to it</a></p>
               </div>
             </article>
           </div>

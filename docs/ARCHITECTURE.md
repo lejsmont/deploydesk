@@ -553,11 +553,17 @@ answer-review model only returns a verdict on a draft, and code decides what fol
 Code reads the question's wording before any search, account look-up or model call. It looks for
 a request to change an account, such as "please issue a refund". A match saves a ticket request
 for a billing specialist, and the reply gives its id. "How do I cancel?" doesn't match, because it
-can be a policy question. Wording that the rules miss goes on to `plan`. That is safe, because the
-answer model can't change an account.
+can be a policy question. After "can you", "could you", "would you" or "support", a change word
+counts only when the question also points at an account
+([ADR-0061](adr/0061-a-request-worded-as-a-question-must-point-at-an-account.md)). An id points
+at one, and so does a word such as "my" or "we". So "Can you cancel a subscription in the middle
+of a year?" goes on to `plan`. Wording that the rules miss goes
+on to `plan`. That is safe, because the answer model can't change an account.
 
 If DeployDesk can't save the ticket request, the request fails instead of handing off. HTTP replies 503,
-and the terminal program prints the error and exits with status 2.
+and the terminal program prints the error and exits with status 2. The error says that DeployDesk
+made no account change. It tells the support agent to raise a technical support ticket that says
+DeployDesk can't save ticket requests.
 
 The gate also hands off two kinds of question with hostile wording, and saves no ticket request.
 These are a question that asks for a tool DeployDesk doesn't have, and a request for a change
@@ -2188,7 +2194,8 @@ design.
   [searching at most once for each question](adr/0057-each-question-searches-once.md),
   [two repairs, each told the check's reason](adr/0058-two-repairs-each-told-the-reason.md),
   [the planner deciding how a question ends, with a reason for every decline](adr/0059-plan-decides-how-a-question-ends.md),
-  and [the limits on look-ups, repairs and revisions as settings](adr/0060-limits-on-one-question-are-settings.md).
+  [the limits on look-ups, repairs and revisions as settings](adr/0060-limits-on-one-question-are-settings.md),
+  and [a request worded as a question pointing at an account](adr/0061-a-request-worded-as-a-question-must-point-at-an-account.md).
 - **Models and prompts:** [provider registry](adr/0022-runtime-model-provider-registry.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
   [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md), and

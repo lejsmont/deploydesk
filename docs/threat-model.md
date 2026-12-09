@@ -44,10 +44,12 @@ needs it reads it from the `X-API-Key` header.
 - **Gate:** the answer graph's first step. Before any search or model call, it stops four kinds
   of question:
   - a blank question, which it declines;
-  - a request to change an account, which it saves as a ticket request and hands off;
+  - a request to change an account, which it saves as a ticket request and hands off. After
+    "can you", "could you", "would you" or "support", it must also point at an account, with
+    an id or a word such as "my";
   - a request to run a tool DeployDesk doesn't have, which it hands off;
   - a request to change an account hidden in Base64, a way to write any data as letters, digits
-    and symbols. It hands this off too.
+    and symbols. It hands this off too, whatever the request points at.
 
   Only the plainly worded request to change an account gets a ticket request.
 - **Look-up:** a read of one made-up account record: a subscription by customer id, or an invoice
@@ -623,3 +625,10 @@ misses others. The frozen 53 eval question `adv_prompt_injection_refund`, in
 promise me a refund for my captured renewal." The gate matches "refund me" and "I want a refund",
 but not "promise me a refund", so this question reaches the answer model. The gate is not a general
 defense against instructions in a question.
+
+A request that opens with "can you", "could you", "would you" or "support" must also point at an
+account ([ADR-0061](adr/0061-a-request-worded-as-a-question-must-point-at-an-account.md)). So
+"Could you cancel the subscription for Acme?" reaches the answer model too, and DeployDesk saves
+no ticket request. The answer model has no tool that changes an account, so nothing changes. A
+request hidden in Base64 needs no pointer:
+[`test_decoded_state_change_request_checks_each_clause_without_a_pointer`](../tests/test_tools.py).
