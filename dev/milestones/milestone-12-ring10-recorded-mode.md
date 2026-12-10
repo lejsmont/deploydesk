@@ -1381,6 +1381,11 @@ the entries move here.
   - Why: "Does cus_acme get a discount on airplanes?" gets a subscription look-up, because
     "airplanes" contains "plan" (`ACCOUNT_TERMS`, `src/deploydesk/tools.py`).
   - Decided on 2026-12-06: a plural still matches, as "plans" for "plan".
+  - Decided on 2026-12-09:
+    - the rule covers the invoice words (`INVOICE_TERMS`) too, which match the same way;
+    - a plural is the word with "s", or with "es" for a word that ends in "s". So "statuses"
+      counts as "status", but "planes" doesn't count as "plan";
+    - on every question set and recording, no question's look-ups change: 188 compared.
   - Pages: Plan the next step.
   - Paid step: none. The stand-in eval, before and after.
   - Done when: a test that "airplanes" starts no look-up, and that "plan" and "plans" do.

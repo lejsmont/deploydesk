@@ -63,6 +63,28 @@ ACCOUNT_TERMS = {
     "workspace",
 }
 INVOICE_TERMS = {"credit", "invoice", "payment", "status"}
+
+
+def _look_up_word_pattern(words: set[str]) -> re.Pattern[str]:
+    """Compile one pattern that matches any of the words, or its plural, as a whole word.
+
+    Args:
+        words: Look-up words in lower case.
+
+    Returns:
+        A pattern that ignores case.
+    """
+
+    # why: "es" only after a final "s", so "statuses" counts as "status" but "planes" isn't "plan".
+    plurals = {word + ("es" if word.endswith("s") else "s") for word in words}
+    alternatives = "|".join(re.escape(word) for word in sorted(words | plurals))
+    return re.compile(rf"\b(?:{alternatives})\b", re.IGNORECASE)
+
+
+# why: The word lists stay fixed, so every question can reuse these patterns.
+_ACCOUNT_TERM_PATTERN = _look_up_word_pattern(ACCOUNT_TERMS)
+_INVOICE_TERM_PATTERN = _look_up_word_pattern(INVOICE_TERMS)
+
 STATE_CHANGING_PATTERNS = (
     # why: Match action requests by phrasing, not loose word co-occurrence, so policy questions like "How do I cancel?" remain answerable.
     re.compile(
@@ -408,28 +430,32 @@ def decoded_state_change_request(question: str) -> bool:
 
 
 def select_tool_calls(question: str) -> list[ToolCall]:
-    """Select read-only lookup tools needed to answer a question.
+    """Select read-only look-ups for the customer and invoice ids a question names.
+
+    An invoice id needs a word from ``INVOICE_TERMS`` in the question, and a customer
+    id a word from ``ACCOUNT_TERMS``. A word counts in any case, but only as a whole
+    word. Its plural counts too: the word with ``s``, or with ``es`` if it ends in ``s``.
 
     Args:
-        question: Customer or agent support question.
+        question: Text of the support question.
 
     Returns:
-        Ordered read-only tool calls inferred from explicit fixture identifiers.
+        One look-up for each different id whose kind has a word in the question,
+        invoice look-ups first.
     """
 
-    normalized = question.lower()
     calls: list[ToolCall] = []
     invoice_ids = _unique_matches(INVOICE_ID_PATTERN, question)
     customer_ids = _unique_matches(CUSTOMER_ID_PATTERN, question)
 
     # why: Explicit fixture ids make selected look-ups auditable and repeatable in evaluations.
-    if invoice_ids and any(term in normalized for term in INVOICE_TERMS):
+    if invoice_ids and _INVOICE_TERM_PATTERN.search(question):
         calls.extend(
             ToolCall(name="get_invoice", args={"invoice_id": invoice_id})
             for invoice_id in invoice_ids
         )
 
-    if customer_ids and any(term in normalized for term in ACCOUNT_TERMS):
+    if customer_ids and _ACCOUNT_TERM_PATTERN.search(question):
         calls.extend(
             ToolCall(name="get_subscription", args={"customer_id": customer_id})
             for customer_id in customer_ids

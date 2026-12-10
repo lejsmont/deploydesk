@@ -399,6 +399,49 @@ def test_select_tool_calls_keeps_one_lookup_per_repeated_identifier() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Does cus_acme get a discount on airplanes?",
+        "Does cus_acme get a discount on planes?",
+        "Does inv_acme_2026_07 allow prepayment?",
+    ],
+)
+def test_select_tool_calls_skips_words_that_only_contain_a_look_up_word(question: str) -> None:
+    """A look-up word inside a longer word starts no look-up."""
+
+    assert select_tool_calls(question) == []
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What plan is cus_acme on?",
+        "What plans does cus_acme have?",
+        "What PLAN is cus_acme on?",
+    ],
+)
+def test_select_tool_calls_uses_plan_in_any_case_and_plural(question: str) -> None:
+    """Each form of plan selects one subscription look-up for the named customer."""
+
+    calls = select_tool_calls(question)
+
+    assert [(call.name, call.args) for call in calls] == [
+        ("get_subscription", {"customer_id": "cus_acme"}),
+    ]
+
+
+@pytest.mark.parametrize("word", ["status", "statuses"])
+def test_select_tool_calls_uses_status_and_its_plural(word: str) -> None:
+    """Status and statuses each select one look-up for the named invoice."""
+
+    calls = select_tool_calls(f"What can you tell me about {word} for inv_acme_2026_07?")
+
+    assert [(call.name, call.args) for call in calls] == [
+        ("get_invoice", {"invoice_id": "inv_acme_2026_07"}),
+    ]
+
+
 def test_is_state_changing_request_detects_refund_action_not_policy_question() -> None:
     """Assert refund actions are blocked without blocking refund-policy questions."""
 
