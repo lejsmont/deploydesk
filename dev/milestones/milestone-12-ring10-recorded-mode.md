@@ -1377,7 +1377,7 @@ the entries move here.
     - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
       `e59c535`: exit 0, coverage 99.34%, 66/66 diagrams, Browser check time 330.9 s.
 
-- [ ] **F4 — A look-up word matches only a whole word**
+- [x] **F4 — A look-up word matches only a whole word**
   - Why: "Does cus_acme get a discount on airplanes?" gets a subscription look-up, because
     "airplanes" contains "plan" (`ACCOUNT_TERMS`, `src/deploydesk/tools.py`).
   - Decided on 2026-12-06: a plural still matches, as "plans" for "plan".
@@ -1389,6 +1389,31 @@ the entries move here.
   - Pages: Plan the next step.
   - Paid step: none. The stand-in eval, before and after.
   - Done when: a test that "airplanes" starts no look-up, and that "plan" and "plans" do.
+  - Evidence, 2026-12-10:
+    - the tests, in `tests/test_tools.py`:
+      `test_select_tool_calls_skips_words_that_only_contain_a_look_up_word` checks that
+      "airplanes", "planes" and "prepayment" start no look-up.
+      `test_select_tool_calls_uses_plan_in_any_case_and_plural` checks that "plan", "plans" and
+      "PLAN" each start one subscription look-up. `test_select_tool_calls_uses_status_and_its_plural`
+      checks "status" and "statuses";
+    - the code: `afff038`, "F4 — A look-up word matches only a whole word, or its plural";
+    - the page, docs and browser check: `2c18c2d`, "F4 — The Plan page and docs say a look-up
+      word counts only as a whole word". Plan the next step gains a note under rule 1, and its
+      script marks a word only where the code counts it. The browser check's planted question
+      holds "plans", "PLAN" and "airplanes", and its plant with the old marking fails as
+      expected;
+    - the look-ups of all 188 questions in the question sets and recordings are the same before
+      and after, as Codex compared them;
+    - the stand-in eval on the frozen 53 eval questions, before and after: pass rate 1.00 in both,
+      and "no pass-rate drop detected". The reports are `2026-12-09T202120.705403Z.md` on
+      `e59c535`, which holds the same code as `d163adc`, and `2026-12-10T081602.339654Z.md` on
+      `2c18c2d`. Git ignores both since `be5c37b`;
+    - the statement check: `dev/reviews/2026-12-10-f4-statements.md`. Rows: 131. Rows that don't
+      hold: 11. Its "Decisions" section gives each one's outcome, and `2c18c2d` holds the fixes;
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
+      `2c18c2d`: exit 0, coverage 99.34%, 66/66 diagrams, Browser check time 313.1 s. It printed
+      "Plant look-up-words.html failed as expected", and "Words whose marks were read: 3." for
+      Plan the next step.
 
 - [ ] **F5 — An account file that can't be read says so**
   - Why: when a file's bytes aren't UTF-8, the look-up reports that no record has the id.
