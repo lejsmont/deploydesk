@@ -28,8 +28,9 @@
 Python project. Canonical commands are Makefile targets (backed by pyproject config);
 they live here, never in tool-specific agent files.
 - `make check` — the quality gate: Python lock check + lint (**ruff**) + type-check (**mypy**) + tests (**pytest**)
-  with a 98.50% floor on statement coverage of `src/deploydesk/` and `prompt_loop/` + diagrams.
-- `make test` · `make lint` · `make typecheck` · `make diagrams` — the individual steps.
+  with a 98.50% floor on statement coverage of `src/deploydesk/` and `prompt_loop/` + diagrams +
+  the demo site's browser checks.
+- `make test` · `make lint` · `make typecheck` · `make diagrams` · `make demo-site-check` — the individual steps.
 - `make install` installs DeployDesk and its development tools from `uv.lock`. `make lock` updates
   `uv.lock`; `make lock-check` checks it against `pyproject.toml`.
 - `make secrets-scan` scans every commit on every local branch and tag; `make history-scan` runs it and lists committed `.env*`, `*.log`, large blobs, and `evals/results/` paths.
