@@ -1549,7 +1549,8 @@ This runs every question twice, once through DeployDesk and once through the off
 
 - `Report:` names a Markdown report, `evals/reports/YYYY-MM-DDTHHMMSS.ffffffZ.md`, named with the
   UTC time. It compares this run with the latest earlier stand-in report, never with a real-model
-  report.
+  report. Git ignores these reports, so they stay on your disk only. To keep one in a commit, add
+  it with `git add -f`.
 - `Results:` names the matching `.jsonl` file under `evals/results/`. JSONL is a file with one JSON
   record on each line: here, one for each question and runner. Git ignores these files.
 
