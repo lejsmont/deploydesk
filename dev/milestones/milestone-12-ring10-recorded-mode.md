@@ -1461,7 +1461,7 @@ the entries move here.
     - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
       `2b09949`: exit 0, coverage 99.34%, 66/66 diagrams, Browser check time 293.0 s.
 
-- [ ] **F6 — The check compares a draft's account facts with the record**
+- [x] **F6 — The check compares a draft's account facts with the record**
   - Why: with answer review off, after a successful look-up, the check accepted a stand-in answer
     model's draft that said 99 seats where the record said 12.
   - Decided on 2026-12-06: the check compares each account fact in the draft that the look-up
@@ -1493,6 +1493,24 @@ the entries move here.
     reasons).
   - Paid step: none.
   - Done when: a test for a wrong fact that a repair fixes, and for one that it doesn't.
+  - Evidence, 2026-12-10:
+    - the tests, with answer review off and a first draft that hands off and says 99 seats where
+      the record says 12: `test_account_fact_mismatch_repair[corrected]` in
+      `tests/test_step_events.py` checks that 2 repairs follow and the third reply, with 12
+      seats, passes. `test_account_fact_mismatch_repair[still-wrong]` checks that DeployDesk
+      declines with `account_fact_mismatch` and the reply "My draft's account facts didn't match
+      the record." Both check that the log holds no value;
+    - the anchor words, the order of reasons and the status values: the
+      `test_account_facts_*` and `test_account_fact_status_words_come_from_the_look_up_file`
+      tests in `tests/test_answer.py`;
+    - the code: `166dbc8`, "F6 — The check compares a draft's account facts with the record";
+    - the words: `6d123e7`, "F6 — The pages and docs say the check compares a draft's account
+      facts with the record". The decision record is ADR-0062;
+    - the statement check: `dev/reviews/2026-12-10-f6-statements.md`. Rows: 479. Rows that don't
+      hold: 26. Its "Decisions" section gives each one's outcome, and the changes made at the
+      proofread. `6d123e7` holds the fixes;
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
+      `6d123e7`: exit 0, coverage 99.34%, 69/69 diagrams, Browser check time 308.9 s.
 
 - [ ] **F7 — A draft's confidence goes, and so does a run's total that no page shows**
   - Why: the prompt asks for a number from 0 to 1 but never says how to judge it, and no step
