@@ -1415,7 +1415,7 @@ the entries move here.
       "Plant look-up-words.html failed as expected", and "Words whose marks were read: 3." for
       Plan the next step.
 
-- [ ] **F5 — An account file that can't be read says so**
+- [x] **F5 — An account file that can't be read says so**
   - Why: when a file's bytes aren't UTF-8, the look-up reports that no record has the id.
   - Locked: the look-up reports that the record can't be read. After F12, the question declines,
     with that reason.
@@ -1437,6 +1437,29 @@ the entries move here.
     unavailable when I looked up the id." `docs/reference.md` doesn't list the look-up's results.
   - Paid step: none.
   - Done when: a test with a file that isn't UTF-8, written by the test itself.
+  - Evidence, 2026-12-10:
+    - the tests, which write a Latin-1 file that holds the id the look-up asks for:
+      `test_read_only_tool_non_utf8_fixture_raises_unavailable_error` in `tests/test_tools.py`
+      checks that both look-ups report "unavailable".
+      `test_answer_graph_non_utf8_fixture_declines_and_records_unavailable` in
+      `tests/test_answer.py` checks that the question declines with no model call, with
+      `tool_unavailable` and the reply "The records were unavailable when I looked up cus_acme.";
+    - the named error: `test_get_subscription_missing_id_raises_record_not_found_error` and
+      `test_get_subscription_empty_fixture_raises_record_not_found_error`.
+      `test_tool_failure_details_classifies_every_graph_failure` checks that a plain `ValueError`
+      and a `UnicodeDecodeError` each report "unavailable";
+    - the fault and its fix on the same kind of file: the code before `81f370f` raised
+      `UnicodeDecodeError`, which reported `not_found`. The code after it reports `unavailable`;
+    - the code: `81f370f`, "F5 — An account file that can't be read says so";
+    - the words: `2b09949`, "F5 — LEARNINGS and the statement check for an unreadable account
+      file";
+    - the look-up outcomes of all 188 questions in the question sets and recordings, 52 look-ups,
+      are the same before and after, as Codex compared them: 51 `ok` and 1 `not_found`. No
+      question's route changed, so the stand-in eval didn't run;
+    - the statement check: `dev/reviews/2026-12-10-f5-statements.md`. Rows: 72. Rows that don't
+      hold: 9. Its "Decisions" section gives each one's outcome, and `2b09949` holds the fixes;
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
+      `2b09949`: exit 0, coverage 99.34%, 66/66 diagrams, Browser check time 293.0 s.
 
 - [ ] **F6 — The check compares a draft's account facts with the record**
   - Why: with answer review off, after a successful look-up, the check accepted a stand-in answer
