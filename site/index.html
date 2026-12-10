@@ -122,7 +122,7 @@
                 </li>
                 <li class="step" data-step="check" data-kind="check">
                   <a class="step-link" href="/steps/check/"><span class="step-name">Check the result</span></a>
-                  <p class="step-does">Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. By default, it can ask the answer model for up to two repairs for each draft.</p>
+                  <p class="step-does">Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. When a look-up found a record, the draft's seats, plan, status and renewal date must match it. By default, it can ask the answer model for up to two repairs for each draft.</p>
                 </li>
                 <li class="step" data-step="review" data-kind="check">
                   <a class="step-link" href="/steps/review/"><span class="step-name">Review, if switched on</span></a>
@@ -178,11 +178,11 @@
                 <g class="arrow" data-arrow="review-decline" data-from="review" data-to="decline" data-label="Not enough evidence, or no try left"
                    data-taken-when="Answer review says the evidence isn't enough, or asks for a revision when none is left."></g>
                 <g class="arrow" data-arrow="check-decline" data-from="check" data-to="decline" data-label="Draft still fails"
-                   data-taken-when="No repair is left, and the reply cites a chunk that DeployDesk didn't find, cites none without handing off, or can't be read. Or a reply is cut off with no larger reply or repair left, or a repair call fails."></g>
+                   data-taken-when="No repair is left, and the reply cites a chunk that DeployDesk didn't find, cites none without handing off, can't be read, or states an account fact that no returned record holds. Or a reply is cut off with no larger reply or repair left, or a repair call fails."></g>
                 <g class="arrow" data-arrow="review-asks-revision" data-from="review" data-to="draft" data-left-out data-shown-as="arrow"
                    data-taken-when="Answer review asks for a revision while the question has one left. By default, that is its first reading only."></g>
                 <g class="arrow" data-arrow="check-repair" data-from="check" data-to="check" data-left-out data-shown-as="loop"
-                   data-taken-when="The answer model's reply is unreadable, cites a chunk that DeployDesk didn't find, or cites none without handing off. While the draft has a repair left, the check asks the answer model for one, with its reason. By default, a draft gets two. For a reply that was cut off, the check asks again with a larger reply limit and no reason. That takes the place of a repair, at most once for each question."></g>
+                   data-taken-when="The answer model's reply is unreadable, cites a chunk that DeployDesk didn't find, cites none without handing off, or states an account fact that no returned record holds. While the draft has a repair left, the check asks the answer model for one, with its reason. By default, a draft gets two. For a reply that was cut off, the check asks again with a larger reply limit and no reason. That takes the place of a repair, at most once for each question."></g>
                 <g class="arrow" data-arrow="draft-decline" data-from="draft" data-to="decline" data-left-out data-shown-as="arrow"
                    data-taken-when="The answer model's call for a draft fails, or no time is left to start it."></g>
                 <g class="arrow" data-arrow="blank-question" data-from="read" data-to="decline" data-left-out data-shown-as="arrow"

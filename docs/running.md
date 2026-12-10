@@ -111,7 +111,8 @@ account look-ups made, and the decision. Lines that start with `INFO` are log li
 
 This is DeployDesk itself. It looks up account records when the question names a customer or
 invoice id, and searches the documents. Then a language model, the answer model, drafts the
-answer. Code checks the answer's format and citations before DeployDesk shows it to you.
+answer. Code checks the answer's format, its citations and the account facts it can read before
+DeployDesk shows it to you.
 
 **You need:** Python 3.12 or newer, `pip`, Make, and an API key from a supported model provider. You
 don't need Docker or a database.
@@ -1607,7 +1608,8 @@ What each question costs:
   stops a blank question, a request to change an account, and some hostile questions.
 - By default, every other question makes at most 6 calls to the answer model. It makes one draft,
   and a revision only when answer review asks for one. Each draft can have up to 2 repair calls.
-  A repair call follows a reply that code can't read, that was cut off, or whose citations fail.
+  A repair call follows a reply that code can't read, that was cut off, whose citations fail, or
+  whose account facts don't match the record.
   `MAX_REPAIRS` and `MAX_REVISIONS` change these counts, as the
   [settings reference](reference.md#limits-on-look-ups-repairs-and-revisions) explains.
 - Account look-ups are code, not model calls, so they cost nothing.
@@ -3928,7 +3930,8 @@ three pages. Each line starts with the page's name:
     quotes. The draft has the recording's words, citations, handoff choice and confidence. The
     count of ticket requests saved and the step's tokens are the recording's too;
   - on "Check the result", the reply's draft, the chunks found and the chunks marked as cited
-    are the recording's. So are the counts beside each check, and the check's verdict;
+    are the recording's. So are the counts beside each check, the plan of each record that a
+    look-up found, and the check's verdict;
   - on "Review, if switched on", the draft and the check's verdict are the recording's. So are
     answer review's verdict, its reason and the chunks its reason relies on. Each chunk id in
     the recorded reason shows as that chunk's link. The page names the recording's

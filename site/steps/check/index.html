@@ -83,18 +83,18 @@
                 </div>
               </li>
               <li class="stop is-here">
-                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A reply beside a list of three checks, each with a tick.">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A reply beside a list of four checks, each with a tick.">
                   <rect class="page" x="10" y="14" width="54" height="68"/>
                   <rect class="gold" x="17" y="22" width="40" height="9"/><rect class="new" x="17" y="36" width="40" height="9"/>
                   <rect class="alt" x="17" y="50" width="40" height="9"/><rect class="plan" x="17" y="64" width="40" height="9"/>
                   <path class="ink" d="M72 48h10"/>
                   <rect class="page" x="90" y="14" width="62" height="68"/>
-                  <path class="tick" d="M98 28l4 5 8-11M98 48l4 5 8-11M98 68l4 5 8-11"/>
-                  <path class="soft" d="M116 26h28v4h-28zM116 46h28v4h-28zM116 66h28v4h-28z"/>
+                  <path class="tick" d="M98 27l3 4 7-9M98 42l3 4 7-9M98 57l3 4 7-9M98 72l3 4 7-9"/>
+                  <path class="soft" d="M116 25h28v4h-28zM116 40h28v4h-28zM116 55h28v4h-28zM116 70h28v4h-28z"/>
                 </svg>
                 <div class="stop-text">
                   <h4>Check the result</h4>
-                  <p>Code runs three checks on the reply. No model checks the draft here.</p>
+                  <p>Code runs up to four checks on the reply. No model checks the draft here.</p>
                 </div>
               </li>
               <li class="stop">
@@ -129,12 +129,12 @@
 
         <section class="part stack gap-s3" id="checks" data-part="how" aria-labelledby="checks-title">
           <h2 id="checks-title">How it checks a reply, on two recorded questions</h2>
-          <p class="lead">The step runs three checks on every reply. A reply that passes all three is a checked draft.</p>
+          <p class="lead">The step runs three checks on every reply, and a fourth when the question has an account record. A reply that passes each one is a checked draft.</p>
 
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
-              <h3>The three checks</h3>
+              <h3>The four checks</h3>
             </figcaption>
             <ol class="route down" role="list">
               <li class="stop">
@@ -186,13 +186,95 @@
                   </svg>
                 </div>
               </li>
+              <li class="stop">
+                <div class="stop-text">
+                  <h4>The draft's account facts match the account record</h4>
+                  <p>An earlier step, Look up the account, reads a customer's subscription or an invoice when the question names one. That is a look-up, and what it finds is an account record.</p>
+                  <p>An account fact is a value from that record that the draft states, such as the seats. Code reads four kinds of account fact in the draft's text, and compares each with the record.</p>
+                  <p class="note">This check runs only when a look-up found a record for this question.</p>
+                </div>
+                <div class="stop-draw">
+                  <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A reply with one line marked. A line joins it to a record card with one line marked too. A tick.">
+                    <rect class="page" x="6" y="6" width="44" height="48"/>
+                    <path class="soft" d="M12 14h32v4H12zM12 38h20v4H12z"/><rect class="gold" x="12" y="24" width="32" height="7"/>
+                    <path class="ink" d="M50 28h20"/>
+                    <rect class="page" x="70" y="6" width="44" height="48"/>
+                    <rect class="new" x="76" y="12" width="18" height="7"/><rect class="gold" x="76" y="24" width="32" height="7"/>
+                    <path class="soft" d="M76 36h32v4H76zM76 44h20v4H76z"/>
+                    <path class="tick" d="M126 30l8 10 16-22"/>
+                  </svg>
+                </div>
+              </li>
             </ol>
+          </figure>
+
+          <!-- The fourth check's own picture: one card for each kind of account fact, with a
+               sentence that marks the value read and its anchor word. The sentences are the
+               page's own, not a recording's. -->
+          <figure class="picture stack gap-s0" id="account-facts">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>The four kinds of account fact that the fourth check reads</h3>
+              <p>Code reads each kind only next to its anchor word: the word that shows what the value is. Other numbers and dates in a draft state other things, so the check leaves them alone.</p>
+            </figcaption>
+            <ul class="cluster legend" role="list" aria-label="What the marks mean">
+              <li><mark aria-hidden="true">Aa</mark> A value that the check reads</li>
+              <li><mark class="alt" aria-hidden="true">Aa</mark> Its anchor word</li>
+            </ul>
+            <ul class="grid grid-wide bare" role="list">
+              <li class="box card stack gap-s-1">
+                <h4>Seats</h4>
+                <p class="says">“The workspace has <mark>12</mark> <mark class="alt">seats</mark>.”</p>
+                <p>A number right before “seat” or “seats”, as in “12 seats” or “1,250 paid seats”.</p>
+                <p class="note">Not read: a number inside a longer one, as in 99.12 or +3.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <h4>Plan</h4>
+                <p class="says">“The customer is <mark class="alt">on&nbsp;the</mark> <mark>Growth</mark> <mark class="alt">plan</mark>.”</p>
+                <p>The plan's name, with a capital letter, in “on the Growth plan” or “your Growth plan”.</p>
+                <p class="note">Not read: “Your current plan”, or “Upgrade to the Scale plan”.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <h4>Status</h4>
+                <p class="says">“The invoice's <mark class="alt">status</mark> is <mark>paid</mark>.”</p>
+                <p>A status value right after “status”, as in “status: draft”, “status is paid”, “status "open"” or “a status of paid”. Only the status values in the look-up's file of account records count.</p>
+                <p class="note">Not read: “It's active”.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <h4>Renewal date</h4>
+                <p class="says">“The plan <mark class="alt">renews</mark> on <mark>August 1, 2026</mark>.”</p>
+                <p>A date after a word that starts with “renew”. The date comes within 40 characters, with no comma, semicolon or sentence end between.</p>
+                <p class="note">The date is written as 2026-08-01 or “August 1, 2026”.</p>
+              </li>
+            </ul>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <h4>How the check compares</h4>
+                <ul>
+                  <li>An account fact passes if any record that a look-up returned for this question holds it.</li>
+                  <li>A plan or a status passes when the record's field holds it as a whole word. So a plan field that holds more text after “Growth” still matches “on the Growth plan”.</li>
+                  <li>A kind of account fact is read only when a returned record has its field. An invoice's record holds no seats, so after a look-up of an invoice alone, no seats are read.</li>
+                  <li>A draft that hands off is checked too, because its text still goes out.</li>
+                </ul>
+              </div>
+              <div class="box card stack gap-s-1">
+                <h4>What the check doesn't read</h4>
+                <ul>
+                  <li>Amounts, invoice dates, the billing period and every other field. A trial rule read every number and date in saved drafts. Most of what it flagged were totals that a draft works out from the record, which no record holds.</li>
+                  <li>An account fact written another way, as in “twelve seats” or “it's active”. Each other way would need its own rule in code, and its own test.</li>
+                </ul>
+              </div>
+            </div>
           </figure>
 
           <!-- The two recorded questions.
                What a test can read in a worked example is listed in check.js, reply.js and
                example.js. A check's row has a place, marked data-result-slot, for the
-               page's word for the recorded verdict. -->
+               page's word for the recorded verdict.
+               Both recordings were made before the fourth check existed. So its row has
+               no such place: its words and its result are the page's own. They say what
+               today's check reads in the recorded draft, and its result on it. The script
+               fills the row's count of look-ups that found a record, and the record's plan. -->
           <div class="stack gap-s3">
             <section class="step stack gap-s2" id="question-1" aria-labelledby="question-1-title">
               <h3 class="step-title" id="question-1-title"><span class="letter">Question 1</span> A draft with citations</h3>
@@ -217,6 +299,7 @@
                   <li><span>The reply can be read.</span><span data-result-slot></span></li>
                   <li><span>Every chunk it cites is one that DeployDesk found. Chunks it cites: <b data-field="cites"></b>. Of those, found for this question: <b data-field="cites-found"></b>.</span><span data-result-slot></span></li>
                   <li><span>It doesn't hand off, and it cites at least one chunk.</span><span data-result-slot></span></li>
+                  <li><span>The draft's account facts match the account record. Look-ups that found a record for this question: <b data-field="records"></b>. The check reads one account fact in this draft: the plan, “Growth”, after “on the”. The record's plan: <b data-field="record-plan"></b>. The word “active” has no “status” before it, so the check doesn't read it.</span><span class="check-result met">Passed</span></li>
                 </ol>
                 <div class="flow needs-script">
                   <p class="meter">The check's verdict: <span class="recorded-word" data-check-verdict></span></p>
@@ -246,6 +329,7 @@
                   <li><span>The reply can be read.</span><span data-result-slot></span></li>
                   <li><span>Every chunk it cites is one that DeployDesk found. Chunks it cites: <b data-field="cites"></b>.</span><span data-result-slot></span></li>
                   <li><span>It hands off, so it may cite none.</span><span data-result-slot></span></li>
+                  <li><span>The draft's account facts match the account record. Look-ups that found a record for this question: <b data-field="records"></b>. So the check reads no account fact in this draft.</span><span class="check-result met">Passed</span></li>
                 </ol>
                 <div class="flow needs-script">
                   <p class="meter">The check's verdict: <span class="recorded-word" data-check-verdict></span></p>
@@ -321,7 +405,13 @@
                 <rect class="page" x="134" y="24" width="22" height="48"/>
                 <path class="gold" d="M138 70l10-10 4 4-10 10-5 1z"/>
               </svg>
-              <p>The reply can't be read, cites a chunk that DeployDesk didn't find, or cites none without handing off.</p>
+              <p>A reply fails when:</p>
+              <ul>
+                <li>it can't be read;</li>
+                <li>it cites a chunk that DeployDesk didn't find;</li>
+                <li>it cites no chunk, and doesn't hand off;</li>
+                <li>its draft states an account fact that doesn't match the account record.</li>
+              </ul>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <ol class="route plain" role="list">
@@ -335,18 +425,74 @@
                     </ul>
                   </div></li>
                   <li class="stop"><div class="stop-text">
-                    <p>With the request go the latest failed reply and a note. The note gives the check's reason, and asks for readable fields that cite only the chunks shown. The reason says one of four things:</p>
+                    <p>With the request go the latest failed reply and a note. The note gives the check's reason, and asks for readable fields that cite only the chunks shown. The reason says one of five things:</p>
                     <ul>
                       <li>which cited chunks aren't among those that DeployDesk found;</li>
                       <li>that the reply cites no chunk and doesn't hand off, so it must cite a chunk or hand off;</li>
+                      <li>which account facts in the draft don't match the record, and what the record says;</li>
                       <li>which fields don't fit the form asked for;</li>
                       <li>that the reply isn't valid JSON, the format that the four fields come in.</li>
                     </ul>
                   </div></li>
-                  <li class="stop"><div class="stop-text"><p>The step runs the three checks on the new reply.</p></div></li>
+                  <li class="stop"><div class="stop-text"><p>The step runs the same checks on the new reply.</p></div></li>
                 </ol>
                 <p class="note">By default, each draft gets at most <span data-limit="repairs">2</span> repairs. That holds for the first draft, and for each revision. A repair doesn't count toward the limit on look-ups, which is <span data-limit="look-ups">3</span> for each question by default.</p>
                 <p class="note"><a href="/cost/#limits">“Limits and cost” shows the setting for each limit</a></p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case" id="mismatch">
+              <h3>A draft states an account fact that no record holds</h3>
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">Illustration</p>
+                  <h4>A draft that says 99 seats, where the record says 12</h4>
+                  <p>The fourth check reads two account facts in this draft. One matches the record, and one doesn't.</p>
+                </figcaption>
+                <ul class="cluster legend" role="list" aria-label="What the marks mean">
+                  <li><mark aria-hidden="true">Aa</mark> A value that the check reads</li>
+                  <li><mark class="alt" aria-hidden="true">Aa</mark> Its anchor word</li>
+                </ul>
+                <div class="grid grid-half">
+                  <div class="box card stack gap-s-1">
+                    <h5>The draft in the reply</h5>
+                    <blockquote class="reason">The workspace has <mark>99</mark> <mark class="alt">seats</mark> <mark class="alt">on&nbsp;the</mark> <mark>Growth</mark> <mark class="alt">plan</mark>.</blockquote>
+                  </div>
+                  <div class="box card stack gap-s-1">
+                    <h5>The account record that the look-up found</h5>
+                    <ul>
+                      <li>Seats: <b>12</b></li>
+                      <li>Plan: <b>Growth</b></li>
+                    </ul>
+                  </div>
+                </div>
+                <ol class="bare checks" role="list">
+                  <li><span>Seats. The draft says 99, and the record says 12.</span><span class="check-result unmet">Doesn't match</span></li>
+                  <li><span>Plan. The draft says Growth, and the record says Growth.</span><span class="check-result met">Matches</span></li>
+                </ol>
+              </figure>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <ol class="route plain" role="list">
+                  <li class="stop"><div class="stop-text">
+                    <p>If the draft has a repair left, the step asks the answer model for one, as for any reply that fails. The reason quotes the draft's value and the record's:</p>
+                    <blockquote class="reason">The draft says 99 seats; the record says 12.</blockquote>
+                  </div></li>
+                  <li class="stop"><div class="stop-text">
+                    <p>One reason names every mismatch, one sentence each, in the draft's order. Two more of its sentences:</p>
+                    <ul>
+                      <li>for a plan: “The draft says the plan is 'Scale'; the record says 'Growth'.”</li>
+                      <li>when two returned records hold the field, the sentence ends: “the record says 'active' or 'paid'.”</li>
+                    </ul>
+                  </div></li>
+                  <li class="stop"><div class="stop-text">
+                    <p>The step checks the new reply. A draft that now says 12 seats passes, and goes on as a checked draft.</p>
+                  </div></li>
+                  <li class="stop"><div class="stop-text">
+                    <p>If the last repair's reply still has a mismatch, DeployDesk declines. Its reply is:</p>
+                    <blockquote class="reason">I can't answer this question. My draft's account facts didn't match the record. A billing specialist must answer it.</blockquote>
+                  </div></li>
+                </ol>
               </div>
             </article>
 
@@ -356,9 +502,9 @@
                 <figcaption class="stack gap-s-3">
                   <p class="tag">Illustration</p>
                   <h4>Where the question goes when no repair is left</h4>
-                  <p>While a repair is left, a reply that fails gets the next one. When none is left, a reply that fails leads to Decline. What the reply lacks decides the reason that DeployDesk gives. A reply that passes goes on to answer review, like any checked draft.</p>
+                  <p>While a repair is left, a reply that fails gets the next one. When none is left, a reply that fails leads to Decline. The check that the last reply failed decides the reason that DeployDesk gives. A reply that passes goes on to answer review, like any checked draft.</p>
                 </figcaption>
-                <div class="grid">
+                <div class="grid grid-wide">
                   <div class="box card stack gap-s-1">
                     <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply scribbled over.">
                       <rect class="page" x="16" y="4" width="32" height="40"/><path class="ink" d="M21 16l5-5 6 5 5-5 6 5M21 27l5-5 6 5 5-5 6 5M21 38l5-5 6 5 5-5 6 5"/>
@@ -380,6 +526,15 @@
                     </svg>
                     <h5>It still cites no chunk, and doesn't hand off</h5>
                     <p>“My draft cited no policy text.”</p>
+                  </div>
+                  <div class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply with one line marked, joined to a record card. A cross stands on the line between them.">
+                      <rect class="page" x="2" y="4" width="24" height="40"/><path class="soft" d="M6 12h16v3H6zM6 28h10v3H6z"/><rect class="gold" x="6" y="19" width="16" height="5"/>
+                      <path class="ink" d="M26 22h12"/><path class="tick" d="M28 17l8 10M36 17l-8 10"/>
+                      <rect class="page" x="38" y="4" width="24" height="40"/><rect class="new" x="42" y="9" width="10" height="5"/><rect class="gold" x="42" y="19" width="16" height="5"/><path class="soft" d="M42 28h16v3H42z"/>
+                    </svg>
+                    <h5>Its account facts still don't match the record</h5>
+                    <p>“My draft's account facts didn't match the record.”</p>
                   </div>
                 </div>
                 <p class="way"><span class="way-label">Draft still fails</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
@@ -456,7 +611,13 @@
                 <rect class="new" x="104" y="34" width="42" height="20"/>
                 <text class="big" x="125" y="28">?</text>
               </svg>
-              <p>Code checks that DeployDesk found each cited chunk. It doesn't check that the chunk supports what the draft says. Nor does it check the account facts in a draft.</p>
+              <p>Code checks that DeployDesk found each cited chunk, and compares four kinds of account fact with the record. A checked draft can still hold what the checks miss:</p>
+              <ul>
+                <li>a cited chunk that doesn't support what the draft says;</li>
+                <li>an account fact that the check doesn't read, such as an amount, an invoice date or the billing period;</li>
+                <li>an account fact written another way, as in “twelve seats” or “it's active”;</li>
+                <li>two customers' seat counts, swapped, when look-ups found both records. Each count is in a returned record, so both pass.</li>
+              </ul>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <p>The draft goes on as a checked draft. Only answer review reads a draft beside its evidence, and answer review is off by default.</p>

@@ -25,8 +25,9 @@ For each question, DeployDesk works through the six steps that the README names:
 3. **Draft.** The **answer model**, the language model that drafts each answer, writes a draft
    from the question and what DeployDesk found. Unless it hands off, the draft cites the policy
    chunks it used.
-4. **Check.** Code checks the draft's format and citations. If a check fails and the draft has a
-   repair left, code asks the answer model for a repair. By default, each draft gets up to two. A
+4. **Check.** Code checks the draft's format and citations. When a look-up found a record, code
+   also compares the draft's seats, plan, status and renewal date with it. If a check fails and the
+   draft has a repair left, code asks the answer model for a repair. By default, each draft gets up to two. A
    repair sends the evidence again, with the failed reply and the check's reason. If the reply
    still fails when no repair is left, DeployDesk **declines**: it says that it can't answer, and
    why.
@@ -418,7 +419,7 @@ flowchart TB
   accDescr: HTTP routes use the answer graph and the approval code. The graph uses policy search, read-only account tools, the model client, and the approval code to save ticket requests. The model client sends drafts and answer reviews to the model provider. PostgreSQL and the model provider run outside the web service.
   subgraph service ["Web service · one Python process"]
     routes["<b>HTTP routes and access checks</b><br><i>[Python, FastAPI]</i><br>Checks the API key and request budget.<br>Handles requests and logs results."]
-    agent["<b>Answer graph and answer checks</b><br><i>[Python, LangGraph, Pydantic]</i><br>Picks look-ups and checks citations.<br>Runs answer review, if it is on."]
+    agent["<b>Answer graph and answer checks</b><br><i>[Python, LangGraph, Pydantic]</i><br>Picks look-ups. Checks citations<br>and account facts.<br>Runs answer review, if it is on."]
     proposals["<b>Approval and ticket action</b><br><i>[Python, psycopg, JSON template]</i><br>Saves ticket requests, decisions<br>and their history. Builds a ticket<br>only after approval."]
     search["<b>Policy search</b><br><i>[Python, FastEmbed, Chroma / psycopg]</i><br>Embeds queries and ranks chunks.<br>Uses local Chroma or PostgreSQL."]
     tools["<b>Read-only account tools</b><br><i>[Python, JSON files]</i><br>Reads invoices and subscriptions.<br>Refuses a missing, ambiguous<br>or stale record."]
@@ -450,11 +451,11 @@ The table links each component to the files where it starts. File names are rela
 | Component | Where to start reading | What it owns |
 | --- | --- | --- |
 | HTTP routes and access checks | `app.py`, `auth.py`, `obs.py` | Reading requests, the shared-key check, the request budget, wiring the parts together, request logs |
-| Answer graph and checks | `answer.py`, `reviewer.py`, `schema.py`, `step_events.py` | Choosing look-ups, drafting, citation checks, answer review and the final result, and the demo site's step events |
+| Answer graph and checks | `answer.py`, `reviewer.py`, `schema.py`, `step_events.py` | Choosing look-ups, drafting, the checks of citations and account facts, answer review and the final result, and the demo site's step events |
 | Prompt text and rendering | `prompts/*.txt`, `prompting.py` | The packaged model instructions, and escaping before each model call |
 | Approval and ticket action | `proposals.py`, `audit.py`, the ticket function in `tools.py` | Saved ticket requests, decisions, tickets and their history |
 | Policy search | `retrieve.py`, `embeddings.py`, `retrieval/` | Query vectors, finding candidates and ranking them |
-| Read-only account tools | The read-only functions in `tools.py` | Invoice and subscription facts from JSON records |
+| Read-only account tools | The read-only functions in `tools.py` | Invoice and subscription facts from JSON records, and each records file's status values for the check |
 | Model client | `llm.py`, `request_calls.py` | Building a client for the chosen provider, SDK requests, returned text and token counts, and each request's time check and call counts |
 
 - **Components follow jobs, not files:** `tools.py` holds both the read-only functions and the
@@ -723,6 +724,12 @@ Code checks the reply; no model judges it here. The reply must use the answer fo
 prompt asks for. Each citation must name a chunk that the search returned. An answer that isn't
 a handoff must cite at least one chunk.
 
+When a look-up found a record, the check then reads 4 kinds of account fact in the draft: seats,
+plan, status and renewal date. It reads each only next to its anchor word. A fact that no returned record
+holds fails the check. The check also reads a draft that hands off
+([ADR-0062](adr/0062-the-check-compares-a-drafts-account-facts-with-the-record.md)). The status
+values come from the look-up's records file, through `fixture_status_values` in `tools.py`.
+
 If a check fails and the draft has a repair left, the answer model gets a repair call. Each
 draft, the first and each revision, gets up to `MAX_REPAIRS` repairs: 2 by default
 ([ADR-0058](adr/0058-two-repairs-each-told-the-reason.md), [ADR-0060](adr/0060-limits-on-one-question-are-settings.md)). With 0, a draft that fails the
@@ -732,25 +739,31 @@ check declines at once. Each repair sends:
 - the latest failed reply, and no earlier one;
 - the check's reason for that reply.
 
-Code writes the reason. It is one of four:
+Code writes the reason. It is one of five:
 
 - the cited chunks that the search didn't return;
 - that the reply cites no chunk and doesn't hand off;
 - the fields that don't fit the answer format;
-- that the reply isn't valid JSON.
+- that the reply isn't valid JSON;
+- each account fact that no returned record holds, with the draft's and the records' values:
+  "The draft says 99 seats; the record says 12."
 
-The chunk ids in the reason come from the reply, so they are escaped like the reply.
+The chunk ids and the draft's values in the reason come from the reply, and the records' values
+from the look-ups. So the repair prompt escapes them, as it escapes the reply. The log names the
+reason, never a value.
 
 A cut-off reply gets no repair and no reason. In place of a repair, the check resends the draft's
 prompt alone, with a larger output limit. Only one call per question can use that larger limit.
 If that call has been used, or no repair is left, DeployDesk declines and says that the answer
 was too long. If no time is left for it, DeployDesk declines.
 
-These checks do not prove that the cited chunks support the answer.
+These checks do not prove that the cited chunks support the answer. Nor do they read an account
+fact written another way, as in "twelve seats", or any field beyond those four.
 
-When a reply fails a check and no repair is left, DeployDesk declines and says why. The draft cited a
-chunk that the search didn't find, cited none, or couldn't be read. A search that found nothing
-never reaches the check: the planner declines first.
+When a reply fails a check and no repair is left, DeployDesk declines and says why. The draft
+cited a chunk that the search didn't find, cited none, or couldn't be read. Or its account facts
+didn't match the record. A search that found nothing never reaches the check: the planner declines
+first.
 
 **Where it goes:**
 
@@ -1099,8 +1112,8 @@ sequenceDiagram
   plan->>generate: an account fact and policy text are both in
   generate->>LLM: prompt with chunks and look-up results
   LLM-->>generate: JSON answer citing chunk ids
-  generate->>validate: the draft and the chunks it was given
-  validate->>review: checked draft and both kinds of evidence
+  generate->>validate: the draft, the chunks and the record
+  validate->>review: citations found, account facts match the record
   Note over review: no REVIEWER_MODEL is set in this example
   review-->>CLI: AnswerRun(answered) with both look-ups in the trace
   CLI-->>Agent: answer, citations, and trace
@@ -1109,7 +1122,8 @@ sequenceDiagram
 - **Question:** “Which feature of the current plan for cus_acme provides service-level agreement tracking?”
 - **First look-up:** the subscription record says that the plan is Growth.
 - **Second look-up:** the search includes that plan name.
-- **Result:** the model gets both policy text and account facts. The terminal program prints the
+- **Result:** the model gets both policy text and account facts. The check compares any plan the
+  draft states, as in "on the Growth plan", with the record. The terminal program prints the
   answer and the trace.
 - **Graph path:** `gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → generate → validate → review → END`.
 - **When the look-up fails:** a timeout records the failed attempt, and the look-up still counts.
@@ -2196,7 +2210,8 @@ design.
   [two repairs, each told the check's reason](adr/0058-two-repairs-each-told-the-reason.md),
   [the planner deciding how a question ends, with a reason for every decline](adr/0059-plan-decides-how-a-question-ends.md),
   [the limits on look-ups, repairs and revisions as settings](adr/0060-limits-on-one-question-are-settings.md),
-  and [a request worded as a question pointing at an account](adr/0061-a-request-worded-as-a-question-must-point-at-an-account.md).
+  [a request worded as a question pointing at an account](adr/0061-a-request-worded-as-a-question-must-point-at-an-account.md),
+  and [the check comparing a draft's account facts with the record](adr/0062-the-check-compares-a-drafts-account-facts-with-the-record.md).
 - **Models and prompts:** [provider registry](adr/0022-runtime-model-provider-registry.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
   [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md), and

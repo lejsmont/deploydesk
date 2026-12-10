@@ -19,7 +19,8 @@
  *   citations, its handoff choice and its confidence, the ticket requests saved, and the
  *   step's tokens;
  * - on "Check the result": the reply's draft, the chunks found with those the reply
- *   cites, the counts beside each check, and the check's verdict;
+ *   cites, the counts beside each check, and the check's verdict. Beside the check of the
+ *   draft's account facts: how many look-ups found a record, and each such record's plan;
  * - on "Review, if switched on": the draft, the chunks found with those the draft cites
  *   and those the reason names, the check's verdict, answer review's verdict, its reason
  *   and the chunks it names, the answer-review model, whether the answer is the draft,
@@ -237,6 +238,8 @@ function read(page) {
         verdict: text(example, "[data-check-verdict]"),
         found: text(example, '[data-field="found"]'),
         citesFound: text(example, '[data-field="cites-found"]'),
+        records: text(example, '[data-field="records"]'),
+        recordPlan: text(example, '[data-field="record-plan"]'),
         review: review(example, example.querySelector("[data-review-reason]")),
         reply: reply(example.querySelector("[data-reply]")),
         wentOut: example.querySelector("[data-went-out]")?.dataset.same ?? null,
@@ -534,6 +537,11 @@ function compare(on, recording, step, data) {
     if (on.chunksFound.length) holdChunks("The chunks found", on.chunksFound, found, {cited});
     if (on.found !== null) hold("Chunks found, as a count", on.found, String(found.length));
     if (on.citesFound !== null) hold("Cited chunks that DeployDesk found", on.citesFound, String(cited.filter(chunk => found.includes(chunk)).length));
+    // Beside the check of the draft's account facts: the records that this question's look-ups found.
+    const records = visits.map(visit => visit.result.look_up_record?.data).filter(Boolean);
+    hold("Look-ups that found a record, as a count", on.records, String(records.length));
+    // why: a page shows a plan only for a question with a record, so the row of one without names none.
+    if (records.length || on.recordPlan !== null) hold("The plan of each record that a look-up found", on.recordPlan, records.map(record => record.plan).filter(Boolean).join(", "));
   }
 
   // The draft that answer review read, and what answer review made of it.
@@ -929,7 +937,8 @@ const PLANTED = {
   failed: ["The look-up's outcome"],
   draft: ["The chunks handed to the answer model", "The record's field plan", "The quoted message", "The draft's citations",
     "The draft's handoff choice", "The draft's confidence", "The step's tokens"],
-  check: ["The chunks found", "The draft's citations", "The draft's handoff choice", "The check's verdict", "The arrow out of this step"],
+  check: ["The chunks found", "The draft's citations", "The draft's handoff choice", "The check's verdict", "The plan of each record that a look-up found",
+    "The arrow out of this step"],
   review: ["The check's verdict", "Answer review's verdict", "Answer review's reason", "The chunks that the reason relies on",
     "The answer-review model", "Whether the answer is the draft", "The step's tokens", "The arrow out of this step"],
   answer: ["The arrow into this step", "The chunks found", "The draft's citations", "The draft's handoff choice", "The check's verdict",

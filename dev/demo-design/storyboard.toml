@@ -103,7 +103,7 @@ id = "check"
 name = "Check the result"
 kind = "check"
 states = ["waiting", "running", "done"]
-does = "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. By default, it can ask the answer model for up to two repairs for each draft."
+does = "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. When a look-up found a record, the draft's seats, plan, status and renewal date must match it. By default, it can ask the answer model for up to two repairs for each draft."
 
 [[step]]
 id = "review"
@@ -253,7 +253,7 @@ id = "check-decline"
 from = "check"
 to = "decline"
 label = "Draft still fails"
-taken_when = "No repair is left, and the reply cites a chunk that DeployDesk didn't find, cites none without handing off, or can't be read. Or a reply is cut off with no larger reply or repair left, or a repair call fails."
+taken_when = "No repair is left, and the reply cites a chunk that DeployDesk didn't find, cites none without handing off, can't be read, or states an account fact that no returned record holds. Or a reply is cut off with no larger reply or repair left, or a repair call fails."
 carries = "The reason for the decline."
 
 # ---------------------------------------------------------------------------------------------
@@ -276,7 +276,7 @@ readme = "review's return arrow, and the check's repairs"
 from = "check"
 to = "check"
 shown_as = "loop"
-taken_when = "The answer model's reply is unreadable, cites a chunk that DeployDesk didn't find, or cites none without handing off. While the draft has a repair left, the check asks the answer model for one, with its reason. By default, a draft gets two. For a reply that was cut off, the check asks again with a larger reply limit and no reason. That takes the place of a repair, at most once for each question."
+taken_when = "The answer model's reply is unreadable, cites a chunk that DeployDesk didn't find, cites none without handing off, or states an account fact that no returned record holds. While the draft has a repair left, the check asks the answer model for one, with its reason. By default, a draft gets two. For a reply that was cut off, the check asks again with a larger reply limit and no reason. That takes the place of a repair, at most once for each question."
 carries = "The draft's prompt, the reply to repair and the check's reason, sent back to the answer model. After a cut-off reply, the draft's prompt alone."
 
 [[path]]

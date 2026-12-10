@@ -179,11 +179,12 @@
                   <path class="ink" d="M34 22h8"/><rect class="faint" x="42" y="15" width="18" height="14"/>
                 </svg>
                 <h4>A reply still fails its check</h4>
-                <p>When a reply fails a check and the draft has a repair left, Check the result asks the answer model to repair it, and gives the reason. By default a draft gets up to <span data-limit="repairs">2</span> repairs. The question declines when a reply fails and no repair is left for it, in one of four ways:</p>
+                <p>When a reply fails a check and the draft has a repair left, Check the result asks the answer model to repair it, and gives the reason. By default a draft gets up to <span data-limit="repairs">2</span> repairs. The question declines when a reply fails and no repair is left for it, in one of five ways:</p>
                 <ul>
                   <li>It can't be read: “The answer model's reply couldn't be read.”</li>
                   <li>It cites a chunk that DeployDesk didn't find: “My draft cited policy text that the search didn't find.”</li>
                   <li>It cites none without handing off: “My draft cited no policy text.”</li>
+                  <li>Its draft states an account fact that doesn't match the account record: “My draft's account facts didn't match the record.”</li>
                   <li>It is cut off: “The answer was too long to return in full.”</li>
                 </ul>
                 <p>A repair call that fails declines too: “The call to the answer model failed.” So does one that can't start in time: “I ran out of time.”</p>

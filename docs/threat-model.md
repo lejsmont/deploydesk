@@ -451,6 +451,12 @@ Controls:
   [`test_answer_with_trace_rejects_citations_not_present_in_retrieved_context`](../tests/test_answer.py),
   [`test_after_the_last_repair`](../tests/test_step_events.py),
   [`test_graph_counts_drafts_repairs_and_http_attempts_at_six_call_limit`](../tests/test_request_calls.py).
+- **Account facts checked while DeployDesk answers.** When a look-up found a record, the check
+  compares the draft's seats, plan, status and renewal date with it. A fact that no returned record
+  holds gets a repair that names both values. When the last repair still has one, DeployDesk
+  declines ([ADR-0062](adr/0062-the-check-compares-a-drafts-account-facts-with-the-record.md)):
+  [`test_account_fact_mismatch_repair`](../tests/test_step_events.py),
+  [`test_account_facts_rejects_mismatches`](../tests/test_answer.py).
 - **Support checked afterwards.** The judge model reads each saved answer with all its chunks,
   cited or not, and says whether they support it:
   [`test_judge_prompt_includes_uncited_retrieved_policy_text`](../tests/offline/test_judge.py).
@@ -460,6 +466,8 @@ Controls:
 What stays open:
 
 - The judge model checks after the answer, so it can't stop an unsupported one.
+- The check reads 4 kinds of account fact, each only next to its anchor word. It reads no amount,
+  and no fact written another way, as in "twelve seats", so a wrong one can still go out.
 - Anthropic `claude-sonnet-5`, as judge model, disagreed with people's labels on chunk support in
   3 of 25 answers (12%). That one sample is no guarantee:
   [published validation and other disagreement rates](../evals/reports/2026-08-07-judge.md).

@@ -85,8 +85,10 @@ Otherwise, the event says only why, and never sends the reply's own text:
 
 **The check's verdicts.** Each reply the check read has one of these:
 
-- `repair`, with a `repair_reason`: `unreadable`, `cut_off`, `missing_citations`, or
-  `unknown_citation`, which means a citation matches no chunk the search returned;
+- `repair`, with a `repair_reason`: `unreadable`, `cut_off`, `missing_citations`,
+  `unknown_citation`, which means a citation matches no chunk the search returned, or
+  `account_fact_mismatch`, which means the draft states an account fact that no returned record
+  holds. That draft can be read, so the event sends its text, as for any readable draft;
 - `passed`;
 - `rejected`: DeployDesk declines after this reply. Every decline also sets the handoff flag, so
   a `rejected` reply's `handoff_reason` names the decline's case:

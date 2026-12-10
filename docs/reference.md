@@ -194,7 +194,7 @@ what happened to one question, gives the reason.
 
 | Setting | Required? | Default | What it does |
 | --- | --- | --- | --- |
-| `REVIEWER_MODEL` | optional; must be blank for `make loop-answer` and `make loop-retest` | blank, so answer review is off | The answer-review model's id. When it is set, each draft that passes DeployDesk's format and citation checks goes to answer review. |
+| `REVIEWER_MODEL` | optional; must be blank for `make loop-answer` and `make loop-retest` | blank, so answer review is off | The answer-review model's id. When it is set, each draft that passes DeployDesk's own checks goes to answer review. Those checks cover its format, its citations and the account facts they can read. |
 | `REVIEWER_PROVIDER` | optional | `anthropic` | How DeployDesk sends requests to the answer-review model: `anthropic`, or `openai` for any provider that accepts OpenAI's request format. |
 | `REVIEWER_API_KEY` | when `REVIEWER_MODEL` is set | none | The API key sent only to the answer-review model's provider. It never falls back to another key. |
 | `REVIEWER_BASE_URL` | optional | the provider's own address | The address that answer review requests go to. Set it for a provider that accepts OpenAI's request format. |
@@ -299,8 +299,8 @@ DeployDesk raises `ValueError` before any search or model call starts.
 ## Optional answer review
 
 Answer review is an optional step. A second language model, the answer-review model, reads each
-draft that passed DeployDesk's own format and citation checks, before it goes out. It is off by
-default.
+draft that passed DeployDesk's own checks of its format, its citations and the account facts it
+can read, before it goes out. It is off by default.
 
 **To switch it on,** set `REVIEWER_MODEL` and `REVIEWER_API_KEY`. The
 [answer-review model's settings](#answer-review-model) list the rest. You might switch it on to

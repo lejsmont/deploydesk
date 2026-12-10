@@ -35,7 +35,7 @@ flowchart LR
     propose["<b>1. Propose</b><br><i>[Checked first]</i><br>Saves a ticket request.<br>Changes nothing itself."]
     lookup["<b>2. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
     draft["<b>3. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
-    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited chunk was found."]
+    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, that each<br>cited chunk was found, and the<br>account facts it can read."]
     review["<b>5. Answer review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
     handoff["<b>6. Hand off</b><br><i>[Step]</i><br>Says a billing specialist<br>must answer, and why."]
   end
@@ -87,7 +87,9 @@ flowchart LR
 3. **Draft.** The **answer model**, a language model, writes an answer from the question and
    what DeployDesk found. The answer names its sources, unless it hands off the question (step 6).
 4. **Check.** Code checks the draft's format. It also checks that every source the draft cites
-   is one that DeployDesk found. It doesn't check whether the cited wording supports each claim.
+   is one that DeployDesk found. When a look-up found a record, it compares the draft's seats,
+   plan, status and renewal date with it. It doesn't check whether the cited wording supports each
+   claim.
    If a check fails and the draft has a repair left, code asks the answer model to repair the
    draft, and tells it why. By default, a draft gets up to two repairs. If the draft still fails
    when none is left, DeployDesk **declines**: it says that it can't answer, and why.
@@ -419,8 +421,8 @@ flowchart LR
   the draft, it can say that a person must answer.
 - **Check the result.** Code, not a model, checks the draft. Every source that the draft cites
   must be one that DeployDesk found. A draft that doesn't hand off must cite at least one. If
-  the model's output is unreadable, or its citations fail, the check asks for a repair and gives
-  the reason, while the draft has one left. By default, a draft gets up to two repairs, and each
+  the model's output is unreadable, its citations fail, or an account fact doesn't match the
+  record, the check asks for a repair and gives the reason, while the draft has one left. By default, a draft gets up to two repairs, and each
   revision is a draft too. If a reply was cut off and the draft has a repair left, the check asks
   again with a larger limit and no reason. That takes the place of a repair, at most once for each
   question. Repairs don't count toward the look-up limit.

@@ -34,7 +34,7 @@
       "id": "check",
       "name": "Check the result",
       "kind": "check",
-      "does": "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. By default, it can ask the answer model for up to two repairs for each draft."
+      "does": "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. When a look-up found a record, the draft's seats, plan, status and renewal date must match it. By default, it can ask the answer model for up to two repairs for each draft."
     },
     {
       "id": "review",

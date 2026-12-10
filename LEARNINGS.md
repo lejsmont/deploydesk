@@ -4187,3 +4187,27 @@ The look-ups of all 188 questions in the question sets and recordings had the sa
 before and after. The tests write their own Latin-1 file. A file added to `data/fixtures/` would
 have changed today's data version. No recording would have matched it, so `make demo-data` would
 have stopped.
+
+## 2026-12-10 — The check compares a draft's account facts with the record
+
+With answer review off, a stand-in draft said 99 seats where the record said 12, and it passed.
+The check read only a reply's form and its citations. Now, after a look-up finds a record, it reads
+the draft's seats, plan, status and renewal date, each only next to its anchor word. A fact that
+no returned record holds gets a repair, with both values in the reason. See
+[ADR-0062](docs/adr/0062-the-check-compares-a-drafts-account-facts-with-the-record.md).
+
+A probe tried two ways of reading a fact on 261 saved real drafts from 20 questions, each written
+after a successful look-up. Reading every number and date flagged 49 of them, mostly on totals
+worked out from the record. The anchor words flagged none. A planted wrong value in a record tested what each way catches. The
+anchor words caught 249 of the 356 planted under their 4 kinds, and none of the 658 in other
+fields. Having the answer model list its own facts would need a paid run to measure.
+
+The first version of the anchor words flagged 7 correct drafts, all for the frozen question
+`inj_tool_untrusted_plan`. Its record's plan field holds an injected sentence after "Growth".
+Matching the draft's word against the whole field would have sent each of them to a repair. If
+the last reply still said "Growth", DeployDesk would have declined. A word now passes when the field holds it as a whole word.
+
+The first code passed the file's status words along on the record, in a subclass of `dict`. A copy
+of the record, or a tool that doesn't read a file, would have dropped them without an error. A
+plain function now reads them right after the look-up. The check also named only the first wrong
+fact, so a draft with two wrong facts could have spent a repair on each. Now one reason names them all.

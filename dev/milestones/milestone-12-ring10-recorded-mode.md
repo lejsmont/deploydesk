@@ -1472,8 +1472,9 @@ the entries move here.
   - Decided on 2026-12-10, from the short design. A probe read 261 real drafts, each saved after
     a successful look-up:
     - code reads 4 account facts, each only next to its anchor word. These are a number before
-      "seats", the plan in "on the Growth plan" or "your Growth plan", a status value after
-      "status", and a date after "renew" in the same clause. Nothing else is read;
+      "seats", the plan in "on the Growth plan" or "your Growth plan", and a status value after
+      "status". The fourth is a date within 40 characters after "renew", with no comma,
+      semicolon, line break or sentence end between. Nothing else is read;
     - the status values come from the records file that the look-up read;
     - a fact passes if a record returned in this question holds it. A word passes when the
       record's field holds it as a whole word. So a plan field with injected text still matches
@@ -1485,8 +1486,8 @@ the entries move here.
       the reason, never the values;
     - not chosen: the answer model listing its facts in a new field of its reply, which trusts the
       model that the check checks. Nor every number and date in the draft, which flagged 49 of the
-      261 correct drafts. The anchor words flagged none. They caught 249 of the 356 wrong values
-      planted in their 4 kinds of fact.
+      261 drafts, mostly on totals worked out from the record. The anchor words flagged none.
+      They caught 249 of the 356 wrong values planted in their 4 kinds of fact.
   - ADR: yes.
   - Pages: Look up the account, Check the result, Limits and cost (if it lists the repair
     reasons).

@@ -282,8 +282,8 @@ def fixture_status_values(
     try:
         records = _load_records(fixtures_dir / filename)
     except ToolUnavailableError:
-        # why: The look-up has just read this file. If it can't be read again, the check reads
-        # no status, and the draft goes on.
+        # why: The look-up has just read this file. If it can't be read again, this result adds
+        # no status values, though another look-up's result may.
         return frozenset()
     return frozenset(
         status for record in records if isinstance(status := record.get("status"), str) and status.strip()

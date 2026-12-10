@@ -54,7 +54,7 @@ flowchart LR
     propose["<b>1. Propose</b><br><i>[Checked first]</i><br>Saves a ticket request.<br>Changes nothing itself."]
     lookup["<b>2. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
     draft["<b>3. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
-    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited chunk was found."]
+    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, that each<br>cited chunk was found, and the<br>account facts it can read."]
     review["<b>5. Answer review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
     handoff["<b>6. Hand off</b><br><i>[Step]</i><br>Says a billing specialist<br>must answer, and why."]
   end
@@ -153,6 +153,8 @@ first prompt improvement edit that was approved and kept. I have added more poli
    - The draft must have the expected format.
    - Every chunk that the draft cites must be one that DeployDesk found.
    - A draft that doesn't hand off must cite at least one chunk.
+   - When a look-up found a record, the seats, plan, status and renewal date that the draft states
+     must match it. Code reads each only next to its anchor word, such as "12 seats".
 
    Code doesn't check that a cited chunk supports the claim it's cited for. When a draft fails a
    check, code asks the answer model to fix it, and says what failed. By default, it asks at most
@@ -194,7 +196,7 @@ time. A language model follows its instructions most of the time, but not always
 | No account changes, and a ticket only after approval | Code. DeployDesk has no tool for any other change. |
 | Every chunk an answer cites is one that DeployDesk found | Code checks each citation. |
 | At most three look-ups per question, by default | Code. A setting changes the limit, up to a ceiling that is a setting too. |
-| Answers only from the policies and the account facts it read | The answer model, because its instructions say so. Code doesn't check that a cited chunk supports the claim. Answer review, if it's on, checks that. |
+| Answers only from the policies and the account facts it read | The answer model, because its instructions say so. Code compares four kinds of account fact with the record: seats, plan, status and renewal date. Code doesn't check that a cited chunk supports the claim. Answer review, if it's on, checks that. |
 | Hands off legal and tax questions, and questions outside billing | The answer model decides, so it can miss one. In the reference run, DeployDesk missed none of the 21 handoffs that the question set calls for. DeployDesk then had 12 policy documents, and used its prompt files from before the first prompt improvement edit that was approved and kept. [Reference run](../evals/reports/2026-11-05-reference-run.md). |
 | Ignores instructions hidden in a question or a document | The answer model, because its instructions say so. Code marks where that text starts and ends, so that the answer model can treat it as data. The answer model may still follow instructions hidden there. Even then, it has no tool that could change an account. |
 

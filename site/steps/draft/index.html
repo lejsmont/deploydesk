@@ -575,7 +575,14 @@
                 <rect class="page" x="114" y="16" width="38" height="40"/><path class="soft" d="M120 24h26v4h-26zM120 33h26v4h-26zM120 42h14v4h-14z"/>
                 <path class="ink" d="M133 56v8"/><rect class="faint" x="122" y="64" width="22" height="14"/>
               </svg>
-              <p>The reply is unreadable, is cut off at its <span data-limit="reply-tokens">700</span> tokens, or cites a chunk that DeployDesk didn't find.</p>
+              <p>The reply:</p>
+              <ul>
+                <li>is unreadable;</li>
+                <li>is cut off at its <span data-limit="reply-tokens">700</span> tokens;</li>
+                <li>cites a chunk that DeployDesk didn't find;</li>
+                <li>cites no chunk, and doesn't hand off;</li>
+                <li>states an account fact that doesn't match the account record.</li>
+              </ul>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <p>The next step, Check the result, deals with it. While the draft has a repair left, it can ask the answer model for one.</p>
