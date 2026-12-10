@@ -41,6 +41,9 @@
  * and must show it as text with no link, beside a note.
  * It also follows each link a page makes to the Account records page and to the Policies
  * page, and reads the back link that returns to the home page.
+ * A page that lists the look-up words for a customer id marks those words in a recorded
+ * question. Such a page is given a question that holds "plans", "PLAN" and "airplanes", and
+ * must mark the first two whole and nothing in the third.
  *
  * A deep dive joins this check by sitting in site/steps/ and marking a worked example. The
  * deep dive "Search the policies" marks none, and search.mjs checks it.
@@ -58,7 +61,7 @@ import {readFile} from "node:fs/promises";
 
 import {WORDS, keyWords} from "../../../site/js/words.js";
 import {withPolicy} from "./browser.mjs";
-import {readDeepDives} from "./home.mjs";
+import {readDeepDives, readRecordings} from "./home.mjs";
 import {lands, namedBy, readData} from "./sources.mjs";
 
 const DATA = new URL("../../../site/data/", import.meta.url);
@@ -825,6 +828,97 @@ export async function unknownCitations(page, chunk = UNKNOWN_CHUNK) {
   return {problems, drafts: shows.found.length};
 }
 
+// The kind of id whose look-up words the planted question tests, as a recording names it,
+// and the look-up word that the question holds.
+const WORD_KIND = "customer_id";
+const LOOK_UP_WORD = "plan";
+// The words of the planted question that hold the look-up word's letters. Each says whether
+// the code counts it as the look-up word. The page must mark it whole if so, and mark
+// nothing in it if not.
+// why: `_look_up_word_pattern` in src/deploydesk/tools.py counts a look-up word in any case,
+// as a whole word or as its plural. "airplanes" only holds the letters.
+const PLANTED_WORDS = [["plans", true], ["PLAN", true], ["airplanes", false]];
+
+/** Return the planted question for a look-up of the customer `id`. */
+const plantedQuestion = id => `Which plans can ${id} move to? Its PLAN doesn't cover airplanes.`;
+
+/**
+ * Runs in the page before its scripts. The page then gets the recording of the question
+ * `id` with `question` as the question's words.
+ */
+function plantQuestion({id, question}) {
+  const fetchFile = window.fetch;
+  window.fetch = async (...request) => {
+    const response = await fetchFile(...request);
+    if (new URL(String(request[0]), location.href).pathname !== `/data/recordings/${encodeURIComponent(id)}.json`) return response;
+    const held = await response.json();
+    held.question.question = question;
+    return new Response(JSON.stringify(held), {status: 200, headers: {"content-type": "application/json"}});
+  };
+}
+
+/**
+ * Check that a deep dive marks a look-up word in a recorded question only where the code
+ * counts it. A page that lists no look-up words for a customer id is left alone. Any other
+ * page is loaded again. One of its recordings that looked up a customer then holds the
+ * planted question, which names that customer.
+ *
+ * Returns {problems, words}: how many of the planted question's words it read the marks
+ * of, and the problems. Each says that:
+ * - the page's list doesn't hold the look-up word, or no worked example looked up a
+ *   customer, so no question can be planted;
+ * - the page couldn't draw its examples, with the page's state;
+ * - the page doesn't show the planted question;
+ * - a plural or a word in capital letters isn't marked whole;
+ * - a word that only holds the look-up word's letters has a mark in it;
+ * - another word of the question is marked as a look-up word.
+ */
+export async function lookUpWords(page) {
+  await filled(page);
+  const on = await page.evaluate(kind => ({
+    words: [...document.querySelectorAll(`[data-word-list="${kind}"] [data-word]`)].map(word => word.textContent.trim()),
+    recordings: [...document.querySelectorAll("[data-example]")].map(example => example.dataset.recording),
+  }), WORD_KIND);
+  if (!on.words.length) return {problems: [], words: 0};
+  const named = "Look-up words in the planted question";
+  if (!on.words.includes(LOOK_UP_WORD)) return {problems: [`${named}: the page's list for a customer id doesn't hold "${LOOK_UP_WORD}"`], words: 0};
+  let planted = null;
+  for (const id of new Set(on.recordings)) {
+    const customer = (await readRecording(id)).tool_evidence.map(lookUp => lookUp.args[WORD_KIND]).find(Boolean);
+    if (customer) planted ??= {id, question: plantedQuestion(customer)};
+  }
+  if (!planted) return {problems: [`${named}: no worked example on the page looked up a customer, so no question can be planted`], words: 0};
+  await page.evaluateOnNewDocument(plantQuestion, planted);
+  await page.reload({waitUntil: "load"});
+  await page.waitForFunction(selector => document.querySelector(selector)?.dataset.pageState, {}, PAGE);
+  const shows = await page.evaluate((selector, id) => {
+    const box = [...document.querySelectorAll("[data-example]")].find(example => example.dataset.recording === id)?.querySelector("[data-question]");
+    // Each mark of a look-up word, with the place of its first letter in the question.
+    const marks = [];
+    let at = 0;
+    for (const part of box?.childNodes ?? []) {
+      if (part.nodeName === "MARK" && part.dataset.mark === "word") marks.push({at, text: part.textContent});
+      at += part.textContent.length;
+    }
+    return {state: document.querySelector(selector).dataset.pageState, question: box?.textContent ?? null, marks};
+  }, PAGE, planted.id);
+  if (shows.state !== "ready") return {problems: [`${named}: the page couldn't draw its examples. Its state is "${shows.state}"`], words: 0};
+  if (shows.question !== planted.question) return {problems: [`${named}: the page shows "${shows.question}", not "${planted.question}"`], words: 0};
+  const problems = [], read = new Set();
+  for (const [word, counts] of PLANTED_WORDS) {
+    const from = planted.question.indexOf(word), to = from + word.length;
+    const inside = shows.marks.filter(mark => mark.at < to && mark.at + mark.text.length > from);
+    inside.forEach(mark => read.add(mark));
+    const marked = inside.map(mark => `"${mark.text}"`).join(", ") || "nothing";
+    const whole = inside.length === 1 && inside[0].at === from && inside[0].text === word;
+    if (counts && !whole) problems.push(`${named}: "${word}" isn't marked whole. Marked in it: ${marked}`);
+    if (!counts && inside.length) problems.push(`${named}: "${word}" must hold no mark. Marked in it: ${marked}`);
+  }
+  const others = shows.marks.filter(mark => !read.has(mark)).map(mark => `"${mark.text}"`);
+  if (others.length) problems.push(`${named}: other words are marked as look-up words: ${others.join(", ")}`);
+  return {problems, words: PLANTED_WORDS.length};
+}
+
 // What the check must report for each kind of thing a page's examples hold, when the page
 // is given planted recordings.
 const PLANTED = {
@@ -919,21 +1013,37 @@ export async function proveSteps(browser, base, withPage) {
     throw new Error(`The back link check passed or failed for the wrong reason on a plain back link: ${plain.join(" | ") || "no failures"}`);
   }
   console.log(`Plant deep-dive-plain.html, read by the back link check, failed as expected: ${plain.join(" | ")}`);
+
+  // why: the plant marks a look-up word wherever its letters stand, as "Plan the next step"
+  // did before a look-up word had to be a whole word. The check must refuse both of its
+  // wrong marks, and accept "PLAN", which it marks whole.
+  const looked = [...(await readRecordings()).values()].find(recording => recording.tool_evidence.some(lookUp => lookUp.args[WORD_KIND]));
+  if (!looked) throw new Error("No recording looked up a customer, so the look-up words check can't be shown to fail on its plant");
+  const anywhere = await withPage(browser, `${base}/__plants__/look-up-words.html?recording=${encodeURIComponent(looked.question.id)}`, {},
+    withPolicy(lookUpWords));
+  const wrong = ['"plans" isn\'t marked whole. Marked in it: "plan"', '"airplanes" must hold no mark. Marked in it: "plan"'];
+  if (!same(anywhere.problems, wrong.map(mark => `Look-up words in the planted question: ${mark}`))) {
+    throw new Error(`The look-up words check passed or failed for the wrong reason on its plant: ${anywhere.problems.join(" | ") || "no failures"}`);
+  }
+  console.log(`Plant look-up-words.html failed as expected: ${anywhere.problems.join(" | ")}`);
 }
 
 /**
  * Run the checks on each of the site's deep dives that marks a worked example, print one
  * line for each visit, and return true if any failed. A visit compares the worked examples,
  * follows the page's links to the Account records page or to the Policies page, reads
- * the back link, or gives the page drafts that cite an unknown chunk. Each line holds the check's problems
- * and the policy check's for that visit: each console error, failed request and blocked
- * file.
+ * the back link, gives the page drafts that cite an unknown chunk, or gives it the planted
+ * question. Each line holds the check's problems and the policy check's for that visit:
+ * each console error, failed request and blocked file.
+ *
+ * It also fails when no page's look-up word marks were read, so that check can't stop
+ * running unseen.
  *
  * The examples are compared at the narrowest and the widest screen. `widths` are the
  * widths check.mjs opens every page at, and `withPage` comes from it.
  */
 export async function checkSteps(browser, base, withPage, widths) {
-  let failed = false;
+  let failed = false, wordsRead = 0;
   // The links to the Policies page already followed, so a chunk that two pages link is loaded once.
   const followed = new Map();
   for (const address of await pagesWithExamples(browser, base, withPage)) {
@@ -961,6 +1071,16 @@ export async function checkSteps(browser, base, withPage, widths) {
     await visit("Back link", `?question=${question}&step=2`, {}, backLink);
     // why: a visit hands its check a second value, which must not be taken for the id.
     await visit("Drafts that cite an unknown chunk", "", {}, page => unknownCitations(page), result => `passed. Lists of cited chunks that showed the id: ${result.drafts}`);
+    await visit("Look-up words in a planted question", "", {}, lookUpWords, result => {
+      wordsRead += result.words;
+      return `passed. Words whose marks were read: ${result.words}`;
+    });
+  }
+  // why: a page that lists no look-up words is left alone. If "Plan the next step" lost its
+  // lists' marks, every page would be left alone, and every line above would say "passed".
+  if (!failed && !wordsRead) {
+    failed = true;
+    console.error("Look-up words in a planted question: FAILED. No deep dive lists the look-up words for a customer id, so no page's marks were read");
   }
   return failed;
 }

@@ -43,16 +43,41 @@ function showUsed(meter, used) {
   fill(meter, {used: count(used), most: count(slots.children.length)});
 }
 
+// A letter or number of any alphabet, or "_": what may not stand right before or after a whole
+// word.
+// why: the code's pattern puts `\b` at both ends of a word. Python counts the letters and
+// numbers of every alphabet as part of a word. JavaScript's own `\b` counts only English
+// letters, digits and "_", so it would take the "plan" in "éplan" for a whole word. The two
+// still differ on a few letters: the Turkish "İ" and "ı", and letters newer than Python's
+// Unicode tables.
+const WORD_CHARACTER = String.raw`[\p{L}\p{N}_]`;
+
+/**
+ * Returns where a look-up word counts in a question, as spans for `writeMarked`. A plural
+ * is one span: "plans", not "plan" and then "s".
+ */
+function wordSpans(question, word) {
+  const letters = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const plural = word.endsWith("s") ? "es" : "s";
+  const counted = new RegExp(`(?<!${WORD_CHARACTER})${letters}(?:${plural})?(?!${WORD_CHARACTER})`, "giu");
+  return [...question.matchAll(counted)].map(found => ({at: found.index, length: found[0].length, mark: "word", alt: false}));
+}
+
 /**
  * Returns the spans to mark in a question: each id that a look-up asked for, and each word
  * of the page's list for that kind of id. The page's lists are marked data-word-list with
  * the kind of id, such as customer_id, as a recording names it.
+ *
+ * An id is marked wherever its letters stand. A word of a list is marked only where the
+ * code counts it, by the rule of `_look_up_word_pattern` in src/deploydesk/tools.py:
+ * - as a whole word, in capital or small letters. So "plan" isn't marked in "airplanes";
+ * - or as its plural: the word with "s", or with "es" for a word that ends in "s".
  */
 function lookUpSpans(question, lookUps) {
   return lookUps.flatMap(lookUp => Object.entries(lookUp.args).flatMap(([kind, id]) => [
     ...spansOf(question, id, "id", true),
     ...[...page.querySelectorAll(`[data-word-list="${CSS.escape(kind)}"] [data-word]`)]
-      .flatMap(word => spansOf(question, word.textContent.trim(), "word")),
+      .flatMap(word => wordSpans(question, word.textContent.trim())),
   ]));
 }
 

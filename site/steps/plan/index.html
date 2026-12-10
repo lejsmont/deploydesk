@@ -133,8 +133,9 @@
 
           <!-- The five rules, then the limit. A list of words is marked data-word-list with
                the kind of id it goes with, and each word in it data-word. The script reads
-               the two lists to mark those words in a recorded question, so a word is changed
-               here and nowhere else. -->
+               the two lists to mark those words in a recorded question, as whole words or
+               plurals, as the code counts them. So the site keeps these words here and
+               nowhere else, and a test holds them to the code's lists. -->
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
@@ -155,6 +156,7 @@
                     <p class="chips"><span class="chip alt">a customer id</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">with one of</span><span class="chips" data-word-list="customer_id"><span class="chip hit" data-word>account</span><span class="chip hit" data-word>customer</span><span class="chip hit" data-word>plan</span><span class="chip hit" data-word>renewal</span><span class="chip hit" data-word>seat</span><span class="chip hit" data-word>subscription</span><span class="chip hit" data-word>workspace</span></span></p>
                     <p class="way"><span class="way-label">Look up that customer's subscription</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="work">Look up the account</span></p>
                   </div>
+                  <p class="note">Each word counts in capital or small letters, and so does its plural: “plans” counts as “plan”. A word counts only as a whole word: “airplanes” doesn't count as “plan”.</p>
                 </div>
               </li>
               <li class="stop">

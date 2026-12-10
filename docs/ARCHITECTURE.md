@@ -602,7 +602,8 @@ default, the fourth.
 Rule 1 matches text, not meaning. Any word that starts with `cus_` counts as a customer id, and any
 word that starts with `inv_` counts as an invoice id. A customer id also needs an account word
 anywhere in the question, such as "plan". An invoice id needs an invoice word, such as "payment".
-These words match inside longer words too, so "explanation" counts because it contains "plan".
+Each word counts in any case, but only as a whole word or as its plural. So "plans" counts as
+"plan", but "explanation" and "airplanes" don't.
 `act_tool` checks whether the record exists only when it reads it.
 
 The planner doesn't judge whether the evidence is good enough. It checks only these facts that

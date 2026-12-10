@@ -4147,3 +4147,21 @@ first step to the code, so a new recording needs no code edit.
 When PostgreSQL can't save a ticket request, the web API and the CLI now tell the support agent to
 raise a technical support ticket. Their tests simulate the database failure and check the exact
 text.
+
+## 2026-12-10 — A look-up word counts only as a whole word
+
+"Does cus_acme get a discount on airplanes?" got a subscription look-up, because the planner
+looked for "plan" anywhere in the question. Now each look-up word counts only as a whole word, in
+any case, or as its plural. The plural adds "es" only to a word that ends in "s", so "statuses"
+counts as "status" and "planes" doesn't count as "plan". The rule covers the invoice words too.
+
+Before the change, the rule ran over all 188 questions in the question sets and recordings. None
+got different look-ups, so the stand-in eval and the recordings stayed as they were.
+
+The Plan page's script marked the words in a recorded question by their letters alone, so it
+would still have marked "plan" in "airplanes". It now follows the code's rule. JavaScript's own
+`\b` counts only English letters, digits and "_" as part of a word. So the script tests for the
+letters of every alphabet itself. The two still differ on a few letters, such as the Turkish "İ"
+and "ı". A browser check
+plants a question with "plans", "PLAN" and "airplanes", and fails if the page marks them as
+before.

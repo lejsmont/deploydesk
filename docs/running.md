@@ -3779,7 +3779,9 @@ from the site's data files: another question, other arrows, another ticket reque
 account record and another outcome for a failed look-up. Each of those lines says
 `failed as expected`, then lists what the check found. Three more lines prove the checks of a
 link to the Account records page, of a link to the Policies page and of the back link the same
-way.
+way. One more proves the check of the look-up words. Its planted page marks "plan" wherever those
+letters stand, so the check must refuse two of its marks: the one in "plans" and the one in
+"airplanes".
 
 After the lines of the deep dive "Search the policies", the command prints these for each of the
 three pages. Each line starts with the page's name. The command takes the deep dives in the order
@@ -3812,6 +3814,13 @@ come between them:
 - `Drafts that cite an unknown chunk`: none of these three pages lists a draft's cited chunks,
   so the check leaves them as they are. Each line ends
   `Lists of cited chunks that showed the id: 0`.
+- `Look-up words in a planted question`: on "Plan the next step", the check loads the page again.
+  One recorded question that looked up a customer now holds "plans", "PLAN" and "airplanes". The
+  page must mark "plans" and "PLAN" whole, and nothing in "airplanes". The code counts a look-up
+  word only as a whole word, in any case, or as its plural. That line ends
+  `Words whose marks were read: 3`. The other two pages list no look-up words, so their lines
+  end with 0. If no page lists the look-up words and nothing else failed, a last line says
+  `FAILED`. So this check can't stop running unseen.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it.
@@ -3936,6 +3945,8 @@ three pages. Each line starts with the page's name:
   draft's cited chunks showed the id as text, outside any link. Each list that showed it said
   that no chunk has it. The line ends with the count:
   `Lists of cited chunks that showed the id: <n>`.
+- `Look-up words in a planted question`: none of these pages lists look-up words, so the check
+  leaves them as they are. Each line ends `Words whose marks were read: 0`.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it.
@@ -4068,6 +4079,8 @@ three pages. Each line starts with the page's name:
   that no chunk has it. The line ends with the count:
   `Lists of cited chunks that showed the id: <n>`. "Hand off" lists no draft's cited chunks, so the check leaves
   it as it is, and its line ends with 0.
+- `Look-up words in a planted question`: none of these pages lists look-up words, so the check
+  leaves them as they are. Each line ends `Words whose marks were read: 0`.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it.
