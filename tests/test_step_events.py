@@ -816,6 +816,61 @@ def test_second_repair_can_pass() -> None:
     ]
 
 
+@pytest.mark.parametrize("fixed", [True, False], ids=["corrected", "still-wrong"])
+def test_account_fact_mismatch_repair(fixed: bool, caplog: pytest.LogCaptureFixture) -> None:
+    """Check account facts with answer review off, even when the draft hands off."""
+
+    wrong = json.dumps({**json.loads(_DRAFT), "text": "The record has 99 seats.",
+                        "citations": [], "needs_escalation": True})
+    latest = wrong.replace("99 seats", "98 seats")
+    corrected = _DRAFT.replace(_CHUNK.text, "The record has 12 seats.")
+    client = Mock(generate=Mock(side_effect=[wrong, latest, corrected if fixed else latest]))
+    events: list[StepEvent] = []
+    caplog.set_level("INFO", logger="deploydesk.answer")
+
+    run = answer_with_trace(
+        "How many seats are on the subscription for cus_acme?", client=client, retriever=_search,
+        listener=("account-facts", events.append), limits=AnswerLimits(repairs=2, revisions=0),
+    )
+
+    first, repair, second_repair = [call.args[0] for call in client.generate.call_args_list]
+    for prompt, failed, count in [(repair, wrong, "99"), (second_repair, latest, "98")]:
+        assert prompt.startswith(first)
+        assert f"The draft says {count} seats; the record says 12." in prompt
+        assert prompt.endswith(f"Previous response:\n{failed}\n")
+    assert wrong not in second_repair
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["repair"].application_calls == 2
+    assert run.trace.model_calls["review"].application_calls == 0
+    checked = _finished(events, "check")[0].result.checked_replies
+    assert checked is not None
+    assert [(reply.verdict, reply.repair_reason) for reply in checked] == [
+        ("repair", "account_fact_mismatch"), ("repair", "account_fact_mismatch"),
+        ("passed", None) if fixed else ("rejected", "account_fact_mismatch"),
+    ]
+    assert [event.repair_reason for event in events
+            if isinstance(event, ArrowTakenEvent) and event.arrow == "check-repair"] == [
+        "account_fact_mismatch", "account_fact_mismatch",
+    ]
+    retries = [record for record in caplog.records if record.message == "answer_parse_retry"]
+    assert [record.repair_reason for record in retries] == ["account_fact_mismatch"] * (2 if fixed else 3)
+    assert all("The draft says" not in repr(vars(record)) for record in caplog.records)
+    if fixed:
+        assert run.answer.text == "The record has 12 seats."
+        assert not run.answer.needs_escalation
+        assert _arrows(events)[-2:] == ["check-review", "review-answer"]
+    else:
+        assert run.answer.text == (
+            "I can't answer this question. My draft's account facts didn't match the record. "
+            "A billing specialist must answer it."
+        )
+        assert run.answer.needs_escalation
+        assert run.trace.deficiency is not None
+        assert run.trace.deficiency.kind == "account_fact_mismatch"
+        assert run.trace.deficiency.detail == "My draft's account facts didn't match the record."
+        assert _arrows(events)[-1] == "check-decline"
+
+
 @pytest.mark.parametrize(("draft", "kind"), [
     ("broken JSON", "no_readable_reply"),
     (_UNKNOWN_CITATION, "missing_evidence"),

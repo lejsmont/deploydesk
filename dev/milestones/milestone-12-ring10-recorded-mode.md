@@ -1469,6 +1469,24 @@ the entries move here.
     repair reason, under F1's rules: "The draft says 99 seats; the record says 12." Claude Code
     brings a short design before the Codex prompt. Not chosen: leaving it to answer review, which is
     off by default.
+  - Decided on 2026-12-10, from the short design. A probe read 261 real drafts, each saved after
+    a successful look-up:
+    - code reads 4 account facts, each only next to its anchor word. These are a number before
+      "seats", the plan in "on the Growth plan" or "your Growth plan", a status value after
+      "status", and a date after "renew" in the same clause. Nothing else is read;
+    - the status values come from the records file that the look-up read;
+    - a fact passes if a record returned in this question holds it. A word passes when the
+      record's field holds it as a whole word. So a plan field with injected text still matches
+      "the Growth plan";
+    - a draft that hands off is checked too, since its text still goes out;
+    - after the last repair, DeployDesk declines with the kind `account_fact_mismatch` and the
+      reply "My draft's account facts didn't match the record.";
+    - the reason quotes the draft's value and the record's, escaped as the reply is. The log names
+      the reason, never the values;
+    - not chosen: the answer model listing its facts in a new field of its reply, which trusts the
+      model that the check checks. Nor every number and date in the draft, which flagged 49 of the
+      261 correct drafts. The anchor words flagged none. They caught 249 of the 356 wrong values
+      planted in their 4 kinds of fact.
   - ADR: yes.
   - Pages: Look up the account, Check the result, Limits and cost (if it lists the repair
     reasons).

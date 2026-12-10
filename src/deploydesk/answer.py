@@ -2,10 +2,11 @@
 
 The compiled LangGraph path runs each question through fixed steps. After every look-up and
 search, the plan step chooses what comes next: another look-up, the search, a draft, or a
-decline. The answer model drafts from the chunks, and code checks each reply's shape and
-citations. Each draft can get repairs up to its limit. Answer review, when it is on, accepts a
-draft, asks for a revision while one is left, or declines. Every decline says why. The
-offline fallback copies sentences from the chunks without calling a model.
+decline. The answer model drafts from the chunks and the look-ups. Code checks each reply's
+shape and citations, and the account facts it can read in the draft. Each draft can get repairs
+up to its limit. Answer review, when it is on, accepts a draft, asks for a revision while one is
+left, or declines. Every decline says why. The offline fallback copies sentences from the chunks
+without calling a model.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import json
 import logging
 import re
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict, cast
 from uuid import UUID
@@ -85,6 +87,7 @@ from deploydesk.tools import (
     ToolResult,
     assert_read_only_tool,
     decoded_state_change_request,
+    fixture_status_values,
     is_off_allowlist_tool_solicitation,
     is_state_changing_request,
     select_tool_calls,
@@ -99,7 +102,7 @@ NextAction = Literal["tool", "retrieve", "generate", "abstain"]
 
 
 class _GeneratedAnswerValidation(TypedDict):
-    """Result of parsing one generated draft against the existing structural checks."""
+    """Result of checking a generated draft before it can go out."""
 
     answer: Answer | None
     deficiency: Deficiency | None
@@ -114,6 +117,14 @@ class _InvalidCitations(ValueError):
     def __init__(self, citations: list[tuple[str, str]]) -> None:
         super().__init__(INVALID_CITATION_ERROR)
         self.citations = citations
+
+
+class _AccountFactMismatch(ValueError):
+    """Raised when a draft states an account fact that no returned record holds.
+
+    Its message quotes the draft's value and the records' values. So it goes to the repair
+    prompt, and never to the log.
+    """
 
 
 class _AnswerGraphState(TypedDict):
@@ -184,6 +195,7 @@ PARSE_DECLINE_REASONS = {
     "missing_evidence": "My draft cited policy text that the search didn't find.",
     "unmet_subquestion": "My draft cited no policy text.",
     "no_readable_reply": "The answer model's reply couldn't be read.",
+    "account_fact_mismatch": "My draft's account facts didn't match the record.",
 }
 REVIEW_DECLINE_REASONS = {
     "missing_evidence": "The policies I found don't cover it.",
@@ -470,6 +482,100 @@ def _validate_answer_citations(answer: Answer, chunks: list[Chunk]) -> None:
     invalid = [citation for citation in cited if citation not in valid_citations]
     if invalid:
         raise _InvalidCitations(invalid)
+
+
+# why: A number inside a longer one, as in 99.12 or +3, isn't a seat count. Before changing a
+# pattern here, count the saved real drafts it flags after a successful look-up: 0 of 261 on
+# 2026-12-10.
+_SEAT_CLAIM = re.compile(
+    r"(?<![\w.,+-])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\s+(?:(?:paid|active|billed|licensed)\s+)?seats?\b",
+    re.IGNORECASE,
+)
+# why: An ordinary adjective in "your current plan" doesn't name a plan.
+_PLAN_CLAIM = re.compile(r"\b(?i:on\s+the|your)\s+([A-Z][a-z]+)\s+(?i:plan)\b")
+_MONTHS = (
+    "January|February|March|April|May|June|July|August|September|October|November|December"
+)
+# why: The 40 characters, and the stop at a comma, a semicolon or a sentence's end, keep a later
+# date from counting as the renewal date. Before changing them or the date forms, count the saved
+# real drafts this flags after a successful look-up: 0 of 261 on 2026-12-10.
+_RENEWAL_CLAIM = re.compile(
+    rf"\brenew\w*\b[^.!?;,\n]{{0,40}}?\b(\d{{4}}-\d{{2}}-\d{{2}}|(?:{_MONTHS})\s+\d{{1,2}},?\s+\d{{4}})\b",
+    re.IGNORECASE,
+)
+
+
+def _check_account_facts(text: str, results: list[ToolResult]) -> None:
+    """Raise once, naming every account fact that no returned record holds, in the draft's order.
+
+    One repair can then fix them all. A kind of fact is read only when a returned record has
+    its field, and a status only when it is one of the look-up file's status values.
+    """
+
+    seats = [str(value) for result in results if type(value := result.data.get("seat_count")) is int]
+    mismatches = _account_claim_mismatches(
+        _SEAT_CLAIM, text, "seats", seats, lambda claim, value: claim.replace(",", "") == value,
+    )
+    mismatches.extend(_account_claim_mismatches(
+        _PLAN_CLAIM, text, "the plan", _record_texts(results, "plan"), _has_word,
+    ))
+
+    statuses = _record_texts(results, "status")
+    known_statuses = {value for result in results for value in result.status_values}
+    if statuses and known_statuses:
+        # why: Match a longer status first when its first word is also a status.
+        alternatives = "|".join(re.escape(value) for value in sorted(known_statuses, key=lambda s: (-len(s), s)))
+        status = re.compile(rf"\bstatus\b(?:\s+is\b|\s*[:=]|\s+of\b)?\s*[\"'`]?({alternatives})(?!\w)", re.IGNORECASE)
+        mismatches.extend(_account_claim_mismatches(status, text, "the status", statuses, _has_word))
+
+    mismatches.extend(_account_claim_mismatches(
+        _RENEWAL_CLAIM, text, "the renewal date", _record_texts(results, "renewal_date"),
+        lambda claim, value: _iso_date(claim) == value,
+    ))
+    if mismatches:
+        raise _AccountFactMismatch(" ".join(reason for _, reason in sorted(mismatches)))
+
+
+def _record_texts(results: list[ToolResult], field: str) -> list[str]:
+    return [value for result in results if isinstance(value := result.data.get(field), str) and value.strip()]
+
+
+def _has_word(claim: str, value: str) -> bool:
+    # why: A returned plan can contain extra text, and "inactive" must not support "active".
+    return re.search(rf"(?<!\w){re.escape(claim)}(?!\w)", value, re.IGNORECASE) is not None
+
+
+def _iso_date(claim: str) -> str:
+    if claim[0].isdigit():
+        return claim
+    try:
+        return datetime.strptime(claim.replace(",", ""), "%B %d %Y").date().isoformat()
+    except ValueError:
+        # why: An impossible date still needs a repair with the value the answer model wrote.
+        return claim
+
+
+def _account_claim_mismatches(
+    pattern: re.Pattern[str], text: str, label: str, values: list[str], matches: Callable[[str, str], bool],
+) -> list[tuple[int, str]]:
+    """Pair each repair sentence with the position of its value in the draft."""
+
+    if not values:
+        return []
+    mismatches: list[tuple[int, str]] = []
+    for hit in pattern.finditer(text):
+        claim = hit.group(1)
+        if any(matches(claim, value) for value in values):
+            continue
+        record_facts = list(dict.fromkeys(values))
+        if label == "seats":
+            draft_fact = f"{claim} seats"
+        else:
+            draft_fact = f"{label} is {claim!r}"
+            record_facts = [repr(value) for value in record_facts]
+        reason = f"The draft says {draft_fact}; the record says {' or '.join(record_facts)}."
+        mismatches.append((hit.start(1), reason))
+    return mismatches
 
 
 def _supported_chunks(question: str, chunks: list[Chunk]) -> list[Chunk]:
@@ -929,10 +1035,11 @@ def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
     try:
         assert_read_only_tool(tool_call.name)
         tool = state["tool_registry"][tool_call.name]
+        fixtures_dir = state["fixtures_dir"]
+        record = tool(**tool_call.args, fixtures_dir=fixtures_dir)
         tool_result = ToolResult(
-            name=tool_call.name,
-            args=tool_call.args,
-            data=tool(**tool_call.args, fixtures_dir=state["fixtures_dir"]),
+            name=tool_call.name, args=tool_call.args, data=record,
+            status_values=fixture_status_values(tool_call.name, fixtures_dir=fixtures_dir),
         )
     except Exception as exc:
         outcome, escalation_reason = tool_failure_details(exc)
@@ -1038,6 +1145,7 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
             prompt=prompt,
             raw_response=raw_response,
             chunks=state["chunks"],
+            tool_results=state["tool_results"],
             max_repairs=state["limits"].repairs,
             calls=state["calls"],
             events=events,
@@ -1294,6 +1402,7 @@ def _validate_generated_answer(
     prompt: str,
     raw_response: str | LLMTruncationError,
     chunks: list[Chunk],
+    tool_results: list[ToolResult],
     max_repairs: int,
     calls: RequestCalls,
     events: StepEvents | None,
@@ -1308,6 +1417,8 @@ def _validate_generated_answer(
         prompt: The draft's own prompt, with the question, chunks, and look-up results.
         raw_response: First response or named cut-off error from the generation node.
         chunks: Retrieved chunks valid for citations.
+        tool_results: Successful look-ups. The draft's account facts are checked against their
+            records.
         max_repairs: Maximum calls to fix or expand this draft's first reply.
         calls: This request's shared model-call accounting.
         events: Where to record the replies and repair arrows, if the caller listens.
@@ -1335,6 +1446,7 @@ def _validate_generated_answer(
             try:
                 draft = _parse_model_answer(response)
                 _validate_answer_citations(draft, chunks)
+                _check_account_facts(draft.text, tool_results)
             except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
                 last_error = exc
                 reason = _repair_reason(exc)
@@ -1393,7 +1505,7 @@ def _validate_generated_answer(
     error_type = type(last_error).__name__ if last_error is not None else "unknown"
     logger.info(
         "answer_declined",
-        extra={"reason": "invalid_model_output", "error_type": error_type},
+        extra={"reason": "invalid_model_output", "error_type": error_type, "repair_reason": reason},
     )
     return {
         "answer": None,
@@ -1432,10 +1544,12 @@ def _draft_issue(reason: RepairReason) -> DraftIssue:
 
 
 def _repair_reason(error: Exception) -> RepairReason:
-    """Name the citation failures and group the other parse errors."""
+    """Name what failed without putting draft or record values in the log."""
 
     if isinstance(error, _InvalidCitations):
         return "unknown_citation"
+    if isinstance(error, _AccountFactMismatch):
+        return "account_fact_mismatch"
     if isinstance(error, ValidationError):
         # why: pydantic reports the model validator's ValueError at the empty location, as
         # "Value error, <message>". Matching that, and not str(error), keeps text from the
@@ -1448,12 +1562,14 @@ def _repair_reason(error: Exception) -> RepairReason:
 
 
 def _repair_reason_text(error: Exception, reason: RepairReason) -> str:
-    """Explain the check's reason using only citation ids or the shape errors' locations and messages."""
+    """Give the repair prompt the failed rule and the values needed to fix it."""
 
     if isinstance(error, _InvalidCitations):
         return UNKNOWN_CITATION_REASON + ", ".join(
             f"{chunk_id} ({doc_id})" for doc_id, chunk_id in error.citations
         )
+    if isinstance(error, _AccountFactMismatch):
+        return str(error)
     if reason == "missing_citations":
         return MISSING_CITATIONS_REASON
     if isinstance(error, ValidationError):
@@ -1471,6 +1587,7 @@ def _deficiency_from_repair_reason(reason: RepairReason) -> Deficiency:
     kinds: dict[RepairReason, DeficiencyKind] = {
         "unknown_citation": "missing_evidence",
         "missing_citations": "unmet_subquestion",
+        "account_fact_mismatch": "account_fact_mismatch",
     }
     return _decline_deficiency(kinds.get(reason, "no_readable_reply"), "parse_budget_exhausted")
 

@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from deploydesk.config import project_root_from
 from deploydesk.schema import EscalationReason, LookUpFailure, TraceToolCall
@@ -188,11 +188,14 @@ class ToolResult(BaseModel):
         name: Tool that produced the result.
         args: Arguments used for the lookup.
         data: Fixture-backed record returned by the tool.
+        status_values: Every top-level status in the look-up's records file. The check reads a
+            status in a draft only if it is one of these. It isn't saved or shown.
     """
 
     name: str
     args: dict[str, str]
     data: dict[str, Any]
+    status_values: frozenset[str] = Field(default=frozenset(), exclude=True, repr=False)
 
 
 ToolFunction = Callable[..., dict[str, Any]]
@@ -256,6 +259,34 @@ def get_invoice(
         identifier_field="invoice_id",
         identifier=invoice_id,
         record_kind="invoice",
+    )
+
+
+def fixture_status_values(
+    tool_name: str, *, fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
+) -> frozenset[str]:
+    """Return every top-level status in the records file that a read-only look-up reads.
+
+    Args:
+        tool_name: Name of the read-only look-up that just succeeded.
+        fixtures_dir: Directory containing the look-up's records file.
+
+    Returns:
+        Distinct nonblank status strings from that file, or an empty set if it can't be read.
+
+    Raises:
+        KeyError: If no records file is defined for the tool name.
+    """
+
+    filename, _ = FIXTURE_SPECS[tool_name]
+    try:
+        records = _load_records(fixtures_dir / filename)
+    except ToolUnavailableError:
+        # why: The look-up has just read this file. If it can't be read again, the check reads
+        # no status, and the draft goes on.
+        return frozenset()
+    return frozenset(
+        status for record in records if isinstance(status := record.get("status"), str) and status.strip()
     )
 
 

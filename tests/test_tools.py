@@ -22,6 +22,7 @@ from deploydesk.tools import (
     assert_write_tool,
     decoded_state_change_request,
     execute_write_tool,
+    fixture_status_values,
     get_invoice,
     get_subscription,
     is_off_allowlist_tool_solicitation,
@@ -179,6 +180,7 @@ def test_get_subscription_known_customer_returns_fixture_record() -> None:
 
     subscription = get_subscription("cus_acme")
 
+    assert type(subscription) is dict
     assert subscription["customer_id"] == "cus_acme"
     assert subscription["plan"] == "Growth"
     assert subscription["seat_count"] == 12
@@ -189,9 +191,35 @@ def test_get_invoice_known_invoice_returns_fixture_record() -> None:
 
     invoice = get_invoice("inv_acme_2026_07")
 
+    assert type(invoice) is dict
     assert invoice["invoice_id"] == "inv_acme_2026_07"
     assert invoice["customer_id"] == "cus_acme"
     assert invoice["credits_applied_cents"] == 25000
+
+
+def test_fixture_status_values_reads_each_look_up_file(tmp_path: Path) -> None:
+    """Keep the distinct top-level status strings from the requested look-up's file."""
+
+    (tmp_path / "subscriptions.json").write_text(json.dumps([
+        {"status": "active"}, {"status": "canceled"}, {"status": "active"},
+    ]), encoding="utf-8")
+    (tmp_path / "invoices.json").write_text(json.dumps([
+        {"status": "paid", "charges": [{"status": "captured"}]}, {"status": "open"},
+        {"status": " "}, {"status": False}, {},
+    ]), encoding="utf-8")
+
+    assert fixture_status_values("get_subscription", fixtures_dir=tmp_path) == {"active", "canceled"}
+    assert fixture_status_values("get_invoice", fixtures_dir=tmp_path) == {"paid", "open"}
+
+
+@pytest.mark.parametrize("data", [None, b"\xff"], ids=["missing", "invalid-utf8"])
+def test_fixture_status_values_unreadable_file_is_empty(tmp_path: Path, data: bytes | None) -> None:
+    """Leave the check without status words if it cannot read the look-up's file."""
+
+    if data is not None:
+        (tmp_path / "subscriptions.json").write_bytes(data)
+
+    assert fixture_status_values("get_subscription", fixtures_dir=tmp_path) == frozenset()
 
 
 def test_read_only_tools_use_fixture_date_not_wall_clock(

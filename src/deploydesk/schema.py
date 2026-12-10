@@ -193,7 +193,7 @@ class DraftIssue(BaseModel):
 
 
 DraftReply = DraftContent | DraftIssue
-RepairReason = Literal["unreadable", "cut_off", "unknown_citation", "missing_citations"]
+RepairReason = Literal["unreadable", "cut_off", "unknown_citation", "missing_citations", "account_fact_mismatch"]
 CheckHandoffReason = Literal["parse_budget_exhausted", "answer_truncated", "llm_client_error"]
 
 
@@ -383,7 +383,7 @@ class RetrievalStep(BaseModel):
 
 DeficiencyKind = Literal[
     "unmet_subquestion", "missing_evidence", "request_deadline_exhausted",
-    "account_record_unreadable", "no_readable_reply", "action_limit", "blank_question",
+    "account_record_unreadable", "account_fact_mismatch", "no_readable_reply", "action_limit", "blank_question",
 ]
 
 
