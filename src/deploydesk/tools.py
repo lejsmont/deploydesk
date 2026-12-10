@@ -123,6 +123,11 @@ class ToolError(Exception):
     """Base class for a read-only tool failure the answer graph can classify safely."""
 
 
+# why: Callers that catch ValueError for a missing record can keep doing so.
+class ToolRecordNotFoundError(ToolError, ValueError):
+    """Raised when a fixture has no record for the requested id or holds no records."""
+
+
 class ToolUnavailableError(ToolError):
     """Raised when a read-only tool cannot reach or read its backing fixture source."""
 
@@ -140,13 +145,14 @@ class ToolNotAllowedError(ValueError):
 
 
 def tool_failure_details(error: Exception) -> tuple[LookUpFailure, EscalationReason]:
-    """Return the trace outcome and named escalation reason for a failed tool call.
+    """Return the look-up outcome and handoff reason for a failed read-only tool call.
 
     Args:
         error: Exception raised by a read-only tool or its backing source.
 
     Returns:
-        The graph outcome and escalation reason shared with the MCP tool response.
+        The outcome and handoff reason shared with the MCP tool response.
+        Only ``ToolRecordNotFoundError`` reports a missing record.
     """
 
     if isinstance(error, TimeoutError):
@@ -155,8 +161,9 @@ def tool_failure_details(error: Exception) -> tuple[LookUpFailure, EscalationRea
         return "ambiguous", "tool_ambiguous"
     if isinstance(error, ToolDataStaleError):
         return "stale", "tool_data_stale"
-    # why: A rejected tool name is a configuration fault, not a missing account record.
-    if isinstance(error, ValueError) and not isinstance(error, ToolNotAllowedError):
+    # why: A plain ValueError can also come from reading the file, as bytes that aren't UTF-8
+    # did. So only the named error may say that no record has the id.
+    if isinstance(error, ToolRecordNotFoundError):
         return "not_found", "tool_not_found"
     # why: Unknown failures must stop safely without exposing driver or fixture details.
     return "unavailable", "tool_unavailable"
@@ -211,7 +218,7 @@ def get_subscription(
         ToolDataStaleError: If the matching record is more than ``MAX_FIXTURE_AGE_DAYS``
             older than the newest ``as_of`` date in its fixture file.
         ToolUnavailableError: If the fixture cannot be read or lacks a usable ``as_of`` date.
-        ValueError: If no matching subscription exists.
+        ToolRecordNotFoundError: If no subscription has the id, or the file holds no records.
     """
 
     return _get_fixture_record(
@@ -241,7 +248,7 @@ def get_invoice(
         ToolDataStaleError: If the matching record is more than ``MAX_FIXTURE_AGE_DAYS``
             older than the newest ``as_of`` date in its fixture file.
         ToolUnavailableError: If the fixture cannot be read or lacks a usable ``as_of`` date.
-        ValueError: If no matching invoice exists.
+        ToolRecordNotFoundError: If no invoice has the id, or the file holds no records.
     """
 
     return _get_fixture_record(
@@ -497,7 +504,9 @@ def _load_records(path: Path) -> list[dict[str, Any]]:
     try:
         with path.open(encoding="utf-8") as file:
             records = json.load(file)
-    except (OSError, json.JSONDecodeError) as exc:
+    # why: UnicodeDecodeError is a ValueError, not an OSError, so it must be named here to count
+    # as a file that can't be read.
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ToolUnavailableError("read-only fixture source is unavailable") from exc
     if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
         raise ToolUnavailableError("read-only fixture records must be JSON objects")
@@ -527,10 +536,12 @@ def _get_fixture_record(
         ToolDataStaleError: If the matching record is more than ``MAX_FIXTURE_AGE_DAYS``
             older than the newest ``as_of`` date in the file.
         ToolUnavailableError: If the file or any record's ``as_of`` date is unusable.
-        ValueError: If the fixture is empty or has no matching record.
+        ToolRecordNotFoundError: If the fixture holds no records or has no matching record.
     """
 
     records = _load_records(path)
+    if not records:
+        raise ToolRecordNotFoundError(f"{record_kind} fixture holds no records")
     # why: Check every source date before the identifier so a bad fixture cannot look absent.
     reference_as_of = _newest_fixture_as_of(records)
     record = _find_record(
@@ -563,7 +574,7 @@ def _find_record(
 
     Raises:
         ToolAmbiguousError: If the identifier matches multiple fixture records.
-        ValueError: If no fixture record matches the identifier.
+        ToolRecordNotFoundError: If no fixture record matches the identifier.
     """
 
     matches = [
@@ -572,7 +583,7 @@ def _find_record(
         if str(record.get(identifier_field, "")).lower() == identifier.lower()
     ]
     if not matches:
-        raise ValueError(f"{record_kind} not found for {identifier_field}={identifier!r}")
+        raise ToolRecordNotFoundError(f"{record_kind} not found for {identifier_field}={identifier!r}")
     if len(matches) > 1:
         raise ToolAmbiguousError(
             f"multiple {record_kind} records found for {identifier_field}={identifier!r}"
@@ -723,7 +734,7 @@ def _load_evidence_records(path: Path) -> list[dict[str, Any]]:
 
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"cannot read tool fixture: {path}") from exc
     if not isinstance(payload, list) or not all(isinstance(item, dict) for item in payload):
         raise ValueError(f"tool fixture is not a list of records: {path}")

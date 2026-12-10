@@ -24,7 +24,12 @@ from deploydesk.mcp_server import create_server
 from deploydesk.proposals import PostgresProposalStore
 from deploydesk.retrieval.store import StoreNotIngestedError
 from deploydesk.retrieve import Chunk
-from deploydesk.tools import ToolAmbiguousError, ToolDataStaleError, ToolUnavailableError
+from deploydesk.tools import (
+    ToolAmbiguousError,
+    ToolDataStaleError,
+    ToolRecordNotFoundError,
+    ToolUnavailableError,
+)
 
 
 @pytest.fixture
@@ -201,7 +206,7 @@ async def test_mcp_search_without_index_returns_unavailable(
     [
         (TimeoutError("slow"), "tool_timeout"),
         (ToolUnavailableError("provider failed"), "tool_unavailable"),
-        (ValueError("missing"), "tool_not_found"),
+        (ToolRecordNotFoundError("missing"), "tool_not_found"),
         (ToolAmbiguousError("duplicate"), "tool_ambiguous"),
         (ToolDataStaleError("old"), "tool_data_stale"),
     ],

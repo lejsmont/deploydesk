@@ -1419,8 +1419,20 @@ the entries move here.
   - Why: when a file's bytes aren't UTF-8, the look-up reports that no record has the id.
   - Locked: the look-up reports that the record can't be read. After F12, the question declines,
     with that reason.
+  - Found on 2026-12-10: Python's error for bytes that aren't UTF-8 is a kind of `ValueError`.
+    `tool_failure_details` reports every `ValueError` as a missing record.
+  - Decided on 2026-12-10:
+    - a missing record, or a file that holds no records, gets an error of its own. Only that
+      error reports that no record has the id. Any other error reports that the records were
+      unavailable;
+    - the eval, the judge model and the recordings fetch each look-up's record from the same
+      files. When a file's bytes aren't UTF-8, the error from that fetch names the file, as it
+      does for a missing file.
   - Pages: Look up the account.
   - Docs: `docs/reference.md`, if it lists the look-up's results.
+  - Checked on 2026-12-10: neither needs a change. On Look up the account, the box "The file
+    can't be read, or a record has no usable date" already gives the reply "The records were
+    unavailable when I looked up the id." `docs/reference.md` doesn't list the look-up's results.
   - Paid step: none.
   - Done when: a test with a file that isn't UTF-8, written by the test itself.
 

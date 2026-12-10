@@ -22,6 +22,7 @@ from deploydesk.schema import Answer, AnswerRun, AnswerTrace, DraftIssue, Propos
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     ToolCall,
+    ToolRecordNotFoundError,
     ToolResult,
     ToolUnavailableError,
     get_subscription,
@@ -744,7 +745,7 @@ def test_answer_with_trace_declines_after_retry_client_error(
     ("lookup_error", "expected_outcome", "expected_reason"),
     [
         (KeyError("missing subscription fixture"), "unavailable", "tool_unavailable"),
-        (ValueError("missing subscription fixture"), "not_found", "tool_not_found"),
+        (ToolRecordNotFoundError("missing subscription record"), "not_found", "tool_not_found"),
     ],
     ids=["unmapped_key_error", "not_found"],
 )
@@ -873,6 +874,32 @@ def test_answer_graph_missing_fixture_source_fails_closed_and_records_unavailabl
     assert run.answer.needs_escalation is True
     assert run.trace.escalation_reason == "tool_unavailable"
     assert run.trace.tool_calls[0].outcome == "unavailable"
+
+
+def test_answer_graph_non_utf8_fixture_declines_and_records_unavailable(tmp_path: Path) -> None:
+    """Decline when the requested customer is in a file the look-up cannot read."""
+
+    record = {"customer_id": "cus_acme", "plan": "Croissance café", "as_of": "2026-07-31"}
+    (tmp_path / "subscriptions.json").write_bytes(
+        json.dumps([record], ensure_ascii=False).encode("latin-1"),
+    )
+    client = Mock()
+
+    run = answer_with_trace(
+        "What plan is customer cus_acme on?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        fixtures_dir=tmp_path,
+        retriever=Mock(),
+        tool_registry={"get_subscription": get_subscription},
+    )
+
+    client.generate.assert_not_called()
+    assert run.answer.needs_escalation is True
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.escalation_reason == "tool_unavailable"
+    assert [call.outcome for call in run.trace.tool_calls] == ["unavailable"]
+    assert "The records were unavailable when I looked up cus_acme." in run.answer.text
 
 
 @pytest.mark.parametrize(

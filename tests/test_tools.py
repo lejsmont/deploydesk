@@ -16,6 +16,7 @@ from deploydesk.tools import (
     ToolDataStaleError,
     ToolFunction,
     ToolNotAllowedError,
+    ToolRecordNotFoundError,
     ToolUnavailableError,
     assert_read_only_tool,
     assert_write_tool,
@@ -128,7 +129,9 @@ def test_tool_failure_fixtures_report_expected_look_up_outcomes(
         (TimeoutError(), ("timeout", "tool_timeout")),
         (ToolAmbiguousError(), ("ambiguous", "tool_ambiguous")),
         (ToolDataStaleError(), ("stale", "tool_data_stale")),
-        (ValueError(), ("not_found", "tool_not_found")),
+        (ToolRecordNotFoundError(), ("not_found", "tool_not_found")),
+        (ValueError(), ("unavailable", "tool_unavailable")),
+        (UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid byte"), ("unavailable", "tool_unavailable")),
         (ToolUnavailableError(), ("unavailable", "tool_unavailable")),
         (ToolNotAllowedError(), ("unavailable", "tool_unavailable")),
         (RuntimeError(), ("unavailable", "tool_unavailable")),
@@ -137,7 +140,7 @@ def test_tool_failure_fixtures_report_expected_look_up_outcomes(
 def test_tool_failure_details_classifies_every_graph_failure(
     error: Exception, expected: tuple[str, str],
 ) -> None:
-    """A refused tool name stays unavailable instead of looking like a missing record."""
+    """Check each mapped failure and the outcome for other errors."""
 
     assert tool_failure_details(error) == expected
 
@@ -261,8 +264,43 @@ def test_get_subscription_invalid_fixture_data_precedes_absent_identifier(
         get_subscription("cus_missing", fixtures_dir=tmp_path)
 
 
-def test_get_subscription_empty_fixture_raises_value_error(tmp_path: Path) -> None:
-    """Assert an empty subscription fixture has the same missing-record failure type.
+@pytest.mark.parametrize(
+    ("lookup", "filename", "identifier_field", "record_id"),
+    [
+        (get_subscription, "subscriptions.json", "customer_id", "cus_acme"),
+        (get_invoice, "invoices.json", "invoice_id", "inv_acme_2026_07"),
+    ],
+    ids=["subscription", "invoice"],
+)
+def test_read_only_tool_non_utf8_fixture_raises_unavailable_error(
+    tmp_path: Path, lookup: ToolFunction, filename: str, identifier_field: str, record_id: str,
+) -> None:
+    """Report an unavailable look-up when its file holds the id in unreadable text."""
+
+    record = {identifier_field: record_id, "label": "Café", "as_of": "2026-07-31"}
+    (tmp_path / filename).write_bytes(json.dumps([record], ensure_ascii=False).encode("latin-1"))
+
+    with pytest.raises(ToolUnavailableError) as raised:
+        lookup(record_id, fixtures_dir=tmp_path)
+
+    assert tool_failure_details(raised.value) == ("unavailable", "tool_unavailable")
+
+
+def test_get_subscription_missing_id_raises_record_not_found_error(tmp_path: Path) -> None:
+    """Name the missing record and keep the error catchable as ValueError."""
+
+    (tmp_path / "subscriptions.json").write_text(
+        json.dumps([{"customer_id": "cus_other", "as_of": "2026-07-31"}]), encoding="utf-8",
+    )
+
+    with pytest.raises(ToolRecordNotFoundError, match="subscription not found") as raised:
+        get_subscription("cus_acme", fixtures_dir=tmp_path)
+
+    assert isinstance(raised.value, ValueError)
+
+
+def test_get_subscription_empty_fixture_raises_record_not_found_error(tmp_path: Path) -> None:
+    """Report a missing record when the fixture holds an empty list.
 
     Args:
         tmp_path: Pytest-managed directory holding the empty fixture file.
@@ -270,7 +308,7 @@ def test_get_subscription_empty_fixture_raises_value_error(tmp_path: Path) -> No
 
     (tmp_path / "subscriptions.json").write_text("[]", encoding="utf-8")
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ToolRecordNotFoundError):
         get_subscription("cus_acme", fixtures_dir=tmp_path)
 
 
@@ -566,13 +604,21 @@ def test_tool_evidence_join_requires_exactly_one_record(tmp_path: Path, count: i
     assert str(raised.value) == f"fixture join for 'get_invoice' with invoice_id='invoice-test' returned {count} records"
 
 
-@pytest.mark.parametrize("content", [None, "not JSON"])
-def test_tool_evidence_unreadable_fixture_refuses(tmp_path: Path, content: str | None) -> None:
-    """Name the fixture path when its file is absent or malformed."""
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,
+        b"not JSON",
+        json.dumps([{"invoice_id": "test", "label": "Café"}], ensure_ascii=False).encode("latin-1"),
+    ],
+    ids=["missing-file", "invalid-json", "non-utf8"],
+)
+def test_tool_evidence_unreadable_fixture_refuses(tmp_path: Path, content: bytes | None) -> None:
+    """Name the fixture path when its file is missing, invalid JSON, or unreadable as UTF-8."""
 
     path = tmp_path / "invoices.json"
     if content is not None:
-        path.write_text(content)
+        path.write_bytes(content)
     with pytest.raises(ValueError) as raised:
         resolve_tool_evidence([TraceToolCall(name="get_invoice", args={"invoice_id": "test"})], fixtures_dir=tmp_path)
     assert str(raised.value) == f"cannot read tool fixture: {path}"
