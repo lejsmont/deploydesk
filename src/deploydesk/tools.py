@@ -125,7 +125,7 @@ class ToolError(Exception):
 
 # why: Callers that catch ValueError for a missing record can keep doing so.
 class ToolRecordNotFoundError(ToolError, ValueError):
-    """Raised when a fixture has no record for the requested id or holds no records."""
+    """Raised when a fixture has no record for the requested id or holds an empty list."""
 
 
 class ToolUnavailableError(ToolError):
@@ -151,8 +151,8 @@ def tool_failure_details(error: Exception) -> tuple[LookUpFailure, EscalationRea
         error: Exception raised by a read-only tool or its backing source.
 
     Returns:
-        The outcome and handoff reason shared with the MCP tool response.
-        Only ``ToolRecordNotFoundError`` reports a missing record.
+        The look-up outcome and the handoff reason. The MCP server's tool error sends only the
+        reason. Only ``ToolRecordNotFoundError`` reports a missing record.
     """
 
     if isinstance(error, TimeoutError):
@@ -161,8 +161,8 @@ def tool_failure_details(error: Exception) -> tuple[LookUpFailure, EscalationRea
         return "ambiguous", "tool_ambiguous"
     if isinstance(error, ToolDataStaleError):
         return "stale", "tool_data_stale"
-    # why: A plain ValueError can also come from reading the file, as bytes that aren't UTF-8
-    # did. So only the named error may say that no record has the id.
+    # why: Reading the file can raise a ValueError too: UnicodeDecodeError is one. So only the
+    # named error may say that no record has the id.
     if isinstance(error, ToolRecordNotFoundError):
         return "not_found", "tool_not_found"
     # why: Unknown failures must stop safely without exposing driver or fixture details.
@@ -218,7 +218,7 @@ def get_subscription(
         ToolDataStaleError: If the matching record is more than ``MAX_FIXTURE_AGE_DAYS``
             older than the newest ``as_of`` date in its fixture file.
         ToolUnavailableError: If the fixture cannot be read or lacks a usable ``as_of`` date.
-        ToolRecordNotFoundError: If no subscription has the id, or the file holds no records.
+        ToolRecordNotFoundError: If no subscription has the id, or the file holds an empty list.
     """
 
     return _get_fixture_record(
@@ -248,7 +248,7 @@ def get_invoice(
         ToolDataStaleError: If the matching record is more than ``MAX_FIXTURE_AGE_DAYS``
             older than the newest ``as_of`` date in its fixture file.
         ToolUnavailableError: If the fixture cannot be read or lacks a usable ``as_of`` date.
-        ToolRecordNotFoundError: If no invoice has the id, or the file holds no records.
+        ToolRecordNotFoundError: If no invoice has the id, or the file holds an empty list.
     """
 
     return _get_fixture_record(
@@ -536,7 +536,7 @@ def _get_fixture_record(
         ToolDataStaleError: If the matching record is more than ``MAX_FIXTURE_AGE_DAYS``
             older than the newest ``as_of`` date in the file.
         ToolUnavailableError: If the file or any record's ``as_of`` date is unusable.
-        ToolRecordNotFoundError: If the fixture holds no records or has no matching record.
+        ToolRecordNotFoundError: If the fixture holds an empty list, or no record has the id.
     """
 
     records = _load_records(path)

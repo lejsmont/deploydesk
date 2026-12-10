@@ -4165,3 +4165,25 @@ letters of every alphabet itself. The two still differ on a few letters, such as
 and "ı". A browser check
 plants a question with "plans", "PLAN" and "airplanes", and fails if the page marks them as
 before.
+
+## 2026-12-10 — An account file that can't be read says so
+
+An account file whose bytes weren't UTF-8 made the look-up say that no record had the id, even
+when the file held it. Python's error for such bytes, `UnicodeDecodeError`, is a kind of
+`ValueError`. The file reader didn't catch it. `tool_failure_details` then reported it as a
+missing record, as it did every `ValueError` but `ToolNotAllowedError`.
+
+Now a missing record has an error of its own, `ToolRecordNotFoundError`. It is raised when no
+record has the id, or when the file holds an empty list. Only it reports `not_found`. A timeout, a
+duplicated id and an out-of-date record keep their own outcomes, and any other error reports
+`unavailable`. A file holding `[]` used to read as missing only because `max()` of an empty list
+raises a `ValueError`. The file reader now counts `UnicodeDecodeError` as a file it can't read.
+
+A rule that reads a broad error type as one fact breaks when a new cause raises that type.
+`ToolNotAllowedError` was the first such cause, and it got an exception to the rule. This second
+cause replaced the rule.
+
+The look-ups of all 188 questions in the question sets and recordings had the same outcomes
+before and after. The tests write their own Latin-1 file. A file added to `data/fixtures/` would
+have changed today's data version. No recording would have matched it, so `make demo-data` would
+have stopped.

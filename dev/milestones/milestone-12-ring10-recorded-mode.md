@@ -1420,14 +1420,16 @@ the entries move here.
   - Locked: the look-up reports that the record can't be read. After F12, the question declines,
     with that reason.
   - Found on 2026-12-10: Python's error for bytes that aren't UTF-8 is a kind of `ValueError`.
-    `tool_failure_details` reports every `ValueError` as a missing record.
+    `tool_failure_details` reports every `ValueError` but `ToolNotAllowedError` as a missing
+    record.
   - Decided on 2026-12-10:
-    - a missing record, or a file that holds no records, gets an error of its own. Only that
-      error reports that no record has the id. Any other error reports that the records were
-      unavailable;
-    - the eval, the judge model and the recordings fetch each look-up's record from the same
-      files. When a file's bytes aren't UTF-8, the error from that fetch names the file, as it
-      does for a missing file.
+    - a missing record, or a file that holds an empty list, gets an error of its own. Only that
+      error reports that no record has the id. A timeout, a duplicated id and an out-of-date
+      record keep their own replies. Any other error reports that the records were unavailable;
+    - the eval and the recordings fetch the record of each look-up that succeeded from the same
+      files. So does the judge model, for a saved answer that doesn't hold the record. When a
+      file's bytes aren't UTF-8, the error from that fetch names the file, as it does for a
+      missing file.
   - Pages: Look up the account.
   - Docs: `docs/reference.md`, if it lists the look-up's results.
   - Checked on 2026-12-10: neither needs a change. On Look up the account, the box "The file
