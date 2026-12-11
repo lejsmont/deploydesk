@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import sys
+from collections.abc import Mapping
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -13,6 +14,7 @@ from anthropic import DefaultHttpxClient as AnthropicHTTPClient
 from openai import DefaultHttpxClient as OpenAIHTTPClient
 
 import deploydesk.llm as llm
+from deploydesk.answer import ANSWER_REPLY_SCHEMA
 from deploydesk.config import LLMSettings
 from deploydesk.llm import (
     AnthropicLLMClient,
@@ -912,10 +914,139 @@ def test_installed_model_sdks_accept_the_adapter_request_keywords() -> None:
     from anthropic.resources.messages.messages import Messages
     from openai.resources.chat.completions.completions import Completions
 
-    assert {"model", "max_tokens", "messages", "extra_body"} <= set(
+    assert {"model", "max_tokens", "messages", "extra_body", "output_config"} <= set(
         inspect.signature(Messages.create).parameters
     )
-    assert {"model", "messages", "extra_body"} <= set(inspect.signature(Completions.create).parameters)
+    assert {"model", "messages", "extra_body", "response_format"} <= set(
+        inspect.signature(Completions.create).parameters
+    )
+
+
+@pytest.mark.parametrize("extra_output_config", [None, {"effort": "low"}])
+def test_anthropic_sends_reply_schema_and_keeps_caller_output_settings(
+    monkeypatch: pytest.MonkeyPatch, extra_output_config: dict[str, object] | None,
+) -> None:
+    """Merge the format with any effort setting and leave later calls without a schema alone."""
+
+    sdk = Mock()
+    sdk.messages.create.return_value = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="Reply")],
+        usage=SimpleNamespace(input_tokens=2, output_tokens=1),
+    )
+    monkeypatch.setattr("anthropic.Anthropic", Mock(return_value=sdk))
+    extra_params = {} if extra_output_config is None else {"output_config": extra_output_config}
+    client = AnthropicLLMClient("test-model", api_key="test-key", extra_params=extra_params)
+
+    assert client.generate("With schema", reply_schema=ANSWER_REPLY_SCHEMA) == "Reply"
+    assert client.generate("Without schema") == "Reply"
+
+    constrained, plain = [request.kwargs for request in sdk.messages.create.call_args_list]
+    assert constrained["output_config"] == {
+        **(extra_output_config or {}),
+        "format": {"type": "json_schema", "schema": ANSWER_REPLY_SCHEMA},
+    }
+    assert "output_config" not in (constrained["extra_body"] or {})
+    assert "output_config" not in plain
+    assert plain["extra_body"] == (None if extra_output_config is None else {"output_config": {"effort": "low"}})
+
+
+@pytest.mark.parametrize(("value", "message"), [
+    ({"format": {"type": "json_schema", "schema": {}}}, r"output_config\.format"),
+    ("low", "output_config must be a JSON object"),
+])
+def test_anthropic_rejects_invalid_extra_output_config_before_building_sdk(
+    monkeypatch: pytest.MonkeyPatch, value: object, message: str,
+) -> None:
+    """Refuse an extra format or a value that cannot be merged as a JSON object."""
+
+    sdk = Mock()
+    monkeypatch.setattr("anthropic.Anthropic", sdk)
+    with pytest.raises(ValueError, match=message):
+        AnthropicLLMClient("test-model", api_key="test-key", extra_params={"output_config": value})
+    sdk.assert_not_called()
+
+
+@pytest.mark.parametrize("role", ["judge", "reviewer", "proposer", "summary"])
+def test_anthropic_other_model_roles_keep_their_configured_reply_format(
+    monkeypatch: pytest.MonkeyPatch, role: str,
+) -> None:
+    """Forward the role's existing format when the call supplies no answer schema."""
+
+    sdk = Mock()
+    sdk.messages.create.return_value = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="Reply")],
+        usage=SimpleNamespace(input_tokens=2, output_tokens=1),
+    )
+    monkeypatch.setattr("anthropic.Anthropic", Mock(return_value=sdk))
+    extra_params = {"output_config": {"format": {"type": "json_schema", "schema": {"type": "string"}}}}
+    client = build_llm_client(LLMSettings("anthropic", "test-model", "test-key", None, 700,
+                                          extra_params, role=role))
+
+    assert client.generate("Question") == "Reply"
+    assert "output_config" not in sdk.messages.create.call_args.kwargs
+    assert sdk.messages.create.call_args.kwargs["extra_body"] == extra_params
+
+
+@pytest.mark.parametrize("send_reply_schema", [False, True])
+def test_openai_sends_the_reply_schema_only_when_enabled_and_supplied(
+    monkeypatch: pytest.MonkeyPatch, send_reply_schema: bool,
+) -> None:
+    """Request a strict JSON schema only for an endpoint that opts in and a call that supplies it."""
+
+    sdk = Mock()
+    sdk.chat.completions.create.return_value = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="Reply"))],
+        usage=SimpleNamespace(prompt_tokens=2, completion_tokens=1),
+    )
+    monkeypatch.setattr("openai.OpenAI", Mock(return_value=sdk))
+    client = OpenAILLMClient("test-model", api_key="test-key", output_token_parameter="max_tokens",
+                             send_reply_schema=send_reply_schema)
+
+    assert client.generate("With schema", reply_schema=ANSWER_REPLY_SCHEMA) == "Reply"
+    assert client.generate("Without schema") == "Reply"
+
+    first, plain = [request.kwargs for request in sdk.chat.completions.create.call_args_list]
+    if send_reply_schema:
+        assert first["response_format"] == {
+            "type": "json_schema",
+            "json_schema": {"name": "reply", "strict": True, "schema": ANSWER_REPLY_SCHEMA},
+        }
+    else:
+        assert "response_format" not in first
+    assert "response_format" not in plain
+    assert first["extra_body"] == plain["extra_body"] == {"max_tokens": 700}
+
+
+def test_openai_extra_response_format_is_allowed_only_without_opt_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reserve response_format for the schema only on an endpoint that opts in."""
+
+    sdk = Mock()
+    sdk.chat.completions.create.return_value = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="Reply"))],
+        usage=SimpleNamespace(prompt_tokens=2, completion_tokens=1),
+    )
+    builder = Mock(return_value=sdk)
+    monkeypatch.setattr("openai.OpenAI", builder)
+    extra_params = {"response_format": {"type": "json_object"}}
+    with pytest.raises(ValueError, match="adapter fields: response_format"):
+        OpenAILLMClient("test-model", api_key="test-key", output_token_parameter="max_tokens",
+                        extra_params=extra_params, send_reply_schema=True)
+    builder.assert_not_called()
+
+    client = OpenAILLMClient("test-model", api_key="test-key", output_token_parameter="max_tokens",
+                             extra_params=extra_params)
+    client.generate("Question", reply_schema=ANSWER_REPLY_SCHEMA)
+    assert sdk.chat.completions.create.call_args.kwargs["extra_body"] == {**extra_params, "max_tokens": 700}
+
+
+def test_openai_rejects_a_reply_cap_field_that_would_replace_the_schema() -> None:
+    """Keep the reply cap from replacing the requested schema through extra_body."""
+
+    with pytest.raises(ValueError, match="output token parameter must not replace response_format"):
+        OpenAILLMClient("test-model", api_key="test-key", output_token_parameter="response_format",
+                        send_reply_schema=True)
 
 
 @pytest.mark.parametrize(
@@ -1082,7 +1213,10 @@ def test_registered_provider_builds_without_a_call_site_change(
 
             return LLMUsage()
 
-        def generate(self, _prompt: str) -> str:
+        def generate(
+            self, _prompt: str, *, max_output_tokens: int | None = None,
+            reply_schema: Mapping[str, object] | None = None,
+        ) -> str:
             """Return a fixed answer without a network call."""
 
             return "test provider reply"

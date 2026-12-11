@@ -17,7 +17,7 @@ import re
 import statistics
 import subprocess
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -660,12 +660,16 @@ class LabelBackedLLMClient:
 
         return LLMUsage()
 
-    def generate(self, prompt: str, *, max_output_tokens: int | None = None) -> str:
+    def generate(
+        self, prompt: str, *, max_output_tokens: int | None = None,
+        reply_schema: Mapping[str, object] | None = None,
+    ) -> str:
         """Generate the same JSON answer every time for a given eval prompt.
 
         Args:
             prompt: The answer model's fully assembled prompt.
             max_output_tokens: Accepted for the client contract; this stand-in makes no paid call.
+            reply_schema: Accepted for the client contract. The stand-in returns the same fields.
 
         Returns:
             JSON string matching the ``Answer`` schema.

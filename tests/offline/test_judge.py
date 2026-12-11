@@ -208,9 +208,10 @@ class MockJudgeClient:
 
         return self._usage
 
-    def generate(self, prompt: str) -> str:
-        """Record one prompt and return the next configured response."""
+    def generate(self, prompt: str, **options: object) -> str:
+        """Record one prompt and return the next reply after checking for answer-only fields."""
 
+        assert "reply_schema" not in options
         self.prompts.append(prompt)
         self._usage = LLMUsage(
             input_tokens=self._usage.input_tokens + self._input_tokens,

@@ -26,9 +26,11 @@ from deploydesk.config import (
 # why: Provider stop and refusal codes are short; recheck real code lengths before raising this
 # limit that keeps response text out of saved artifacts.
 MAX_SAFE_PROVIDER_LABEL_CHARS = 64
-# why: SDK extra_body values override named arguments, so these fields must remain tied to the
-# configured model, assembled prompt, and recorded reply cap.
+# why: SDK extra_body overrides named arguments. Anthropic merges its output_config separately
+# so extra settings can still supply effort while the adapter sets the reply format.
 ANTHROPIC_ADAPTER_FIELDS = frozenset({"model", "max_tokens", "messages"})
+# why: OpenAI-format endpoints name their reply cap. Only an endpoint that opts in reserves
+# response_format, so other endpoints can still set it in extra_body.
 OPENAI_ADAPTER_FIELDS = frozenset({"model", "messages"})
 
 
@@ -95,12 +97,16 @@ class LLMClient(Protocol):
 
         ...
 
-    def generate(self, prompt: str, *, max_output_tokens: int | None = None) -> str:
+    def generate(
+        self, prompt: str, *, max_output_tokens: int | None = None,
+        reply_schema: Mapping[str, object] | None = None,
+    ) -> str:
         """Generate raw model output for a prompt.
 
         Args:
             prompt: Fully assembled prompt containing instructions and context.
             max_output_tokens: Reply limit for this call only; None keeps the client default.
+            reply_schema: JSON schema to request from a compatible provider, or None.
 
         Returns:
             Raw model response text.
@@ -123,9 +129,12 @@ class AnthropicLLMClient:
         extra_params: Additional JSON request values sent in the SDK request body.
         timeouts: Optional shared network limits; otherwise read from the environment.
         require_finished_reply: Reject replies unless the provider reports a completed turn.
+        reserve_reply_format: Keep extra settings from supplying the answer model's reply format.
 
     Raises:
         RuntimeError: If the required anthropic package is unavailable.
+        ValueError: If extra parameters replace adapter fields or give invalid output_config
+            while the reply format is reserved.
 
     Assumes:
         The runtime dependencies are installed and credentials are configured.
@@ -142,12 +151,16 @@ class AnthropicLLMClient:
         extra_params: Mapping[str, object] | None = None,
         timeouts: LLMTimeoutSettings | None = None,
         require_finished_reply: bool = False,
+        *,
+        reserve_reply_format: bool = True,
     ) -> None:
         configured_extra_params = _configured_extra_params(
             extra_params,
             provider="Anthropic",
             adapter_fields=ANTHROPIC_ADAPTER_FIELDS,
         )
+        if reserve_reply_format:
+            _anthropic_output_config(configured_extra_params.get("output_config", {}))
         load_local_env()
         try:
             from anthropic import Anthropic, DefaultHttpxClient
@@ -204,12 +217,16 @@ class AnthropicLLMClient:
             raise RuntimeError(self._usage_error)
         return LLMUsage(input_tokens=self._input_tokens, output_tokens=self._output_tokens)
 
-    def generate(self, prompt: str, *, max_output_tokens: int | None = None) -> str:
+    def generate(
+        self, prompt: str, *, max_output_tokens: int | None = None,
+        reply_schema: Mapping[str, object] | None = None,
+    ) -> str:
         """Generate raw text from the configured Anthropic model.
 
         Args:
             prompt: Fully assembled prompt containing instructions and context.
             max_output_tokens: Reply room for this call only; None keeps the default.
+            reply_schema: JSON schema sent with this request when supplied.
 
         Returns:
             Text content returned by the model.
@@ -219,17 +236,27 @@ class AnthropicLLMClient:
             RuntimeError: If the provider call fails, returns no readable text, or
                 omits valid input/output token usage. Also raised for an unfinished turn
                 when require_finished_reply is enabled.
+            ValueError: If extra output_config cannot be merged with a reply schema.
         """
 
         if self._usage_error is not None:
             raise RuntimeError(self._usage_error)
-        extra_body = dict(self._extra_params) or None
+        extra_body = dict(self._extra_params)
+        reply_options: dict[str, object] = {}
+        if reply_schema is not None:
+            # why: The SDK would replace the whole output_config if extra_body still had it.
+            output_config = _anthropic_output_config(extra_body.pop("output_config", {}))
+            reply_options["output_config"] = {
+                **output_config,
+                "format": {"type": "json_schema", "schema": dict(reply_schema)},
+            }
         # why: Vendor settings have no shared SDK keyword list; extra_body preserves them as JSON.
         response = self._client.messages.create(
             model=self._model,
             max_tokens=self._max_output_tokens if max_output_tokens is None else max_output_tokens,
             messages=[{"role": "user", "content": prompt}],
-            extra_body=cast(Any, extra_body),
+            extra_body=cast(Any, extra_body or None),
+            **cast(Any, reply_options),
         )
         self._record_usage(getattr(response, "usage", None))
         stop_reason = _safe_provider_label(getattr(response, "stop_reason", None))
@@ -295,9 +322,11 @@ class OpenAILLMClient:
         output_token_parameter: Provider request field that receives the reply limit.
         extra_params: Additional JSON request values sent in the SDK request body.
         timeouts: Optional shared network limits; otherwise read from the environment.
+        send_reply_schema: Send the reply schema when the caller provides one.
 
     Raises:
         RuntimeError: If the required openai package is unavailable.
+        ValueError: If the reply cap or extra parameters would replace adapter fields.
 
     Assumes:
         Compatible providers use the chat-completions request and usage fields.
@@ -316,16 +345,22 @@ class OpenAILLMClient:
         timeouts: LLMTimeoutSettings | None = None,
         *,
         output_token_parameter: str,
+        send_reply_schema: bool = False,
     ) -> None:
         configured_output_token_parameter = output_token_parameter.strip()
         if not configured_output_token_parameter:
             raise ValueError("OpenAI output token parameter must not be blank")
         if configured_output_token_parameter in {"model", "messages"}:
             raise ValueError("OpenAI output token parameter must not replace model or messages")
+        adapter_fields = OPENAI_ADAPTER_FIELDS | {configured_output_token_parameter}
+        if send_reply_schema:
+            if configured_output_token_parameter == "response_format":
+                raise ValueError("OpenAI output token parameter must not replace response_format")
+            adapter_fields |= {"response_format"}
         configured_extra_params = _configured_extra_params(
             extra_params,
             provider="OpenAI",
-            adapter_fields=OPENAI_ADAPTER_FIELDS | {configured_output_token_parameter},
+            adapter_fields=adapter_fields,
         )
         load_local_env()
         try:
@@ -351,6 +386,7 @@ class OpenAILLMClient:
         self._client = OpenAI(**cast(Any, client_kwargs))
         self._max_output_tokens = max_output_tokens
         self._output_token_parameter = configured_output_token_parameter
+        self._send_reply_schema = send_reply_schema
         self._extra_params = configured_extra_params
         self._input_tokens = 0
         self._output_tokens = 0
@@ -382,12 +418,16 @@ class OpenAILLMClient:
             raise RuntimeError(self._usage_error)
         return LLMUsage(input_tokens=self._input_tokens, output_tokens=self._output_tokens)
 
-    def generate(self, prompt: str, *, max_output_tokens: int | None = None) -> str:
+    def generate(
+        self, prompt: str, *, max_output_tokens: int | None = None,
+        reply_schema: Mapping[str, object] | None = None,
+    ) -> str:
         """Generate raw text from one OpenAI-format chat-completions request.
 
         Args:
             prompt: Fully assembled prompt containing instructions and context.
             max_output_tokens: Reply room for this call only; None keeps the default.
+            reply_schema: JSON schema sent when this endpoint has opted in.
 
         Returns:
             Text content returned by the model.
@@ -404,12 +444,19 @@ class OpenAILLMClient:
         extra_body[self._output_token_parameter] = (
             self._max_output_tokens if max_output_tokens is None else max_output_tokens
         )
+        reply_options: dict[str, object] = {}
+        if self._send_reply_schema and reply_schema is not None:
+            reply_options["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "reply", "strict": True, "schema": dict(reply_schema)},
+            }
         # why: Compatible endpoints name reply caps and reasoning settings differently, but the
         # SDK rejects those provider fields as Python keywords.
         response = self._client.chat.completions.create(
             model=self._model,
             messages=[{"role": "user", "content": prompt}],
             extra_body=cast(Any, extra_body),
+            **cast(Any, reply_options),
         )
         self._record_usage(getattr(response, "usage", None))
         choices = getattr(response, "choices", ())
@@ -495,7 +542,7 @@ def build_llm_client(settings: LLMSettings) -> LLMClient:
 
 
 def _build_anthropic_client(settings: LLMSettings) -> LLMClient:
-    """Build the Anthropic adapter from the complete run-time settings."""
+    """Build an Anthropic adapter. Reserve the reply format for answer-model calls."""
 
     return AnthropicLLMClient(
         model=settings.model,
@@ -503,11 +550,12 @@ def _build_anthropic_client(settings: LLMSettings) -> LLMClient:
         base_url=settings.base_url,
         max_output_tokens=settings.max_output_tokens,
         extra_params=settings.extra_params,
+        reserve_reply_format=settings.role == "answerer",
     )
 
 
 def _build_openai_client(settings: LLMSettings) -> LLMClient:
-    """Build the OpenAI-format adapter from the complete run-time settings."""
+    """Build the OpenAI-format adapter with the endpoint's reply schema setting."""
 
     return OpenAILLMClient(
         model=settings.model,
@@ -516,6 +564,7 @@ def _build_openai_client(settings: LLMSettings) -> LLMClient:
         max_output_tokens=settings.max_output_tokens,
         output_token_parameter=_openai_output_token_parameter(settings),
         extra_params=settings.extra_params,
+        send_reply_schema=settings.send_reply_schema,
     )
 
 
@@ -526,10 +575,21 @@ def _openai_output_token_parameter(settings: LLMSettings) -> str:
         return settings.output_token_parameter
     variable_name = {
         "answerer": "LLM_OUTPUT_TOKEN_PARAMETER",
+        "summary": "LLM_OUTPUT_TOKEN_PARAMETER",
         "judge": "JUDGE_OUTPUT_TOKEN_PARAMETER",
         "reviewer": "REVIEWER_OUTPUT_TOKEN_PARAMETER",
     }[settings.role]
     raise ValueError(f"{variable_name} is required for the openai provider")
+
+
+def _anthropic_output_config(value: object) -> dict[str, object]:
+    """Read extra Anthropic output settings that can share a request with the reply format."""
+
+    if not isinstance(value, dict):
+        raise ValueError("Anthropic extra parameter output_config must be a JSON object")
+    if "format" in value:
+        raise ValueError("Anthropic extra parameters must not replace adapter fields: output_config.format")
+    return value
 
 
 def _configured_extra_params(
@@ -549,7 +609,7 @@ def _configured_extra_params(
         A copy of the optional provider JSON safe to send through ``extra_body``.
 
     Raises:
-        ValueError: If extra JSON tries to replace the model, prompt, or reply cap.
+        ValueError: If extra JSON tries to replace a field set by the adapter.
     """
 
     configured = dict(extra_params or {})

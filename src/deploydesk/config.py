@@ -194,8 +194,10 @@ class LLMSettings:
         output_token_parameter: Optional provider request field that receives the
             reply cap for an OpenAI-format endpoint.
         extra_params: JSON-object values sent to the provider request, except fields
-            that would replace the configured model, prompt, or reply cap.
-        role: Whether this client writes answers, judge verdicts, answer reviews, or prompt edits.
+            that would replace fields the adapter sets.
+        role: Whether this client writes answers, judge verdicts, answer reviews, prompt edits,
+            or chunk summaries.
+        send_reply_schema: Whether an OpenAI-format endpoint accepts a reply schema.
 
     Assumes:
         The provider builder owns its request format; this value object does not
@@ -208,8 +210,9 @@ class LLMSettings:
     base_url: str | None
     max_output_tokens: int
     extra_params: Mapping[str, object]
-    role: Literal["answerer", "judge", "reviewer", "proposer"] = "answerer"
+    role: Literal["answerer", "judge", "reviewer", "proposer", "summary"] = "answerer"
     output_token_parameter: str | None = None
+    send_reply_schema: bool = False
 
 
 def project_root_from(module_file: Path) -> Path:
@@ -423,20 +426,23 @@ def configured_llm_api_key(*, provider: str = DEFAULT_LLM_PROVIDER) -> str:
     raise ValueError("LLM_API_KEY or ANTHROPIC_API_KEY is required for live LLM calls")
 
 
-def configured_answerer_llm_settings(*, model_override: str | None = None) -> LLMSettings:
+def configured_answerer_llm_settings(
+    *, model_override: str | None = None, role: Literal["answerer", "summary"] = "answerer",
+) -> LLMSettings:
     """Return all answer-model settings from the environment.
 
     Args:
         model_override: Optional CLI-supplied model id that takes precedence over
             ``DEPLOYDESK_LLM_MODEL`` for this process.
+        role: Chunk summaries share the answer model's credentials and ignore LLM_JSON_SCHEMA.
 
     Returns:
         One complete answerer client configuration with optional provider values
-        left as ``None`` or an empty object when they were not set.
+        set to their defaults when they were not set.
 
     Raises:
-        ValueError: If the selected model, key, reply limit, or extra-parameter
-            JSON is invalid.
+        ValueError: If the selected model, key, reply limit, extra-parameter JSON,
+            or LLM_JSON_SCHEMA value is invalid.
 
     Assumes:
         An unset provider keeps the existing Anthropic request format and key
@@ -445,6 +451,9 @@ def configured_answerer_llm_settings(*, model_override: str | None = None) -> LL
 
     model = _configured_model("DEPLOYDESK_LLM_MODEL", override=model_override)
     provider = configured_answerer_llm_provider()
+    schema_setting = os.environ.get("LLM_JSON_SCHEMA", "").strip().lower() if role == "answerer" else ""
+    if schema_setting not in {"", "true", "false"}:
+        raise ValueError("LLM_JSON_SCHEMA must be true or false")
     return LLMSettings(
         provider=provider,
         model=model,
@@ -456,6 +465,8 @@ def configured_answerer_llm_settings(*, model_override: str | None = None) -> LL
         ),
         output_token_parameter=_configured_optional_text("LLM_OUTPUT_TOKEN_PARAMETER"),
         extra_params=_configured_json_object("LLM_EXTRA_PARAMS"),
+        role=role,
+        send_reply_schema=schema_setting == "true",
     )
 
 

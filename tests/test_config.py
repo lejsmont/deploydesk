@@ -8,6 +8,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -41,6 +42,7 @@ from deploydesk.config import (
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
+from deploydesk.llm import build_llm_client
 
 
 def test_answer_limit_settings_default() -> None:
@@ -214,7 +216,7 @@ def test_isolate_runtime_environment_clears_credentials(
     tmp_path: Path,
     requires_database_url: bool,
 ) -> None:
-    """Clear LLM credentials and keep entry points from reloading the developer env file.
+    """Clear local credentials and schema settings even when a test keeps its database URL.
 
     Args:
         monkeypatch: Pytest fixture for synthetic runtime settings.
@@ -225,6 +227,7 @@ def test_isolate_runtime_environment_clears_credentials(
     credential_names = ("LLM_API_KEY", "ANTHROPIC_API_KEY")
     for variable_name in credential_names:
         monkeypatch.setenv(variable_name, "synthetic-test-value")
+    monkeypatch.setenv("LLM_JSON_SCHEMA", "yes")
     monkeypatch.setenv("DATABASE_URL", "synthetic-test-value")
     request = SimpleNamespace(
         node=SimpleNamespace(
@@ -244,6 +247,7 @@ def test_isolate_runtime_environment_clears_credentials(
         remaining_database_names = {"DATABASE_URL"} if "DATABASE_URL" in os.environ else set()
 
         assert remaining_credential_names == set()
+        assert "LLM_JSON_SCHEMA" not in os.environ
         assert remaining_database_names == ({"DATABASE_URL"} if requires_database_url else set())
         assert load_local_env() == set()
     finally:
@@ -531,6 +535,7 @@ def test_answerer_settings_preserve_the_legacy_anthropic_defaults(
         "LLM_MAX_OUTPUT_TOKENS",
         "LLM_OUTPUT_TOKEN_PARAMETER",
         "LLM_EXTRA_PARAMS",
+        "LLM_JSON_SCHEMA",
         "LLM_API_KEY",
     ):
         monkeypatch.delenv(variable_name, raising=False)
@@ -545,6 +550,57 @@ def test_answerer_settings_preserve_the_legacy_anthropic_defaults(
         max_output_tokens=700,
         extra_params={},
     )
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    (None, False), ("", False), ("false", False), (" TRUE ", True),
+])
+def test_answerer_reply_schema_setting_reaches_the_openai_client(
+    monkeypatch: pytest.MonkeyPatch, value: str | None, expected: bool,
+) -> None:
+    """Use the opt-in only after reading an explicit true value for the answer model."""
+
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "answer-test")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("LLM_OUTPUT_TOKEN_PARAMETER", "max_tokens")
+    if value is None:
+        monkeypatch.delenv("LLM_JSON_SCHEMA", raising=False)
+    else:
+        monkeypatch.setenv("LLM_JSON_SCHEMA", value)
+    adapter = Mock()
+    monkeypatch.setattr("deploydesk.llm.OpenAILLMClient", adapter)
+
+    settings = configured_answerer_llm_settings()
+    assert settings.send_reply_schema is expected
+    assert build_llm_client(settings) is adapter.return_value
+    assert adapter.call_args.kwargs["send_reply_schema"] is expected
+
+
+def test_answerer_reply_schema_setting_rejects_non_boolean_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reject other spellings and name the accepted values without echoing the setting."""
+
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "answer-test")
+    monkeypatch.setenv("LLM_JSON_SCHEMA", "yes")
+    with pytest.raises(ValueError, match="LLM_JSON_SCHEMA must be true or false"):
+        configured_answerer_llm_settings()
+
+
+def test_judge_and_answer_review_settings_ignore_answerer_schema_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep the answer-model opt-in out of the other model configurations."""
+
+    monkeypatch.setenv("LLM_JSON_SCHEMA", "true")
+    monkeypatch.setenv("JUDGE_MODEL", "judge-test")
+    monkeypatch.setenv("JUDGE_API_KEY", "judge-key")
+    monkeypatch.setenv("REVIEWER_MODEL", "review-test")
+    monkeypatch.setenv("REVIEWER_API_KEY", "review-key")
+
+    assert configured_judge_llm_settings().send_reply_schema is False
+    review = configured_reviewer_llm_settings()
+    assert review is not None
+    assert review.send_reply_schema is False
 
 
 def test_answerer_rejects_the_legacy_anthropic_key_for_another_provider(

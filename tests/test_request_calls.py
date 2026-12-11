@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from deploydesk.answer import answer_with_trace
+from deploydesk.answer import ANSWER_REPLY_SCHEMA, answer_with_trace
 from deploydesk.llm import LLMUsage
 from deploydesk.request_calls import RequestCalls
 from deploydesk.retrieve import Chunk
@@ -32,6 +32,20 @@ def test_request_calls_unrecognized_usage_is_counted_as_unknown(usage: object) -
     assert totals.input_tokens == totals.output_tokens == 0
 
 
+def test_request_calls_forwards_only_supplied_generation_options() -> None:
+    """Pass the schema on the draft call and omit the keyword on the review call."""
+
+    client = Mock(usage=LLMUsage())
+    client.generate.return_value = "synthetic reply"
+    calls = RequestCalls()
+    assert calls.generate(client, "draft prompt", "draft", reply_schema=ANSWER_REPLY_SCHEMA) == "synthetic reply"
+    client.generate.assert_called_once_with("draft prompt", reply_schema=ANSWER_REPLY_SCHEMA)
+
+    client.generate.reset_mock()
+    assert calls.generate(client, "review prompt", "review") == "synthetic reply"
+    client.generate.assert_called_once_with("review prompt")
+
+
 class CountingClient:
     """Return supplied responses and report paid tokens on every application call."""
 
@@ -48,7 +62,7 @@ class CountingClient:
 
         return LLMUsage(input_tokens=len(self.prompts) * 10, output_tokens=len(self.prompts) * 3)
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, **_options: object) -> str:
         """Record one application call, representing two HTTP attempts, then reply."""
 
         self.prompts.append(prompt)
@@ -162,8 +176,8 @@ def test_graph_deadline_stops_before_call_through_terminal_abstain(
 
     original = client.generate
 
-    def slow_draft(prompt: str) -> str:
-        result = original(prompt)
+    def slow_draft(prompt: str, **options: object) -> str:
+        result = original(prompt, **options)
         now[0] = 91.0
         return result
 
@@ -190,8 +204,8 @@ def test_repairs_and_injected_review_share_deadline_and_counts(
     client = CountingClient(["invalid", _reply("absent"), _reply("policy::part"), "accept"])
     generate = client.generate
 
-    def timed_generate(prompt: str) -> str:
-        response = generate(prompt)
+    def timed_generate(prompt: str, **options: object) -> str:
+        response = generate(prompt, **options)
         now[0] += 20.0
         return response
 

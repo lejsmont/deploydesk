@@ -210,11 +210,31 @@ LOOK_UP_FAILURE_REPLIES: dict[LookUpFailure, str] = {
 }
 PROMPT_BOUNDARY_MARKERS = ANSWER_SECTION_MARKERS
 REVISION_BOUNDARY_MARKERS = ANSWER_PROMPT_MARKERS
-# why: Both draft prompts request the same Answer fields, which must change together.
+# why: The draft and revision prompts must ask for the same fields as ANSWER_REPLY_SCHEMA.
 ANSWER_JSON_SHAPE = (
     '{"text": str, "citations": [{"doc_id": str, "chunk_id": str}], '
     '"needs_escalation": bool}'
 )
+# why: Keep these fields in step with ANSWER_JSON_SHAPE. The Anthropic API cannot enforce
+# minLength, so the reply check still checks for empty text.
+ANSWER_REPLY_SCHEMA: dict[str, object] = {
+    "type": "object",
+    "properties": {
+        "text": {"type": "string"},
+        "citations": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"doc_id": {"type": "string"}, "chunk_id": {"type": "string"}},
+                "required": ["doc_id", "chunk_id"],
+                "additionalProperties": False,
+            },
+        },
+        "needs_escalation": {"type": "boolean"},
+    },
+    "required": ["text", "citations", "needs_escalation"],
+    "additionalProperties": False,
+}
 PLAN_CONTEXT_PATTERN = re.compile(
     r"\b(?:(?:their|the customer's)\s+)?(?:current|existing)\s+plan\b"
     r"|\btheir\s+plan\b"
@@ -1074,7 +1094,7 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
         raise RuntimeError("LLM client was not initialized for a request that required generation")
     events = state.get("step_events")
     try:
-        raw_response = state["calls"].generate(client, prompt, "draft")
+        raw_response = state["calls"].generate(client, prompt, "draft", reply_schema=ANSWER_REPLY_SCHEMA)
     except RequestDeadlineExceeded:
         if events is not None:
             events.result.draft = DraftIssue(issue="no_time_left")
@@ -1457,8 +1477,12 @@ def _validate_generated_answer(
         try:
             # why: The prompt snapshots track the ordinary and larger-reply calls separately.
             response = (
-                calls.generate(client, retry_prompt, "repair") if larger_reply_limit is None
-                else calls.generate(client, retry_prompt, "repair", max_output_tokens=larger_reply_limit)
+                calls.generate(client, retry_prompt, "repair", reply_schema=ANSWER_REPLY_SCHEMA)
+                if larger_reply_limit is None
+                else calls.generate(
+                    client, retry_prompt, "repair", max_output_tokens=larger_reply_limit,
+                    reply_schema=ANSWER_REPLY_SCHEMA,
+                )
             )
         except RequestDeadlineExceeded:
             if events is not None:

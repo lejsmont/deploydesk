@@ -1092,7 +1092,7 @@ def test_finished_steps_count_each_model_calls_tokens_in_order() -> None:
     ])
     client = Mock(usage=LLMUsage(100, 10))
 
-    def generate(_prompt: str) -> str:
+    def generate(_prompt: str, **_options: object) -> str:
         reply, client.usage = next(replies)
         return reply
 

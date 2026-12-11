@@ -54,7 +54,7 @@ CALL_SITES: dict[tuple[str, str, str], tuple[int, frozenset[str]]] = {
     ("src/deploydesk/llm.py", "generate", "self._client.chat.completions.create"):
         (1, ALL_BUILDERS),
     ("src/deploydesk/request_calls.py", "generate", "client.generate"):
-        (2, frozenset({"answer.draft", "answer.revision", "answer.repair", "reviewer"})),
+        (1, frozenset({"answer.draft", "answer.revision", "answer.repair", "reviewer"})),
     ("src/deploydesk/reviewer.py", "review_answer", "calls.generate"):
         (1, frozenset({"reviewer"})),
 }

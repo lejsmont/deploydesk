@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from io import StringIO
 from pathlib import Path
 from stat import S_IMODE
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -623,7 +624,7 @@ def test_summary_command_hides_arbitrary_provider_error_text(
         max_output_tokens=700,
         extra_params={},
     )
-    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda **_options: settings)
     monkeypatch.setattr(summary_module, "build_llm_client", lambda _settings: FailingProviderClient())
     output, error = StringIO(), StringIO()
 
@@ -679,7 +680,7 @@ def test_summary_command_hides_unexpected_client_setup_error_text(
         max_output_tokens=700,
         extra_params={},
     )
-    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda **_options: settings)
     monkeypatch.setattr(summary_module, "build_llm_client", fail_client_setup)
     output, error = StringIO(), StringIO()
 
@@ -1028,7 +1029,7 @@ def test_summary_command_prints_completed_file(tmp_path: Path, monkeypatch: pyte
     client = _RecordingSummaryClient()
     settings = LLMSettings(provider="anthropic", model="stand-in", api_key="test-key",
                            base_url=None, max_output_tokens=2000, extra_params={})
-    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda **_options: settings)
     monkeypatch.setattr(summary_module, "build_llm_client", lambda configured: client)
     output, error = StringIO(), StringIO()
     path = tmp_path / "summary.jsonl"
@@ -1053,6 +1054,37 @@ def test_summary_command_prints_completed_file(tmp_path: Path, monkeypatch: pyte
     assert len(load_chunk_summary_file(path).summaries) == 2
 
 
+@pytest.mark.parametrize("schema_setting", ["true", "yes"])
+def test_summary_writer_keeps_its_request_format_with_an_answer_schema_setting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, schema_setting: str,
+) -> None:
+    """Ignore the answer-only setting and keep the summary writer's extra response format."""
+
+    corpus = tmp_path / "corpus"
+    _write_test_corpus(corpus)
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "summary-test")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("LLM_OUTPUT_TOKEN_PARAMETER", "max_tokens")
+    monkeypatch.setenv("LLM_JSON_SCHEMA", schema_setting)
+    monkeypatch.setenv("LLM_EXTRA_PARAMS", '{"response_format":{"type":"json_object"}}')
+    sdk = Mock()
+    sdk.chat.completions.create.return_value = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="A concise billing summary."))],
+        usage=SimpleNamespace(prompt_tokens=2, completion_tokens=1),
+    )
+    monkeypatch.setattr("openai.OpenAI", Mock(return_value=sdk))
+
+    output = tmp_path / "summaries.jsonl"
+    write_model_chunk_summaries(corpus_dir=corpus, output_path=output, paid_api_confirmed=True)
+
+    calls = sdk.chat.completions.create.call_args_list
+    assert len(calls) == len(load_chunk_summary_file(output).summaries) == 2
+    for request in calls:
+        assert "response_format" not in request.kwargs
+        assert request.kwargs["extra_body"]["response_format"] == {"type": "json_object"}
+
+
 def _use_summary_client(
     monkeypatch: pytest.MonkeyPatch,
     client: _RecordingSummaryClient | _ScriptedSummaryClient | Mock,
@@ -1063,7 +1095,7 @@ def _use_summary_client(
         provider="anthropic", model="stand-in", api_key="test-key", base_url=None,
         max_output_tokens=700, extra_params={},
     )
-    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda **_options: settings)
     monkeypatch.setattr(summary_module, "configured_llm_model", lambda: settings.model)
     monkeypatch.setattr(summary_module, "build_llm_client", lambda _settings: client)
 

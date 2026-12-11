@@ -6,8 +6,9 @@ requests must serialize calls if their usage counters are shared too.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from time import monotonic
+from typing import TypedDict
 
 from deploydesk.config import (
     LLMTimeoutSettings,
@@ -21,6 +22,13 @@ from deploydesk.schema import ModelCallClass, ModelCallTotals
 
 class RequestDeadlineExceeded(RuntimeError):
     """No model call can start with its configured allowance before the request deadline."""
+
+
+class _GenerateOptions(TypedDict, total=False):
+    """Name the adapter keywords to forward when the caller supplied them."""
+
+    max_output_tokens: int
+    reply_schema: Mapping[str, object]
 
 
 class RequestCalls:
@@ -62,7 +70,7 @@ class RequestCalls:
 
     def generate(
         self, client: LLMClient, prompt: str, kind: ModelCallClass,
-        *, max_output_tokens: int | None = None,
+        *, max_output_tokens: int | None = None, reply_schema: Mapping[str, object] | None = None,
     ) -> str:
         """Call a model and record count and usage even when parsing or transport fails.
 
@@ -71,6 +79,7 @@ class RequestCalls:
             prompt: Complete caller-owned prompt, never retained here.
             kind: Draft, repair, or review purpose.
             max_output_tokens: Optional larger reply limit, counted when the call starts.
+            reply_schema: Optional JSON schema for this reply.
 
         Returns:
             Raw model response text.
@@ -98,11 +107,13 @@ class RequestCalls:
                 self.expanded_reply_used = True
         failed = True
         try:
-            # why: Ordinary calls retain compatibility with existing text-only clients.
-            response = (
-                client.generate(prompt) if max_output_tokens is None
-                else client.generate(prompt, max_output_tokens=max_output_tokens)
-            )
+            # why: Answer review can still use a text-only client when neither option is needed.
+            options: _GenerateOptions = {}
+            if max_output_tokens is not None:
+                options["max_output_tokens"] = max_output_tokens
+            if reply_schema is not None:
+                options["reply_schema"] = reply_schema
+            response = client.generate(prompt, **options)
             failed = False
             return response
         finally:

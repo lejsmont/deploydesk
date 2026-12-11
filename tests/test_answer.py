@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock
@@ -16,9 +17,10 @@ import deploydesk.answer as answer_module
 from deploydesk.answer import answer_with_trace, baseline_extract, terminates_at_gate
 from deploydesk.config import AnswerLimits, suppress_chroma_telemetry_logging
 from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CORPUS_DIR, ingest_corpus
+from deploydesk.llm import LLMTruncationError, LLMUsage
 from deploydesk.offline.eval import load_cases
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace, DraftIssue, Proposal
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation, DraftIssue, Proposal
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     ToolCall,
@@ -107,7 +109,7 @@ def test_answer_with_trace_invokes_compiled_graph_and_llm_client_for_product_pat
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert product answering uses the LLM client rather than extraction.
+    """Run the graph through one successful draft call with the reply schema.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
@@ -152,6 +154,7 @@ def test_answer_with_trace_invokes_compiled_graph_and_llm_client_for_product_pat
     ).answer
 
     client.generate.assert_called_once()
+    assert client.generate.call_args.kwargs == {"reply_schema": answer_module.ANSWER_REPLY_SCHEMA}
     assert len(graph_inputs) == 1
     assert graph_inputs[0]["question"] == "Can I get a refund after 40 days on a renewal?"
     assert graph_inputs[0]["trace"] is None
@@ -166,6 +169,81 @@ def test_answer_with_trace_invokes_compiled_graph_and_llm_client_for_product_pat
     assert answer.needs_escalation is False
     assert answer.citations[0].doc_id == "refunds-policy.md"
     assert "Renewals are not refundable" in answer.text
+
+
+def test_reply_schema_matches_the_prompt_and_provider_constraints() -> None:
+    """Keep the provider schema in step with the prompt and the parsed answer fields."""
+
+    schema = answer_module.ANSWER_REPLY_SCHEMA
+    answer_fields = [name for name in Answer.model_fields if name != "proposal_id"]
+    citation_fields = list(Citation.model_fields)
+    properties = schema["properties"]
+    citation = properties["citations"]["items"]
+    assert list(properties) == schema["required"] == answer_fields
+    assert list(citation["properties"]) == citation["required"] == citation_fields
+    assert schema["type"] == citation["type"] == "object"
+    assert properties["text"] == {"type": "string"}
+    assert properties["citations"]["type"] == "array"
+    assert properties["needs_escalation"] == {"type": "boolean"}
+    assert citation["properties"] == {name: {"type": "string"} for name in citation_fields}
+    assert re.findall(r'"(\w+)":', answer_module.ANSWER_JSON_SHAPE) == [
+        "text", "citations", *citation_fields, "needs_escalation",
+    ]
+
+    def check_constraints(value: object) -> None:
+        if isinstance(value, dict):
+            assert {"minLength", "maxLength", "minimum", "maximum", "multipleOf"}.isdisjoint(value)
+            if value.get("type") == "object":
+                assert value["additionalProperties"] is False
+            for child in value.values():
+                check_constraints(child)
+        elif isinstance(value, list):
+            for child in value:
+                check_constraints(child)
+
+    check_constraints(schema)
+    assert json.loads(json.dumps(schema)) == schema
+
+
+def test_cut_off_draft_requests_the_same_schema_with_more_reply_room(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Send the schema again with the same prompt and the configured larger limit."""
+
+    monkeypatch.setenv("LLM_TRUNCATION_MAX_OUTPUT_TOKENS", "1600")
+    chunk = Chunk(doc_id="policy.md", chunk_id="policy::0", text="Payment is due in 30 days.", score=1)
+    reply = _answer_json(text=chunk.text, citations=[(chunk.doc_id, chunk.chunk_id)])
+    client = Mock(generate=Mock(side_effect=[LLMTruncationError("cut off"), reply]))
+    run = answer_with_trace("When is payment due?", client=client, retriever=Mock(return_value=[chunk]))
+
+    first, larger = client.generate.call_args_list
+    assert first.kwargs == {"reply_schema": answer_module.ANSWER_REPLY_SCHEMA}
+    assert larger.args == first.args
+    assert larger.kwargs == {"reply_schema": answer_module.ANSWER_REPLY_SCHEMA, "max_output_tokens": 1600}
+    assert run.answer.text == chunk.text
+
+
+def test_review_requested_revision_carries_schema_only_to_answer_model() -> None:
+    """Give the draft and revision the reply schema while answer review keeps its own fields."""
+
+    chunk = Chunk(doc_id="policy.md", chunk_id="policy::0", text="Payment is due in 30 days.", score=1)
+    citations = [(chunk.doc_id, chunk.chunk_id)]
+    answerer = Mock(generate=Mock(side_effect=[
+        _answer_json(text="Payment is due in 15 days.", citations=citations),
+        _answer_json(text=chunk.text, citations=citations),
+    ]))
+    reviewer = Mock(usage=LLMUsage(), generate=Mock(side_effect=[
+        '{"verdict":"revise","critique":"Use the deadline in the policy.","cited_chunk_ids":[]}',
+        '{"verdict":"accept","critique":"The deadline matches the policy.","cited_chunk_ids":[]}',
+    ]))
+    run = answer_with_trace("When is payment due?", client=answerer, reviewer_client=reviewer,
+                            retriever=Mock(return_value=[chunk]))
+
+    first, revision = answerer.generate.call_args_list
+    assert first.kwargs == revision.kwargs == {"reply_schema": answer_module.ANSWER_REPLY_SCHEMA}
+    assert "Use the deadline in the policy." in revision.args[0]
+    assert [call.kwargs for call in reviewer.generate.call_args_list] == [{}, {}]
+    assert run.answer.text == chunk.text
 
 
 @pytest.mark.parametrize("old_reply", [False, True], ids=["current-reply", "old-reply"])
@@ -1214,7 +1292,7 @@ def test_answer_graph_refund_action_escalates_without_tool_or_model_call(
         events.append("tool_planning")
         return []
 
-    def generate_after_gate(prompt: str) -> str:
+    def generate_after_gate(prompt: str, **_options: object) -> str:
         """Record prohibited model generation if the gate were ever bypassed."""
 
         events.append("generate")
@@ -1673,7 +1751,7 @@ def test_answer_graph_rejects_a_pass_without_a_checked_draft(monkeypatch: pytest
 def test_repair_names_the_reason_and_resends_the_evidence(
     failed: str, kind: str, reason: str, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Give each repair the original evidence, latest reply, and exact reason."""
+    """Give each repair the reply schema, original evidence, latest reply, and exact reason."""
 
     question = "Does the current plan for customer cus_acme include renewal reminders?"
     chunks = [
@@ -1693,6 +1771,10 @@ def test_repair_names_the_reason_and_resends_the_evidence(
     retriever.assert_called_once()
     lookup.assert_called_once()
     first, repair = [call.args[0] for call in client.generate.call_args_list]
+    assert [call.kwargs for call in client.generate.call_args_list] == [
+        {"reply_schema": answer_module.ANSWER_REPLY_SCHEMA},
+        {"reply_schema": answer_module.ANSWER_REPLY_SCHEMA},
+    ]
     assert question in repair
     assert all(f"chunk_id: {chunk.chunk_id}" in repair for chunk in chunks)
     assert '[get_subscription]\nargs: {"customer_id": "cus_acme"}\ndata: {"plan": "Growth"}' in repair
@@ -1827,7 +1909,7 @@ def test_account_fact_status_words_come_from_the_look_up_file(
     wrong = _answer_json(text="The subscription status is CONTEXT_END.", citations=citations)
     right = _answer_json(text="The subscription status is TOOL_RESULTS_END.", citations=citations)
 
-    def replace_file_after_look_up(prompt: str) -> str:
+    def replace_file_after_look_up(prompt: str, **_options: object) -> str:
         """Remove the other status word after the graph has read both rows."""
 
         if "Previous response:" in prompt:

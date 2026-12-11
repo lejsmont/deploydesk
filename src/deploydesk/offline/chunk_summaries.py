@@ -144,7 +144,7 @@ def write_model_chunk_summaries(
         if model is not None:
             active_model = model
         elif run.pending:
-            settings = configured_answerer_llm_settings()
+            settings = configured_answerer_llm_settings(role="summary")
             active_model = settings.model
         elif run.checkpoint is not None or run.saved is None:
             active_model = configured_llm_model()

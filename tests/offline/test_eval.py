@@ -888,7 +888,7 @@ def test_case_results_record_missed_and_over_escalation_from_flipped_model_doubl
         def __init__(self, *, needs_escalation: bool) -> None:
             self._needs_escalation = needs_escalation
 
-        def generate(self, _prompt: str) -> str:
+        def generate(self, _prompt: str, **_options: object) -> str:
             """Return a schema-valid answer with the configured decision."""
 
             return json.dumps(

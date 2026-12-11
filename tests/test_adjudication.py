@@ -148,7 +148,7 @@ class _SpyClient:
         """Return cumulative fake token counts without contacting a provider."""
         return LLMUsage(input_tokens=len(self.prompts) * 100, output_tokens=len(self.prompts) * 20)
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, **_options: object) -> str:
         """Return an invoice explanation; no source case or label is consulted."""
         self.prompts.append(prompt)
         return json.dumps({"text": "Support may explain invoice fields.",

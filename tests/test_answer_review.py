@@ -32,7 +32,7 @@ class ScriptedClient:
         self.transport_attempts = 0
         self.usage = LLMUsage(input_tokens=0, output_tokens=0)
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, **_options: object) -> str:
         """Return one reply while recording a distinct known token delta."""
 
         assert self.replies, "the graph made an unexpected model call"
@@ -627,10 +627,10 @@ def test_reviewer_deadline_skip_is_counted_separately_from_reviewer_failure(
     answerer_generate = answerer.generate
     reviewer_generate = reviewer.generate
 
-    def timed_answerer(prompt: str) -> str:
+    def timed_answerer(prompt: str, **options: object) -> str:
         """Leave less time than the reviewer needs after the first draft when requested."""
 
-        reply = answerer_generate(prompt)
+        reply = answerer_generate(prompt, **options)
         if not second_look:
             now[0] = 51.0
         return reply

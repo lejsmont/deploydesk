@@ -54,6 +54,7 @@ _MODEL_ENV = {
     "LLM_MAX_OUTPUT_TOKENS": "701",
     "LLM_TRUNCATION_MAX_OUTPUT_TOKENS": "1501",
     "LLM_OUTPUT_TOKEN_PARAMETER": "max_output_tokens",
+    "LLM_JSON_SCHEMA": "true",
     "LLM_EXTRA_PARAMS": '{"custom_answer": "setting"}',
     "LLM_TIMEOUT_SECONDS": "31",
     "LLM_CONNECT_TIMEOUT_SECONDS": "6",
