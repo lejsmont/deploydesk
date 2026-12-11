@@ -58,7 +58,7 @@ class CountingClient:
 
 def _reply(chunk_id: str) -> str:
     return json.dumps({"text": "Policy answer", "citations": [{"doc_id": "policy", "chunk_id": chunk_id}],
-                       "confidence": 0.8, "needs_escalation": False})
+                       "needs_escalation": False})
 
 
 def _retrieve(question: str, k: int, path: Path) -> list[Chunk]:

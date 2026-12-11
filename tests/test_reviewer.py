@@ -39,7 +39,6 @@ CHUNKS = [
 DRAFT = Answer(
     text="Payment is due within ten days.",
     citations=[Citation(doc_id="policy", chunk_id="piece-a")],
-    confidence=1,
     needs_escalation=False,
 )
 TOOLS = [ToolResult(name="get_invoice", args={"invoice_id": "example"}, data={"amount": 90})]

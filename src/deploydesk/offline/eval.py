@@ -686,7 +686,6 @@ class LabelBackedLLMClient:
             {
                 "text": text,
                 "citations": citations,
-                "confidence": 0.9 if not case.expects_escalation else 0.6,
                 "needs_escalation": case.expects_escalation,
             }
         )
@@ -1418,7 +1417,6 @@ def _grade_case(
         ),
         question=case.question,
         answer_text=answer_run.answer.text,
-        answer_confidence=answer_run.answer.confidence,
         retrieved_docs=retrieved_docs,
         retrieved_chunk_ids=retrieved_chunk_ids,
         expected_chunk_ids=case.expected_chunk_ids,

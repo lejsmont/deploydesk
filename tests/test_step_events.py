@@ -52,7 +52,7 @@ _CHUNK = Chunk(doc_id="payment.md", chunk_id="payment.md::chunk-0", score=1.0,
                text="Payment is due in 30 days.")
 _DRAFT = json.dumps({
     "text": _CHUNK.text, "citations": [{"doc_id": _CHUNK.doc_id, "chunk_id": _CHUNK.chunk_id}],
-    "confidence": 0.9, "needs_escalation": False,
+    "needs_escalation": False,
 })
 _UNKNOWN_CITATION = _DRAFT.replace(_CHUNK.chunk_id, "outside-search")
 _MISSING_CITATIONS = json.dumps({**json.loads(_DRAFT), "citations": []})

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from deploydesk.schema import SavedAnswer, escalation_direction, load_case_results
+from deploydesk.schema import CaseResult, SavedAnswer, escalation_direction, load_case_results
 
 
 def test_case_result_loader_skips_blank_lines(tmp_path: Path) -> None:
@@ -20,6 +20,21 @@ def test_case_result_loader_skips_blank_lines(tmp_path: Path) -> None:
     assert load_case_results(path) == expected
 
 
+def test_case_result_loads_an_old_score_with_answer_confidence() -> None:
+    """Keep reading the sample result and omit its retired field when writing it again."""
+
+    sample = Path(__file__).resolve().parents[1] / "evals/results/sample-case-result.jsonl"
+    raw = json.loads(sample.read_text())
+    assert "answer_confidence" in raw
+
+    result, = load_case_results(sample)
+
+    assert isinstance(result, CaseResult)
+    assert result.case_id == raw["case_id"]
+    assert result.answer_text == raw["answer_text"]
+    assert "answer_confidence" not in result.model_dump()
+
+
 @pytest.mark.parametrize("retry_cause", ["review_evidence_request", "validator_rejection"])
 def test_saved_answer_loads_old_search_retries(retry_cause: str) -> None:
     """Read both searches and their causes from a saved answer written before the route changed."""
@@ -30,7 +45,7 @@ def test_saved_answer_loads_old_search_retries(retry_cause: str) -> None:
         "defect_class": "example",
         "question": question,
         "answer": {"text": "A billing specialist can help.", "citations": [],
-                   "confidence": 0, "needs_escalation": True},
+                   "needs_escalation": True},
         "trace": {
             "retrieved_chunk_ids": [],
             "retrieval_steps": [{"query": question, "hits": []}] * 2,

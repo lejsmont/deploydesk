@@ -353,13 +353,13 @@ def test_deep_dives_state_the_codes_limits(page: Path, monkeypatch: pytest.Monke
             f"{page}: the page states {number} outside a data-limit mark, so no test holds it to the code")
 
 
-def test_draft_page_names_the_four_fields_that_the_code_asks_for() -> None:
+def test_draft_page_names_the_three_fields_that_the_code_asks_for() -> None:
     """The reply's fields on "Write a draft" are those the code asks the answer model for, in
     the code's order. The id of a ticket request isn't one: the code drops it from a reply."""
     asked = [name for name in schema.Answer.model_fields if f'"{name}"' in answer.ANSWER_JSON_SHAPE]
     assert asked == [name for name in schema.Answer.model_fields if name != "proposal_id"]
     assert _limits(DRAFT_PAGE).fields == asked
-    assert len(asked) == 4
+    assert len(asked) == 3
 
 
 class _TicketMarks(HTMLParser):

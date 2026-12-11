@@ -132,7 +132,7 @@ DeployDesk saves a question's run in two kinds of record, and the format maps ag
   It keeps the record that each account look-up returned, in `tool_evidence`, and the id of a
   ticket request, in `answer.proposal_id`.
 - A **scored eval row** is what `make eval-live` writes, as `CaseResult`. It keeps the same trace
-  of the run. It copies four of the answer's fields under other names, such as `answer_text` for
+  of the run. It copies three of the answer's fields under other names, such as `answer_text` for
   `answer.text`. It has no `tool_evidence` and no `answer.proposal_id`.
 
 Reference run 1, which the prototypes and the question shortlist read, holds scored eval rows. So it has neither

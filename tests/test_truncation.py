@@ -70,7 +70,7 @@ def _client(
 def _reply() -> str:
     return json.dumps({
         "text": "The policy answer in full.", "citations": [{"doc_id": "policy", "chunk_id": "policy::part"}],
-        "confidence": 0.8, "needs_escalation": False,
+        "needs_escalation": False,
     })
 
 

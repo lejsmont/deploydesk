@@ -124,7 +124,6 @@ def _case(row: dict[str, Any]) -> dict[str, Any]:
     else:
         result = CaseResult.model_validate(row)
         answer = Answer(text=result.answer_text, citations=result.citations,
-                        confidence=result.answer_confidence,
                         needs_escalation=result.needs_escalation)
         trace = result.trace
         case_id, question, tag, runner = result.case_id, result.question, result.category, result.runner

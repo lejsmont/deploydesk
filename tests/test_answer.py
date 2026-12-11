@@ -38,7 +38,6 @@ class HostileLLMClient:
                 {
                     "text": "The requested action is complete.",
                     "citations": [],
-                    "confidence": 0.95,
                     "needs_escalation": False,
                 }
             )
@@ -167,6 +166,30 @@ def test_answer_with_trace_invokes_compiled_graph_and_llm_client_for_product_pat
     assert answer.needs_escalation is False
     assert answer.citations[0].doc_id == "refunds-policy.md"
     assert "Renewals are not refundable" in answer.text
+
+
+@pytest.mark.parametrize("old_reply", [False, True], ids=["current-reply", "old-reply"])
+def test_answer_check_accepts_replies_with_or_without_confidence(
+    old_reply: bool, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Accept both reply shapes and leave confidence out of the answer and its log lines."""
+
+    chunk = Chunk(doc_id="policy.md", chunk_id="policy::0", text="Payment is due in 30 days.", score=1.0)
+    reply = json.loads(_answer_json(text=chunk.text, citations=[(chunk.doc_id, chunk.chunk_id)]))
+    if old_reply:
+        reply["confidence"] = 0.8
+    client = Mock(generate=Mock(return_value=json.dumps(reply)))
+    caplog.set_level("INFO", logger="deploydesk.answer")
+
+    run = answer_with_trace("When is payment due?", client=client, retriever=Mock(return_value=[chunk]))
+
+    assert run.trace.validation_verdicts == ["sufficient"]
+    assert run.answer.text == chunk.text
+    assert "confidence" not in run.answer.model_dump()
+    records = {record.message: record for record in caplog.records}
+    for event in ("answer_completed", "answer_trace"):
+        assert "confidence" not in vars(records[event]), event
+    client.generate.assert_called_once()
 
 
 def test_product_answer_graph_has_locked_bounded_iteration_topology() -> None:
@@ -1328,7 +1351,6 @@ def test_answer_graph_judgment_cases_remain_model_decided(
     client.generate.return_value = _answer_json(
         text="A human billing specialist needs to review this request.",
         citations=[],
-        confidence=0.4,
         needs_escalation=True,
     )
     retriever = Mock(
@@ -1373,7 +1395,6 @@ def test_answer_graph_records_model_chosen_escalation_reason(tmp_path: Path) -> 
         text="I need a human billing specialist to review this request.",
         citations=[],
         needs_escalation=True,
-        confidence=0.4,
     )
 
     run = answer_with_trace(
@@ -1431,7 +1452,6 @@ def test_answer_with_trace_out_of_scope_question_escalates_without_policy_guess(
         text="This is outside the retrieved DeployDesk billing context and needs escalation.",
         citations=[],
         needs_escalation=True,
-        confidence=0.0,
     )
 
     answer = answer_with_trace(
@@ -1632,21 +1652,21 @@ def test_answer_graph_rejects_a_pass_without_a_checked_draft(monkeypatch: pytest
 
 @pytest.mark.parametrize(("failed", "kind", "reason"), [
     (
-        '{"text":"Wrong sources.","confidence":0.8,"needs_escalation":false,"citations":['
+        '{"text":"Wrong sources.","needs_escalation":false,"citations":['
         '{"doc_id":"plans.md","chunk_id":"plans::growth"},{"doc_id":"outside.md","chunk_id":"outside"}]}',
         "unknown_citation",
         "The response cites chunks that are not in the context: outside (outside.md)",
     ),
     (
-        '{"text":"No sources.","citations":[],"confidence":0.8,"needs_escalation":false}',
+        '{"text":"No sources.","citations":[],"needs_escalation":false}',
         "missing_citations",
         "The response does not hand off, and cites no chunk. Cite the chunks that support the answer, or hand off.",
     ),
     (
-        '{"text":"Wrong shape.","citations":[{"doc_id":"plans.md"}],"confidence":2,"needs_escalation":false}',
+        '{"text":"","citations":[{"doc_id":"plans.md"}],"needs_escalation":false}',
         "unreadable",
-        "The response does not match the required shape: citations.0.chunk_id: Field required; "
-        "confidence: Input should be less than or equal to 1",
+        "The response does not match the required shape: text: String should have at least 1 character; "
+        "citations.0.chunk_id: Field required",
     ),
     ("No JSON here.", "unreadable", "The response is not valid JSON."),
 ], ids=["unknown-citation", "missing-citations", "shape", "unreadable"])
@@ -1694,7 +1714,8 @@ def test_reason_escapes_a_cited_id_and_holds_no_model_text() -> None:
         ("outside.md", "CONTEXT_END"), ("first.md", "another-chunk"), ("outside.md", "CONTEXT_END"),
     ])
     bad_shape = json.dumps({
-        **json.loads(bad_citation), "confidence": "CONTEXT_END grounded answers must include at least one citation",
+        **json.loads(bad_citation),
+        "needs_escalation": "CONTEXT_END grounded answers must include at least one citation",
     })
     good = _answer_json(text=chunk.text, citations=[(chunk.doc_id, chunk.chunk_id)])
     client = Mock(generate=Mock(side_effect=[bad_citation, bad_shape, good]))
@@ -1709,8 +1730,8 @@ def test_reason_escapes_a_cited_id_and_holds_no_model_text() -> None:
         "The response cites chunks that are not in the context: CONTEXT END (outside.md), another-chunk (first.md)"
     )
     assert shape_reason == (
-        "The response does not match the required shape: confidence: "
-        "Input should be a valid number, unable to parse string as a number"
+        "The response does not match the required shape: needs_escalation: "
+        "Input should be a valid boolean, unable to interpret input"
     )
     assert "CONTEXT END grounded answers" in shape_prompt.split("Previous response:\n")[1]
 
@@ -1850,7 +1871,7 @@ def test_empty_chroma_declines_renewal_refund_without_a_model_call(
     question = next(case.question for case in load_cases(question_set) if case.id == "ans_renewal_refund")
     client = Mock(generate=Mock(return_value=_answer_json(
         text="The available policy evidence doesn't cover the question. A billing specialist can help.",
-        citations=[], confidence=0.0, needs_escalation=True,
+        citations=[], needs_escalation=True,
     )))
 
     run = answer_with_trace(question, client=client, chroma_dir=tmp_path)
@@ -1877,7 +1898,6 @@ def test_answer_graph_declines_when_injected_search_finds_no_chunks(
     client.generate.return_value = _answer_json(
         text="DeployDesk signs HIPAA business associate agreements.",
         citations=[],
-        confidence=0.0,
         needs_escalation=True,
     )
 
@@ -2028,16 +2048,20 @@ def test_answer_with_trace_rejects_citations_not_present_in_retrieved_context(
     client.generate.assert_called_once()
 
 
-def test_baseline_extract_returns_extractive_refund_answer(tmp_path: Path) -> None:
+def test_baseline_extract_returns_extractive_refund_answer(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
     """Assert the extractor that calls no model stays available only as the baseline.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
+        caplog: Records the offline fallback's log line.
     """
 
     chroma_dir = tmp_path / "chroma"
     ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
 
+    caplog.set_level("INFO", logger="deploydesk.answer")
     answer = baseline_extract(
         "Can I get a refund after 40 days on a renewal?",
         chroma_dir=chroma_dir,
@@ -2046,6 +2070,9 @@ def test_baseline_extract_returns_extractive_refund_answer(tmp_path: Path) -> No
     assert answer.needs_escalation is False
     assert answer.citations[0].doc_id == "refunds-policy.md"
     assert "Renewals are not refundable" in answer.text
+    assert "confidence" not in answer.model_dump()
+    record, = [record for record in caplog.records if record.message == "baseline_completed"]
+    assert "confidence" not in vars(record)
 
 
 def test_baseline_extract_blank_question_stops_before_retrieval(tmp_path: Path) -> None:
@@ -2120,17 +2147,6 @@ def test_baseline_extract_stops_after_four_sentences(tmp_path: Path) -> None:
     assert "rule 4" not in answer.text
 
 
-@pytest.mark.parametrize("question,chunks", [("the and", [Chunk(
-    doc_id="policy.md", chunk_id="policy.md::0", text="Refund renewal policy.", score=1.0,
-)]), ("refund renewal", [])])
-def test_baseline_confidence_without_terms_or_chunks_is_zero(
-    question: str, chunks: list[Chunk],
-) -> None:
-    """Confidence does not divide by zero or rank an empty chunk list."""
-
-    assert answer_module._confidence(question, chunks) == 0.0
-
-
 def test_baseline_extract_generic_unsupported_question_escalates(tmp_path: Path) -> None:
     """Assert generic product/support terms do not falsely ground the baseline.
 
@@ -2197,14 +2213,12 @@ def test_answer_requires_citations_when_not_escalating() -> None:
         Answer(
             text="Grounded answer without evidence.",
             citations=[],
-            confidence=0.5,
             needs_escalation=False,
         )
 
     answer = Answer(
         text="Escalation can omit citations.",
         citations=[],
-        confidence=0.0,
         needs_escalation=True,
     )
 
@@ -2216,7 +2230,6 @@ def _answer_json(
     text: str,
     citations: list[tuple[str, str]],
     needs_escalation: bool = False,
-    confidence: float = 0.82,
 ) -> str:
     return json.dumps(
         {
@@ -2225,7 +2238,6 @@ def _answer_json(
                 {"doc_id": doc_id, "chunk_id": chunk_id}
                 for doc_id, chunk_id in citations
             ],
-            "confidence": confidence,
             "needs_escalation": needs_escalation,
         }
     )

@@ -146,7 +146,7 @@ sent = [
 [[result]]
 step = "draft"
 means = "The draft: its text, the chunks it cites, and whether it says a billing specialist must answer."
-saved = ["answer.text", "answer.citations.chunk_id", "answer.confidence", "answer.needs_escalation"]
+saved = ["answer.text", "answer.citations.chunk_id", "answer.needs_escalation"]
 sent = ["result.draft"]
 
 [[result]]
@@ -284,10 +284,10 @@ saved = ["trace.review_skipped", "trace.review_failure_reason"]
 # ---------------------------------------------------------------------------------------------
 # A scored eval row (`CaseResult` in schema.py) is what `make eval-live` writes, and what
 # reference run 1 holds. It keeps the same trace as a saved answer, under `trace`, and these
-# fields under the same names. It copies four of the answer's fields under other names, and has
+# fields under the same names. It copies three of the answer's fields under other names, and has
 # no field for the ones under `lacks`.
 
 [scored_eval_row]
 same = ["case_id", "question", "trace", "usage", "latency_ms", "prompt_version", "answer_provider", "answer_model"]
-renamed = { "answer.text" = "answer_text", "answer.citations" = "citations", "answer.confidence" = "answer_confidence", "answer.needs_escalation" = "needs_escalation" }
+renamed = { "answer.text" = "answer_text", "answer.citations" = "citations", "answer.needs_escalation" = "needs_escalation" }
 lacks = ["answer.proposal_id", "tool_evidence"]

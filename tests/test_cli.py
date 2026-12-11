@@ -84,7 +84,7 @@ def test_cli_trace_prints_sorted_tool_arguments(
     """Print both tool forms through the public command's output."""
 
     run = AnswerRun(
-        answer=Answer(text="Hand off", citations=[], confidence=0, needs_escalation=True),
+        answer=Answer(text="Hand off", citations=[], needs_escalation=True),
         trace=AnswerTrace(retrieved_chunk_ids=[], tool_calls=[TraceToolCall(name="lookup", args=args)],
                           final_decision="escalated"),
     )
@@ -136,7 +136,6 @@ def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
                     "chunk_id": "refunds-policy.md::chunk-0",
                 }
             ],
-            "confidence": 0.87,
             "needs_escalation": False,
         }
     )
@@ -163,6 +162,8 @@ def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
     assert "Trace: retrieved=[refunds-policy.md::chunk-0]" in rendered
     assert "tools=[none]" in rendered
     assert "decision=answered" in rendered
+    trace, = [line for line in rendered.splitlines() if line.startswith("Trace: ")]
+    assert "confidence" not in trace
     assert error.getvalue() == ""
     assert not [
         record
@@ -183,7 +184,6 @@ def test_cli_with_zero_retrieval_limit_counts_search_and_declines(tmp_path: Path
         {
             "text": "I cannot verify that from the available policy evidence.",
             "citations": [],
-            "confidence": 0.0,
             "needs_escalation": True,
         }
     )
@@ -207,7 +207,7 @@ def test_cli_with_zero_retrieval_limit_counts_search_and_declines(tmp_path: Path
     assert exit_code == 0
     assert (
         "Trace: retrieved=[none] tools=[none] iterations=1 "
-        "decision=abstained deficiency=missing_evidence confidence=0.00"
+        "decision=abstained deficiency=missing_evidence"
     ) in output.getvalue()
     # why: The safety response must not echo the unsupported question as though it were an answer.
     assert "HIPAA" not in output.getvalue()
@@ -423,7 +423,6 @@ def test_cli_loads_local_env_before_model_settings_are_built(
                     "chunk_id": "refunds-policy.md::chunk-0",
                 }
             ],
-            "confidence": 0.87,
             "needs_escalation": False,
         }
     )

@@ -48,20 +48,25 @@ def _saved(runtime: SimpleNamespace) -> list[SavedAnswer]:
     return load_answers(newest_file(runtime.directory, "answers").read_bytes())
 
 
-def test_text_on_capture_saves_every_logged_field(runtime: SimpleNamespace, capsys) -> None:
-    """Keep three complete answers in order and count the gate's blank question."""
+@pytest.mark.parametrize("old_log", [False, True], ids=["current-log", "old-log"])
+def test_text_on_capture_saves_every_logged_field(runtime: SimpleNamespace, capsys, old_log: bool) -> None:
+    """Keep the same three answers with or without the old log field and count the blank question."""
+    originals = _payloads()
+    if not old_log:
+        for original in originals:
+            original.pop("confidence")
+        runtime.command.return_value.stdout = "\n".join(json.dumps(original) for original in originals)
     assert runtime.module.main(["--source", "docker"]) == 0
     answers = _saved(runtime)
-    originals = _payloads()[:3]
     assert len(answers) == 3
-    for saved, original in zip(answers, originals, strict=True):
+    for saved, original in zip(answers, originals[:3], strict=True):
         assert saved.case_id == "log-" + original["request_id"]
         assert saved.source == "log" and saved.defect_class == "unlabeled"
         assert saved.runner == "product_live" and saved.service_revision == ""
         assert saved.question == original["question_text"]
         assert saved.answer.model_dump(exclude={"proposal_id"}) == {
             "text": original["answer_text"], "citations": original["citations"],
-            "confidence": original["confidence"], "needs_escalation": original["escalated"],
+            "needs_escalation": original["escalated"],
         }
         trace = saved.trace.model_dump()
         for field in ("model_calls", "retrieved_chunk_ids", "act_observe_iterations",
@@ -135,7 +140,7 @@ def test_text_off_capture_counts_missing_evidence(runtime: SimpleNamespace, caps
 
 
 @pytest.mark.parametrize("field", [
-    "request_id", "question_text", "answer_text", "citations", "confidence", "escalated",
+    "request_id", "question_text", "answer_text", "citations", "escalated",
     "passages", "tool_evidence", "model_calls", "retrieved_chunk_ids", "act_observe_iterations",
     "iteration_causes", "validation_verdicts", "review_skipped", "review_failure_reason",
     "review_verdicts", "final_decision", "escalation_reason", "latency_ms", "prompt_version",
@@ -165,7 +170,7 @@ def test_skip_kinds_and_repeats_have_separate_counts(runtime: SimpleNamespace, c
     elif kind == "review_call":
         row["model_calls"]["review"]["application_calls"] = 1
     elif kind == "invalid":
-        row["confidence"] = 2
+        row["escalated"] = "unknown"
     lines = json.dumps(row) if kind != "cut" else '{"event":"request_completed"'
     if kind == "repeat":
         duplicate = deepcopy(row)

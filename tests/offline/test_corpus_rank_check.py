@@ -34,7 +34,7 @@ def _row(
 
     return CaseResult(
         case_id=question, category="answerable", runner=runner, answer_text="Example answer.",
-        answer_confidence=1.0, checks={}, passed=True, hallucinated=False, expects_escalation=False,
+        checks={}, passed=True, hallucinated=False, expects_escalation=False,
         needs_escalation=False, escalation_error="none", retrieved_docs=[],
         retrieved_chunk_ids=list(window), expected_chunk_ids=[chunk for chunk, _ in wanted],
         wanted_chunk_ranks=[WantedChunkRank(chunk_id=chunk, rank=rank) for chunk, rank in wanted],

@@ -254,7 +254,7 @@ def test_app_receipts_join_captured_logs_to_question_ids(runtime, monkeypatch, c
     model = Mock()
     model.generate.return_value = json.dumps({"text": "Renewals are not refundable.",
                                              "citations": [{"doc_id": "policy.md", "chunk_id": "p1"}],
-                                             "confidence": 0.9, "needs_escalation": False})
+                                             "needs_escalation": False})
     monkeypatch.setattr(app_module, "build_llm_client", lambda settings: model)
     app_module.app.dependency_overrides[app_module.get_retriever] = lambda: Mock(return_value=[
         Chunk(doc_id="policy.md", chunk_id="p1", text="Renewals are not refundable.", score=0.5)])

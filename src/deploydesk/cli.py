@@ -256,8 +256,7 @@ def _format_trace_line(run: AnswerRun) -> str:
     return (
         f"Trace: retrieved=[{retrieved}] tools=[{tools}] "
         f"iterations={run.trace.act_observe_iterations} "
-        f"decision={run.trace.final_decision} deficiency={deficiency} "
-        f"confidence={run.answer.confidence:.2f}"
+        f"decision={run.trace.final_decision} deficiency={deficiency}"
     )
 
 

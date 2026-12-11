@@ -54,7 +54,6 @@ def _draft(*, citation: str = "policy-a", text: str = "Payment is due in ten day
     return json.dumps({
         "text": text,
         "citations": [{"doc_id": "policy", "chunk_id": citation}],
-        "confidence": 0.8,
         "needs_escalation": False,
     })
 
@@ -181,7 +180,7 @@ def test_revision_without_citation_is_rejected_before_second_review() -> None:
 
     citation_free = json.dumps({
         "text": "Payment is due in ten days.", "citations": [],
-        "confidence": 0.8, "needs_escalation": False,
+        "needs_escalation": False,
     })
     answerer = ScriptedClient([_draft(), citation_free])
     reviewer = ScriptedClient([_review("revise"), _review("accept")])

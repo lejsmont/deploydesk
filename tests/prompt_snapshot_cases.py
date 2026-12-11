@@ -33,7 +33,6 @@ def _answer_inputs(value: str) -> tuple[str, list[Chunk], list[ToolResult], Answ
     draft = Answer(
         text=f"{value} first answer",
         citations=[Citation(doc_id=doc_id, chunk_id=chunk_id)],
-        confidence=1,
         needs_escalation=False,
     )
     return f"{value} question", [chunk], [tool], draft, f"{value} review observation"
@@ -103,7 +102,7 @@ def _proposer_inputs(value: str) -> tuple:
     failure = group.Failure(answer_index=0, question_id="snapshot-id", kinds=["missed handoff"],
                             prompt_files=["answer_draft.txt"])
     saved = SavedAnswer.model_construct(question=value, answer=Answer(text=value, citations=[Citation(doc_id=value, chunk_id=value)],
-        confidence=1, needs_escalation=False), tool_evidence=[{"note": value}],
+        needs_escalation=False), tool_evidence=[{"note": value}],
         trace=SimpleNamespace(retrieval_steps=[SimpleNamespace(hits=[SimpleNamespace(
             doc_id=value, chunk_id=value, rank=1, text=value)])]))
     judges = {0: JudgeCaseResult.model_construct(judge_needs_escalation=True, reason=value)}

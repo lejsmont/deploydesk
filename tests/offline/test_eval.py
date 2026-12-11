@@ -832,8 +832,9 @@ def test_results_dump_round_trips_failed_case_evidence(tmp_path: Path) -> None:
         "category",
         "question",
         "answer_text",
-        "answer_confidence",
+        "runner",
     ]
+    assert "answer_confidence" not in first_written_record
     record = next(record for record in records if record.runner == "product_mock")
     assert record.case_id == case.id
     assert record.passed is False
@@ -898,7 +899,6 @@ def test_case_results_record_missed_and_over_escalation_from_flipped_model_doubl
                         if self._needs_escalation
                         else [{"doc_id": chunk.doc_id, "chunk_id": chunk.chunk_id}]
                     ),
-                    "confidence": 0.5,
                     "needs_escalation": self._needs_escalation,
                 }
             )
@@ -1204,7 +1204,6 @@ def test_run_case_product_live_requires_client_and_wires_it_to_graph(
         answer=Answer(
             text="This request needs escalation.",
             citations=[],
-            confidence=0.6,
             needs_escalation=True,
         ),
         trace=AnswerTrace(
@@ -1474,7 +1473,6 @@ def test_retrieval_hit_requires_expected_gold_chunks() -> None:
                     chunk_id="refunds-policy.md::chunk-0",
                 )
             ],
-            confidence=0.8,
             needs_escalation=False,
         ),
         trace=AnswerTrace(
@@ -1519,7 +1517,6 @@ def test_grade_case_rejects_check_name_drift(monkeypatch: pytest.MonkeyPatch) ->
                     chunk_id="refunds-policy.md::chunk-0",
                 )
             ],
-            confidence=0.8,
             needs_escalation=False,
         ),
         trace=AnswerTrace(
@@ -3091,7 +3088,6 @@ def _case_result(
             else "none"
         ),
         answer_text="Synthetic eval answer.",
-        answer_confidence=0.8,
         retrieved_docs=[],
         retrieved_chunk_ids=[],
         cited_docs=[],

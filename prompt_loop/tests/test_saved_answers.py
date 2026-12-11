@@ -17,7 +17,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "saved_answer_2026_09_20.jsonl"
 
 
 def test_real_old_answer_keeps_evidence_and_defaults() -> None:
-    """Read the original answer bytes with empty prompt version and eval source."""
+    """Keep an old saved answer's evidence, fill its defaults, and drop confidence."""
 
     from deploydesk.schema import SavedAnswer
 
@@ -30,6 +30,7 @@ def test_real_old_answer_keeps_evidence_and_defaults() -> None:
     assert answer.answer_model == ""
     assert answer.service_revision == ""
     expected = original | {"data_version": "", "prompt_version": "", "source": "eval", "answer_provider": "", "answer_model": "", "service_revision": ""}
+    del expected["answer"]["confidence"]
     assert answer.model_dump(mode="json") == expected
     assert answer.tool_evidence
     assert any(hit.text for step in answer.trace.retrieval_steps for hit in step.hits)

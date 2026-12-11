@@ -230,7 +230,7 @@ def _artifact(tmp_path: Path) -> Path:
         "verdict": "revise", "reason": "Stored critique",
         "reviewed_draft": {
             "text": "Initial answerer draft", "citations": row["citations"],
-            "confidence": row["answer_confidence"], "needs_escalation": row["needs_escalation"],
+            "needs_escalation": row["needs_escalation"],
         },
         "revision_requested": True, "cited_chunk_ids": [],
         "usage": {"input_tokens": 11, "output_tokens": 7},
@@ -238,7 +238,7 @@ def _artifact(tmp_path: Path) -> Path:
         "verdict": "accept", "reason": "Revision is supported",
         "reviewed_draft": {
             "text": row["answer_text"], "citations": row["citations"],
-            "confidence": row["answer_confidence"], "needs_escalation": row["needs_escalation"],
+            "needs_escalation": row["needs_escalation"],
         },
         "revision_requested": False, "cited_chunk_ids": [],
         "usage": {"input_tokens": 10, "output_tokens": 5},
@@ -246,7 +246,7 @@ def _artifact(tmp_path: Path) -> Path:
     fresh_trace = copy.deepcopy(row["trace"])
     fresh_trace["reviews"] = []
     fresh = {"case_id": "fresh", "question": "Fresh question", "defect_class": "false_premise",
-             "runner": "product_live", "answer": {"text": "Fresh answer", "confidence": .9,
+             "runner": "product_live", "answer": {"text": "Fresh answer",
              "needs_escalation": False, "citations": row["citations"]}, "trace": fresh_trace,
              "tool_evidence": row["tool_evidence"]}
     path = tmp_path / "answers.jsonl"

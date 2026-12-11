@@ -151,7 +151,7 @@ class _SpyClient:
     def generate(self, prompt: str) -> str:
         """Return an invoice explanation; no source case or label is consulted."""
         self.prompts.append(prompt)
-        return json.dumps({"text": "Support may explain invoice fields.", "confidence": 0.7,
+        return json.dumps({"text": "Support may explain invoice fields.",
                            "needs_escalation": False,
                            "citations": [{"doc_id": "invoices.md", "chunk_id": "invoices.md::chunk-0"}]})
 
@@ -412,7 +412,7 @@ def _labeled_record(case: eval_module.EvalCase, runner: str = "product_live") ->
     """Build an arbitrary completed record for interruption tests, without grading an answer."""
     return eval_module.CaseResult(
         case_id=case.id, category=case.category, question=case.question,
-        answer_text="An arbitrary saved answer.", answer_confidence=0.7, runner=runner,
+        answer_text="An arbitrary saved answer.", runner=runner,
         checks={name: True for name in eval_module.CHECK_NAMES}, passed=True, hallucinated=False,
         expects_escalation=case.expects_escalation, needs_escalation=case.expects_escalation,
         escalation_error="none", retrieved_docs=[], retrieved_chunk_ids=[], cited_docs=[],

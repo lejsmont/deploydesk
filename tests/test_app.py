@@ -1649,7 +1649,6 @@ def _answer_json(
     text: str,
     citations: list[tuple[str, str]],
     needs_escalation: bool = False,
-    confidence: float = 0.82,
 ) -> str:
     return json.dumps(
         {
@@ -1658,7 +1657,6 @@ def _answer_json(
                 {"doc_id": doc_id, "chunk_id": chunk_id}
                 for doc_id, chunk_id in citations
             ],
-            "confidence": confidence,
             "needs_escalation": needs_escalation,
         }
     )
@@ -1715,6 +1713,9 @@ def test_post_query_logs_prompt_evidence_and_request_identity(
     assert read_settings.call_count == 2
     assert builder.call_args_list == [((settings,),), ((settings,),)]
     for response, payload, prompt in zip(responses, payloads, prompts, strict=True):
+        body = response.json()
+        assert "confidence" not in body
+        assert "confidence" not in payload
         assert response.headers["X-Request-Id"] == payload["request_id"]
         assert payload["answer_provider"] == settings.provider
         assert payload["answer_model"] == settings.model
@@ -1732,10 +1733,9 @@ def test_post_query_logs_prompt_evidence_and_request_identity(
             assert context_passages == [("policy-1", "policy.md", prompt_text), logged_passages[1]]
             if passage_text == prompt_text:
                 assert logged_passages == context_passages
-            assert payload["citations"] == response.json()["citations"]
-            assert payload["confidence"] == response.json()["confidence"]
+            assert payload["citations"] == body["citations"]
         else:
-            assert not {"passages", "tool_evidence", "citations", "confidence"} & payload.keys()
+            assert not {"passages", "tool_evidence", "citations"} & payload.keys()
             assert all(chunk.text not in json.dumps(payload) for chunk in chunks)
 
 

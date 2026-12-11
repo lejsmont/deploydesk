@@ -25,7 +25,7 @@ def log_request_trace(
     """Emit one JSON log line for a completed support request.
 
     With LOG_ANSWER_TEXT on, the line adds the question and answer text, the final chunks, each
-    look-up's arguments and record, and the answer's citations and confidence. If the look-up
+    look-up's arguments and record, and the answer's citations. If the look-up
     join fails, the line names only the error's type, and the caller's response doesn't change.
 
     Args:
@@ -49,7 +49,6 @@ def log_request_trace(
             answer_text=run.answer.text,
             passages=_final_passages(run.trace),
             citations=[citation.model_dump(mode="json") for citation in run.answer.citations],
-            confidence=run.answer.confidence,
         )
         try:
             text_fields["tool_evidence"] = resolve_tool_evidence(

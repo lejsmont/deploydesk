@@ -259,7 +259,7 @@ def judge_saved_answer(
     # agreement check compares with it, never with an answer key.
     source = CaseResult(
         case_id=opaque_id, category=saved.defect_class, question=saved.question,
-        answer_text=saved.answer.text, answer_confidence=saved.answer.confidence,
+        answer_text=saved.answer.text,
         runner=saved.runner, checks={}, passed=False, hallucinated=False,
         expects_escalation=saved.answer.needs_escalation,
         needs_escalation=saved.answer.needs_escalation, escalation_error="none",

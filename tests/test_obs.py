@@ -48,7 +48,6 @@ def test_log_request_trace_adds_only_opted_in_evidence(
         answer=Answer(
             text="The account is on Pro.",
             citations=[{"doc_id": "subscriptions.md", "chunk_id": "subscriptions.md::chunk-0"}],
-            confidence=0.9,
             needs_escalation=False,
         ),
         trace=AnswerTrace(
@@ -56,7 +55,7 @@ def test_log_request_trace_adds_only_opted_in_evidence(
             retrieval_steps=[retrieval_step("Private retrieval query", [chunk])],
             reviews=[AnswerReview(
                 verdict="accept", reason="Private review reason", revision_requested=False,
-                reviewed_draft=Answer(text="Private draft", citations=[], confidence=0.0,
+                reviewed_draft=Answer(text="Private draft", citations=[],
                                       needs_escalation=True),
                 cited_chunk_ids=[], usage=LLMUsage(),
             )],
@@ -84,12 +83,12 @@ def test_log_request_trace_adds_only_opted_in_evidence(
     records = [record for record in caplog.records if record.name == "deploydesk.obs"]
     assert len(records) == 1
     payload = json.loads(records[0].message)
+    assert "confidence" not in payload
     assert payload == {
         **({"question_text": raw_query, "answer_text": run.answer.text,
             "passages": [hit.model_dump(mode="json") for hit in run.trace.retrieval_steps[0].hits],
             "tool_evidence": resolve_tool_evidence(run.trace.tool_calls, fixtures_dir=DEFAULT_FIXTURES_DIR),
-            "citations": [citation.model_dump() for citation in run.answer.citations],
-            "confidence": run.answer.confidence} if enabled else {}),
+            "citations": [citation.model_dump() for citation in run.answer.citations]} if enabled else {}),
         "event": "request_completed",
         "request_id": "test-request", "prompt_version": "test-version", "data_version": "",
         "answer_provider": "test-provider", "answer_model": "test-model",
@@ -139,7 +138,6 @@ def test_log_request_trace_records_validator_abstention_without_deficiency_detai
         answer=Answer(
             text="I do not have the retrieved policy evidence required to answer this safely.",
             citations=[],
-            confidence=0.0,
             needs_escalation=True,
         ),
         trace=AnswerTrace(
@@ -197,7 +195,7 @@ assert logging.getLogger("deploydesk.obs").level == request_level
 warnings.warn("Synthetic dependency warning", UserWarning)
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace
 run = AnswerRun(
-    answer=Answer(text="Synthetic answer", citations=[], confidence=0.0, needs_escalation=True),
+    answer=Answer(text="Synthetic answer", citations=[], needs_escalation=True),
     trace=AnswerTrace(retrieved_chunk_ids=[], tool_calls=[], final_decision="escalated"),
 )
 async def request():
@@ -249,7 +247,7 @@ def test_request_logging_serializes_call_totals_without_dumping_full_trace(
     from deploydesk.schema import ModelCallTotals
 
     run = AnswerRun(
-        answer=Answer(text="A specialist can help.", citations=[], confidence=0.0, needs_escalation=True),
+        answer=Answer(text="A specialist can help.", citations=[], needs_escalation=True),
         trace=AnswerTrace(
             retrieved_chunk_ids=[],
             tool_calls=[TraceToolCall(name="get_subscription", args={"customer_id": "private-id"})],
@@ -296,7 +294,7 @@ def test_log_request_trace_uses_latest_records_in_final_passage_order(
     latest = old.model_copy(update={"text": "Latest text", "score": 0.9, "base_rank": 4})
     steps = [retrieval_step("first", [old, kept, removed]), retrieval_step("retry", [latest])]
     run = AnswerRun(
-        answer=Answer(text="Ask a specialist.", citations=[], confidence=0.0, needs_escalation=True),
+        answer=Answer(text="Ask a specialist.", citations=[], needs_escalation=True),
         trace=AnswerTrace(retrieved_chunk_ids=[kept.chunk_id, latest.chunk_id],
                           retrieval_steps=steps, tool_calls=[], final_decision="escalated"),
     )
@@ -320,7 +318,7 @@ def test_log_request_trace_with_eight_longest_passages_fits_cloud_logging(
     chunks = [Chunk(doc_id=chunk["doc_id"], chunk_id=chunk["chunk_id"], text=chunk["text"], score=0.1)
               for chunk in longest]
     run = AnswerRun(
-        answer=Answer(text="Ask a specialist.", citations=[], confidence=0.0, needs_escalation=True),
+        answer=Answer(text="Ask a specialist.", citations=[], needs_escalation=True),
         trace=AnswerTrace(retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
                           retrieval_steps=[retrieval_step("Policy question", chunks)],
                           tool_calls=[], final_decision="escalated"),

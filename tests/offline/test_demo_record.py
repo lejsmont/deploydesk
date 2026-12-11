@@ -76,7 +76,7 @@ _PG_SETTINGS = {
 
 
 def _answer(text: str = "The annual plan bills once per year.") -> Answer:
-    return Answer(text=text, citations=[], confidence=0.8, needs_escalation=True)
+    return Answer(text=text, citations=[], needs_escalation=True)
 
 
 def _events(question_id: str, *, with_review: bool, unknown: bool = False) -> list[demo_record.StepEvent]:

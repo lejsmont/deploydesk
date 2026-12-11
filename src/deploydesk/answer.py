@@ -213,7 +213,7 @@ REVISION_BOUNDARY_MARKERS = ANSWER_PROMPT_MARKERS
 # why: Both draft prompts request the same Answer fields, which must change together.
 ANSWER_JSON_SHAPE = (
     '{"text": str, "citations": [{"doc_id": str, "chunk_id": str}], '
-    '"confidence": float, "needs_escalation": bool}'
+    '"needs_escalation": bool}'
 )
 PLAN_CONTEXT_PATTERN = re.compile(
     r"\b(?:(?:their|the customer's)\s+)?(?:current|existing)\s+plan\b"
@@ -355,7 +355,6 @@ def baseline_extract(
             "I found related policy material, but not enough grounded detail to answer safely. "
             "This needs escalation to a human billing specialist.",
             citations=_citations(supported_chunks[:1]),
-            confidence=_confidence(question, supported_chunks[:1]),
         )
 
     needs_escalation = is_state_changing_request(question)
@@ -372,7 +371,6 @@ def baseline_extract(
     answer = Answer(
         text=text,
         citations=_citations(cited_chunks),
-        confidence=_confidence(question, cited_chunks),
         needs_escalation=needs_escalation,
     )
     logger.info(
@@ -380,7 +378,6 @@ def baseline_extract(
         extra={
             "citation_count": len(answer.citations),
             "needs_escalation": answer.needs_escalation,
-            "confidence": answer.confidence,
         },
     )
     return answer
@@ -642,21 +639,6 @@ def _citations(chunks: list[Chunk]) -> list[Citation]:
     return citations
 
 
-def _confidence(question: str, chunks: list[Chunk]) -> float:
-    question_terms = _grounding_terms(question)
-    if not question_terms or not chunks:
-        return 0.0
-
-    best_coverage = max(
-        len(question_terms & _grounding_terms(chunk.text)) / len(question_terms)
-        for chunk in chunks
-    )
-    # why: Word-overlap reranking can push a score above 1; cap it so coverage stays the bigger factor.
-    score_component = min(max(chunks[0].score, 0.0), 3.0) / 3.0
-    # why: Confidence should mostly reflect grounded term coverage, with retrieval rank as a tie-breaker.
-    return round(min((best_coverage * 0.75) + (score_component * 0.25), 1.0), 2)
-
-
 def _answer_run(
     answer: Answer,
     chunks: list[Chunk],
@@ -715,7 +697,6 @@ def _answer_run(
             "final_decision": trace.final_decision,
             "escalation_reason": trace.escalation_reason,
             "needs_escalation": answer.needs_escalation,
-            "confidence": answer.confidence,
         },
     )
     return AnswerRun(answer=answer, trace=trace)
@@ -740,7 +721,6 @@ def _escalation_answer(
     text: str,
     *,
     citations: list[Citation] | None = None,
-    confidence: float = 0.0,
     proposal_id: UUID | None = None,
 ) -> Answer:
     """Build a reply that sets the handoff flag, naming the saved ticket request if there is one."""
@@ -748,7 +728,6 @@ def _escalation_answer(
     return Answer(
         text=text,
         citations=citations or [],
-        confidence=confidence,
         needs_escalation=True,
         proposal_id=proposal_id,
     )
@@ -1463,7 +1442,6 @@ def _validate_generated_answer(
                     extra={
                         "citation_count": len(draft.citations),
                         "needs_escalation": draft.needs_escalation,
-                        "confidence": draft.confidence,
                     },
                 )
                 return {

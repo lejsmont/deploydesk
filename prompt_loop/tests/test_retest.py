@@ -616,7 +616,7 @@ def test_answer_model_receives_rendered_old_then_new_prompt(runtime, monkeypatch
             prompts.append(prompt)
             self.usage = LLMUsage(self.usage.input_tokens + 100, self.usage.output_tokens + 20)
             return json.dumps({"text": "A billing specialist must answer.", "needs_escalation": True,
-                               "confidence": 0.9, "citations": []})
+                               "citations": []})
     chunk = Chunk(doc_id="policy.md", chunk_id="policy.md::chunk-0", text="Billing policy supports this question.", score=1)
     monkeypatch.setattr(prompting, "files", lambda _: runtime.prompts)
     monkeypatch.setattr(answer, "run_adjudication", evaluation.run_adjudication)

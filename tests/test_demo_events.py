@@ -155,7 +155,7 @@ def test_answer_review_stops(row, commit, signal):
         raw["trace"]["reviews"] = [{
             "verdict": "accept", "reason": "Supported", "revision_requested": False,
             "reviewed_draft": {"text": row.answer_text, "citations": raw["citations"],
-                               "confidence": .9, "needs_escalation": False},
+                               "needs_escalation": False},
             "cited_chunk_ids": [], "usage": {"input_tokens": 2, "output_tokens": 1},
         }]
     elif signal == "call":
@@ -395,11 +395,11 @@ def test_spec_controls_results_carries_and_missing_fields(row, commit):
     spec = copy.deepcopy(FORMAT)
     spec["result"][0]["saved"].append("answer.new_field")
     spec["scored_eval_row"]["lacks"].append("answer.new_field")
-    spec["carries"][0]["saved"] = ["answer.confidence"]
+    spec["carries"][0]["saved"] = ["answer.needs_escalation"]
     report = events.build_events(row, commit, event_spec=spec)
     read = report["events"][1]["result"]
     assert read["answer"]["new_field"] is None, "missing fields must be projected as null"
-    assert report["events"][2]["carries"] == {"answer": {"confidence": row.answer_confidence}}
+    assert report["events"][2]["carries"] == {"answer": {"needs_escalation": row.needs_escalation}}
     assert "answer.new_field is null because the scored eval row has no field for it." in report["notes"]
     assert len(report["notes"]) == len(set(report["notes"])), "notes must not repeat"
     review = next(item for item in report["events"] if item.get("step") == "review"

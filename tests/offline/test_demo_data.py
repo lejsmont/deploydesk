@@ -80,7 +80,7 @@ def recording() -> DemoRecording:
             StepFinishedEvent(question_id=case.id, sequence=4, at=4, step="check", step_pass=1, tokens=[],
                               result=StepResult(checked_replies=[CheckedReply(reply=draft, verdict="passed")])),
         ],
-        answer=Answer(text=draft.text, citations=[citation], confidence=1, needs_escalation=False),
+        answer=Answer(text=draft.text, citations=[citation], needs_escalation=False),
         trace=AnswerTrace(
             retrieved_chunk_ids=[citation.chunk_id], retrieval_steps=[RetrievalStep(query=case.question, hits=[hit])],
             tool_calls=[], final_decision="answered",

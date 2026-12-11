@@ -29,7 +29,7 @@ TRACE_FIELDS = (
     "escalation_reason",
 )
 REQUIRED_FIELDS = (*TRACE_FIELDS, "request_id", "question_text", "answer_text", "citations",
-                   "confidence", "escalated", "passages", "tool_evidence", "review_verdicts",
+                   "escalated", "passages", "tool_evidence", "review_verdicts",
                    "latency_ms", "prompt_version", "answer_provider", "answer_model")
 SKIP_KINDS = ("without evidence", "failed look-up join", "answer review on", "blank question", "unreadable")
 # why: These limits follow Docker, Resource Manager and Cloud Run naming rules. Recheck their
@@ -141,7 +141,7 @@ def _saved_answer(payload: dict[str, Any], revision: str) -> SavedAnswer:
         "runner": "product_live", "question": payload["question_text"],
         "answer": Answer.model_validate({
             "text": payload["answer_text"], "citations": payload["citations"],
-            "confidence": payload["confidence"], "needs_escalation": payload["escalated"],
+            "needs_escalation": payload["escalated"],
         }, strict=True),
         "trace": trace, "tool_evidence": tools,
         "usage": LLMUsage(input_tokens=sum(call.input_tokens for call in trace.model_calls.values()),

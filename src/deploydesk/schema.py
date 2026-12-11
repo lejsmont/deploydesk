@@ -110,19 +110,17 @@ class Answer(BaseModel):
             escalation explanation when support is insufficient.
         citations: Source chunks that support ``text``. Escalation-only answers
             may omit citations when no relevant policy is available.
-        confidence: Score from 0.0 to 1.0. The answer model gives its own. In the offline
-            fallback, three quarters come from the largest share of the question's words
-            that one cited chunk holds, and a quarter from the first cited chunk's search
-            score. No step decides anything on it.
         needs_escalation: Whether a human billing specialist should handle the
             request.
         proposal_id: Persisted pending proposal created for a write request,
             when one exists.
     """
 
+    # why: Saved answers from before 2026-12-10 hold "confidence", and a reply from the answer
+    # model may still send it. Pydantic ignores a field that this class doesn't declare, so
+    # both still load.
     text: str = Field(min_length=1)
     citations: list[Citation]
-    confidence: float = Field(ge=0.0, le=1.0)
     needs_escalation: bool
     proposal_id: UUID | None = None
 
@@ -561,7 +559,6 @@ class CaseResult(BaseModel):
         category: Eval bucket copied from the source case.
         question: Original support question supplied to the evaluated path.
         answer_text: Customer-facing answer text.
-        answer_confidence: Confidence returned with the answer.
         runner: Runner label that produced the answer.
         checks: Code-based checks and their pass/fail values.
         passed: Whether every code-based check passed.
@@ -590,11 +587,12 @@ class CaseResult(BaseModel):
         dataset_sha256: SHA-256 of the question set's bytes when scoring started; empty in older files.
     """
 
+    # why: Eval results from before 2026-12-10 hold "answer_confidence". Pydantic ignores a
+    # field that this class doesn't declare, so they still load.
     case_id: str
     category: str
     question: str = ""
     answer_text: str
-    answer_confidence: float
     runner: str
     checks: dict[str, bool]
     passed: bool

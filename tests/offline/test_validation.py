@@ -238,7 +238,6 @@ def _result_record(
         "category": "review-needed",
         "question": f"Should a person handle saved case {index:02d}?",
         "answer_text": f"Recorded answer for saved case {index:02d}.",
-        "answer_confidence": 0.9,
         "runner": "product_live",
         "checks": {
             "escalation_accuracy": passed,
