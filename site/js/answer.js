@@ -12,7 +12,7 @@
  * - the last visit to "Write a draft": its time, its model call and its tokens;
  * - whether the recording was made with answer review on;
  * - the arrow into this page's step, which ends the question;
- * - the answer: its words, its citations, its confidence and its handoff choice.
+ * - the answer: its words, its citations and its handoff choice.
  * An example shows only the parts that its HTML has a place for.
  *
  * What a test can read, besides what example.js, reply.js and end.js set:

@@ -16,8 +16,7 @@
  *   returned, what the search added, the answer, and the count of records in each file;
  * - on "Write a draft": the chunks handed to the answer model, in order, the record that a
  *   look-up returned, the customer's message that one chunk quotes, the draft's words, its
- *   citations, its handoff choice and its confidence, the ticket requests saved, and the
- *   step's tokens;
+ *   citations and its handoff choice, the ticket requests saved, and the step's tokens;
  * - on "Check the result": the reply's draft, the chunks found with those the reply
  *   cites, the counts beside each check, and the check's verdict. Beside the check of the
  *   draft's account facts: how many look-ups found a record, and each such record's plan;
@@ -181,7 +180,7 @@ function read(page) {
     }));
     const draft = slot => slot && {
       handsOff: slot.dataset.handsOff ?? null, text: text(slot, "[data-draft-text]"), cites: chunkList(slot.querySelector("[data-draft-cites]")),
-      citesShown: text(slot, '[data-field="cites"]'), confidence: text(slot, '[data-field="confidence"]'),
+      citesShown: text(slot, '[data-field="cites"]'),
     };
     const note = held => held && {
       chunk: held.dataset.chunk ?? null, place: held.dataset.place ?? null, link: chunkList(held.querySelector("[data-note-chunk]")),
@@ -190,7 +189,6 @@ function read(page) {
     const reply = slot => slot && {
       handsOff: slot.dataset.handsOff ?? null, text: text(slot, "[data-reply-text]"), citesShown: text(slot, '[data-field="cites"]'),
       hasCites: Boolean(slot.querySelector("[data-reply-cites]")), cites: chunkList(slot.querySelector("[data-reply-cites]")),
-      confidence: text(slot, '[data-field="confidence"]'),
     };
     const review = (example, reason) => reason && {
       verdict: text(example, "[data-review-verdict]"), reason: reason.textContent,
@@ -319,7 +317,6 @@ function compare(on, recording, step, data) {
     hold("The reply's count of citations", on.reply.citesShown, String(cited.length));
     if (on.reply.hasCites) holdChunks("The reply's citations", on.reply.cites, cited);
     else if (cited.length) problems.push(`The reply cites chunks, and the page has no place for them, for ${id}`);
-    if (on.reply.confidence !== null) hold("The reply's confidence", on.reply.confidence, shown(answer.confidence));
   };
   /** Report a problem unless each bar on the page is as long as its step's time, against the longest of them. */
   const holdBars = () => {
@@ -506,8 +503,6 @@ function compare(on, recording, step, data) {
     hold("Chunks handed to the answer model, as a count", on.chunksCount, String(found.length));
     if (on.chunksFound.length) holdChunks("The chunks handed to the answer model", on.chunksFound, found);
     if (on.requestQuestion !== null) hold("The question in the request", on.requestQuestion, recording.question.question);
-    // why: the answer's confidence is this draft's only when the draft went out unchanged.
-    if (recording.answer.text === draft?.text) hold("The draft's confidence", on.draft?.confidence ?? "not shown", shown(recording.answer.confidence));
     const returned = recording.tool_evidence.filter(lookUp => lookUp.outcome === "ok");
     if (Object.keys(on.record).length || on.recordLink) {
       const record = returned[0]?.data ?? {};
@@ -936,7 +931,7 @@ const PLANTED = {
   record: ["The record's field plan"],
   failed: ["The look-up's outcome"],
   draft: ["The chunks handed to the answer model", "The record's field plan", "The quoted message", "The draft's citations",
-    "The draft's handoff choice", "The draft's confidence", "The step's tokens"],
+    "The draft's handoff choice", "The step's tokens"],
   check: ["The chunks found", "The draft's citations", "The draft's handoff choice", "The check's verdict", "The plan of each record that a look-up found",
     "The arrow out of this step"],
   review: ["The check's verdict", "Answer review's verdict", "Answer review's reason", "The chunks that the reason relies on",

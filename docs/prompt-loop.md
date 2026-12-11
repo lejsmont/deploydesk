@@ -449,7 +449,7 @@ become a saved answer. It ignores the server's other messages, such as its start
   - `blank question`: the question was empty. The service declines it before any model call, so
     there is nothing to grade.
   - `unreadable`: the line is cut off, or a field has the wrong type or an impossible value, such
-    as a confidence above 1.
+    as a blank request id.
   - If a request id appears twice, the command keeps the first line, and counts the other as
     repeated.
 - **If it stops:** the last line says why.
@@ -638,7 +638,7 @@ messages, such as its startup lines.
   - `blank question`: the question was empty. The service declines it before any model call, so
     there is nothing to grade.
   - `unreadable`: the line is cut off, or a field has the wrong type or an impossible value, such
-    as a confidence above 1.
+    as a blank request id.
   - If a request id appears twice, the command keeps the first line, and counts the other as
     repeated.
 - **If it stops:** the last line says why.

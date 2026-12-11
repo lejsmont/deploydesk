@@ -68,25 +68,23 @@
             </figcaption>
             <ol class="route row-from-1-33" role="list">
               <li class="stop">
-                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A page being written, an arrow, and a reply divided into four fields.">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A page being written, an arrow, and a reply divided into three fields.">
                   <rect class="page" x="8" y="18" width="46" height="60"/>
                   <path class="soft" d="M14 28h34v4H14zM14 38h34v4H14zM14 48h20v4H14z"/>
                   <path class="gold" d="M34 74l13-13 5 5-13 13-7 2z"/>
                   <path class="thick" d="M64 48h14"/><path class="solid" d="M76 40l12 8-12 8z"/>
                   <rect class="page" x="98" y="14" width="54" height="68"/>
-                  <rect class="gold" x="105" y="22" width="40" height="9"/><rect class="new" x="105" y="36" width="40" height="9"/>
-                  <rect class="alt" x="105" y="50" width="40" height="9"/><rect class="plan" x="105" y="64" width="40" height="9"/>
+                  <rect class="gold" x="105" y="25" width="40" height="10"/><rect class="new" x="105" y="43" width="40" height="10"/><rect class="alt" x="105" y="61" width="40" height="10"/>
                 </svg>
                 <div class="stop-text">
                   <h4>The answer model replies</h4>
-                  <p>The step before, Write a draft, asked it for a draft in four fields.</p>
+                  <p>The step before, Write a draft, asked it for a draft in three fields.</p>
                 </div>
               </li>
               <li class="stop is-here">
                 <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A reply beside a list of four checks, each with a tick.">
                   <rect class="page" x="10" y="14" width="54" height="68"/>
-                  <rect class="gold" x="17" y="22" width="40" height="9"/><rect class="new" x="17" y="36" width="40" height="9"/>
-                  <rect class="alt" x="17" y="50" width="40" height="9"/><rect class="plan" x="17" y="64" width="40" height="9"/>
+                  <rect class="gold" x="17" y="25" width="40" height="10"/><rect class="new" x="17" y="43" width="40" height="10"/><rect class="alt" x="17" y="61" width="40" height="10"/>
                   <path class="ink" d="M72 48h10"/>
                   <rect class="page" x="90" y="14" width="62" height="68"/>
                   <path class="tick" d="M98 27l3 4 7-9M98 42l3 4 7-9M98 57l3 4 7-9M98 72l3 4 7-9"/>
@@ -140,14 +138,18 @@
               <li class="stop">
                 <div class="stop-text">
                   <h4>The reply can be read</h4>
-                  <p>It holds the four fields, each of the right kind, and its text isn't empty.</p>
-                  <p class="note">The four fields are the text, the citations, a confidence, and whether a billing specialist must answer.</p>
+                  <p>It holds the three fields, each of the right kind, and its text isn't empty.</p>
+                  <p class="note">The three fields are:</p>
+                  <ul class="note">
+                    <li>the text;</li>
+                    <li>the citations;</li>
+                    <li>whether a billing specialist must answer.</li>
+                  </ul>
                 </div>
                 <div class="stop-draw">
-                  <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A reply divided into four fields, and a tick.">
+                  <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A reply divided into three fields, and a tick.">
                     <rect class="page" x="6" y="4" width="92" height="52"/>
-                    <rect class="gold" x="13" y="10" width="78" height="7"/><rect class="new" x="13" y="21" width="78" height="7"/>
-                    <rect class="alt" x="13" y="32" width="78" height="7"/><rect class="plan" x="13" y="43" width="78" height="7"/>
+                    <rect class="gold" x="13" y="12" width="78" height="8"/><rect class="new" x="13" y="26" width="78" height="8"/><rect class="alt" x="13" y="40" width="78" height="8"/>
                     <path class="tick" d="M116 30l10 12 20-28"/>
                   </svg>
                 </div>
@@ -431,7 +433,7 @@
                       <li>that the reply cites no chunk and doesn't hand off, so it must cite a chunk or hand off;</li>
                       <li>which account facts in the draft don't match the record, and what the record says;</li>
                       <li>which fields don't fit the form asked for;</li>
-                      <li>that the reply isn't valid JSON, the format that the four fields come in.</li>
+                      <li>that the reply isn't valid JSON, the format that the three fields come in.</li>
                     </ul>
                   </div></li>
                   <li class="stop"><div class="stop-text"><p>The step runs the same checks on the new reply.</p></div></li>

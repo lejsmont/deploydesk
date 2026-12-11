@@ -127,9 +127,6 @@ The page also names these tools and formats:
 - **Answer window:** the chunks that the answer model sees, eight by default.
 - **Token:** a short piece of text, the unit that model providers count and charge for. The
   output limit caps the tokens in one reply.
-- **Confidence value:** a score from 0 to 1 in each answer. The answer model gives it in its
-  draft. A reply that code writes, such as a decline, carries 0. The offline fallback computes
-  its own.
 - **Section marker:** a label that divides a prompt into parts, such as `CONTEXT_START`.
 - **Embeddings, vectors:** lists of numbers that a search model makes from text, so that search
   can compare texts.
@@ -891,8 +888,9 @@ The last two reply "DeployDesk won't run this request. A billing specialist must
 
 ### Returned data and logs
 
-- **`Answer`:** what HTTP returns. It holds the answer text, its citations, a confidence value,
-  the handoff flag (`needs_escalation`), and the ticket request's id if DeployDesk saved one.
+- **`Answer`:** what HTTP returns. It holds the answer text, its citations, the handoff flag
+  (`needs_escalation`), and the ticket request's id if DeployDesk saved one. It holds no
+  confidence score ([ADR-0063](adr/0063-a-reply-has-no-confidence-score.md)).
 - **`AnswerRun`:** the answer and its trace together.
 - **`AnswerTrace`:** what happened on the way. It holds the searches, the account look-ups, each
   look-up's or search's cause, the check results, and each review verdict with its reason. It also holds the
@@ -913,7 +911,7 @@ The last two reply "DeployDesk won't run this request. A billing specialist must
   It reads the load record for each request, because a person can reload Cloud SQL while a
   revision runs.
 - **Text in the log line:** only with `LOG_ANSWER_TEXT=true`, `obs.py` adds the question and the
-  answer, with its citations and confidence. It adds the chunks DeployDesk gave the answer model, with
+  answer, with its citations. It adds the chunks DeployDesk gave the answer model, with
   their text. It adds each look-up's argument values and the account record, which `tools.py` finds
   again when the request ends. Without the setting, the line holds only the look-up arguments'
   names.
@@ -2211,7 +2209,8 @@ design.
   [the planner deciding how a question ends, with a reason for every decline](adr/0059-plan-decides-how-a-question-ends.md),
   [the limits on look-ups, repairs and revisions as settings](adr/0060-limits-on-one-question-are-settings.md),
   [a request worded as a question pointing at an account](adr/0061-a-request-worded-as-a-question-must-point-at-an-account.md),
-  and [the check comparing a draft's account facts with the record](adr/0062-the-check-compares-a-drafts-account-facts-with-the-record.md).
+  [the check comparing a draft's account facts with the record](adr/0062-the-check-compares-a-drafts-account-facts-with-the-record.md),
+  and [a reply with no confidence score](adr/0063-a-reply-has-no-confidence-score.md).
 - **Models and prompts:** [provider registry](adr/0022-runtime-model-provider-registry.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
   [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md), and

@@ -116,7 +116,7 @@ class Answer(BaseModel):
             when one exists.
     """
 
-    # why: Saved answers from before 2026-12-10 hold "confidence", and a reply from the answer
+    # why: Saved answers from before 2026-12-11 hold "confidence", and a reply from the answer
     # model may still send it. Pydantic ignores a field that this class doesn't declare, so
     # both still load.
     text: str = Field(min_length=1)
@@ -587,7 +587,7 @@ class CaseResult(BaseModel):
         dataset_sha256: SHA-256 of the question set's bytes when scoring started; empty in older files.
     """
 
-    # why: Eval results from before 2026-12-10 hold "answer_confidence". Pydantic ignores a
+    # why: Eval results from before 2026-12-11 hold "answer_confidence". Pydantic ignores a
     # field that this class doesn't declare, so they still load.
     case_id: str
     category: str

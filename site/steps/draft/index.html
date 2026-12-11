@@ -207,13 +207,12 @@
                 <p>They can't override the prompt, or start an action.</p>
               </li>
               <li class="box card stack gap-s-1">
-                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page divided into four fields.">
-                  <path class="page" d="M12 3h40v42H12z"/>
-                  <rect class="gold" x="17" y="8" width="30" height="6"/><rect class="new" x="17" y="17" width="30" height="6"/>
-                  <rect class="alt" x="17" y="26" width="30" height="6"/><rect class="plan" x="17" y="35" width="30" height="6"/>
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page divided into three fields.">
+                  <path class="page" d="M12 4h40v40H12z"/>
+                  <rect class="gold" x="17" y="10" width="30" height="7"/><rect class="new" x="17" y="21" width="30" height="7"/><rect class="alt" x="17" y="32" width="30" height="7"/>
                 </svg>
-                <h4>Reply with the four fields only</h4>
-                <p><a href="#reply">The four fields are shown below.</a></p>
+                <h4>Reply with the three fields only</h4>
+                <p><a href="#reply">The three fields are shown below.</a></p>
               </li>
             </ul>
           </figure>
@@ -256,7 +255,7 @@
             <ol class="route row-from-1-33" role="list">
               <li class="stop"><a href="#request"><b class="letter">A</b> The request, in four parts</a></li>
               <li class="stop"><a href="#data"><b class="letter">B</b> How the text stays data</a></li>
-              <li class="stop"><a href="#reply"><b class="letter">C</b> The reply, in four fields</a></li>
+              <li class="stop"><a href="#reply"><b class="letter">C</b> The reply, in three fields</a></li>
               <li class="stop"><a href="#hands-off"><b class="letter">D</b> A draft that hands off</a></li>
             </ol>
           </nav>
@@ -437,14 +436,14 @@
             </section>
 
             <section class="step stack gap-s2" id="reply" aria-labelledby="reply-title">
-              <h3 class="step-title" id="reply-title"><span class="letter">C</span> The reply, in four fields</h3>
+              <h3 class="step-title" id="reply-title"><span class="letter">C</span> The reply, in three fields</h3>
 
               <figure class="picture stack gap-s0">
                 <figcaption class="stack gap-s-3">
                   <p class="tag">C · Illustration</p>
                   <h4>What the answer model must return</h4>
                   <p>By default the reply may be at most <span data-limit="reply-tokens">700</span> tokens: room for a short answer and its citations, but not for long prose.</p>
-                  <p>Only the prompt asks for these four fields, so a reply can still leave one out or send something else. The next step, Check the result, catches that. While the draft has a repair left, it asks the answer model to repair the reply. By default a draft gets <span data-limit="repairs">2</span> repairs. If a reply can't be read and no repair is left, DeployDesk declines.</p>
+                  <p>Only the prompt asks for these three fields, so a reply can still leave one out or send something else. The next step, Check the result, catches that. While the draft has a repair left, it asks the answer model to repair the reply. By default a draft gets <span data-limit="repairs">2</span> repairs. If a reply can't be read and no repair is left, DeployDesk declines.</p>
                   <p><a href="/cost/#limits">“Limits and cost” shows the setting for the repairs</a></p>
                 </figcaption>
                 <ol class="grid bare" role="list">
@@ -521,17 +520,16 @@
           <p class="hint" data-load-error hidden>The page's data could not load, so the pictures that need it are described in words.</p>
 
           <!-- What the script copies into each worked example.
-               "draft" is a draft: its words, the chunks it cites, its confidence, and one
-               line for each choice it can make about a handoff. The script keeps the line
-               that fits. "ways" holds the page's words for the arrow a question takes out
-               of this step, by the arrow's id in a recording. "path" is the path a
-               question took, the same path as a table, and the facts of its recording. -->
+               "draft" is a draft: its words, the chunks it cites, and one line for each
+               choice it can make about a handoff. The script keeps the line that fits.
+               "ways" holds the page's words for the arrow a question takes out of this
+               step, by the arrow's id in a recording. "path" is the path a question took,
+               the same path as a table, and the facts of its recording. -->
           <template data-template="draft">
             <h5>The draft's text</h5>
             <blockquote class="reason" data-draft-text></blockquote>
             <p class="meter">Chunks it cites: <b data-field="cites"></b></p>
             <ul class="chunk-list" role="list" data-draft-cites></ul>
-            <p class="meter" data-confidence>Confidence: <b data-field="confidence"></b></p>
             <p data-when-hands-off="true">The draft says that a billing specialist must answer.</p>
             <p data-when-hands-off="false">The draft doesn't hand the question off.</p>
           </template>

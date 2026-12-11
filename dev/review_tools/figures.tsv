@@ -91,3 +91,6 @@ docs/adr/0060-limits-on-one-question-are-settings.md	160	2 of 3	Decision: worked
 docs/adr/0060-limits-on-one-question-are-settings.md	162	3 of 3	Decision: worked example of the default look-up limit, DEFAULT_MAX_LOOK_UPS in src/deploydesk/config.py
 docs/adr/0060-limits-on-one-question-are-settings.md	175	3 of 3	Decision: worked example of the default look-up limit, DEFAULT_MAX_LOOK_UPS in src/deploydesk/config.py
 docs/adr/0062-the-check-compares-a-drafts-account-facts-with-the-record.md	190	249 of 356	Decision: probe of 2026-12-10 on 261 saved real drafts, recorded in F6 of dev/milestones/milestone-12-ring10-recorded-mode.md
+docs/adr/0063-a-reply-has-no-confidence-score.md	124	40 days	Decision: synthetic renewal question used in the worked example
+docs/adr/0063-a-reply-has-no-confidence-score.md	133	40 days	Decision: synthetic renewal question used in the worked example
+docs/adr/0063-a-reply-has-no-confidence-score.md	145	40 days	Decision: synthetic renewal question used in the worked example

@@ -186,9 +186,9 @@ Controls:
 
   Code never copies answer review's drafts or reasons, or a key, into the line:
   [`test_log_request_trace_adds_only_opted_in_evidence`](../tests/test_obs.py).
-- **`LOG_ANSWER_TEXT=true`** adds the full question and answer, each chunk's text, the citations
-  and the confidence score. It also adds each look-up's argument values and the matching account
-  record, read again when the request ends
+- **`LOG_ANSWER_TEXT=true`** adds the full question and answer, each chunk's text and the
+  citations. It also adds each look-up's argument values and the matching account record, read
+  again when the request ends
   ([ADR-0046](adr/0046-request-log-carries-the-evidence.md)). The same test checks both settings.
 - **Failures keep no model text.** The log names a failed model call by its error's type:
   [`test_answer_with_trace_declines_after_client_error`](../tests/test_answer.py). If

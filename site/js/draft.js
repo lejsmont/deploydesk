@@ -10,7 +10,6 @@
  * - the chunks handed to the answer model, in order, and the words of one of them;
  * - the record that a look-up returned;
  * - the visit to this page's step: its draft, its time, its model call and its tokens;
- * - the answer's confidence, when the answer is this draft;
  * - how many ticket requests the question's steps saved.
  * An example shows only the parts that its HTML has a place for.
  *
@@ -96,11 +95,7 @@ function drawExample({element, recording, visits}, chunks) {
   const saved = marked(element, "data-tickets-saved");
   if (saved) setText(saved, count(visits.filter(held => held.result.ticket_request).length));
 
-  // why: the draft step's result holds no confidence. The answer holds one, and it is this
-  // draft's only when the draft went out as the answer, unchanged.
-  const wentOut = recording.answer.text === draft.text;
-  showDraft(marked(element, "data-draft"), draft, chunks, wentOut ? {confidence: recording.answer.confidence} : {});
-  if (!wentOut) marked(element, "data-confidence")?.remove();
+  showDraft(marked(element, "data-draft"), draft, chunks);
   showWay(marked(element, "data-way"), next.arrow.arrow, next.step);
   showStepFacts(element, visit);
   showPath(element, recording, visits, page.dataset.step);

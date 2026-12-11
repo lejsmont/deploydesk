@@ -4211,3 +4211,24 @@ The first code passed the file's status words along on the record, in a subclass
 of the record, or a tool that doesn't read a file, would have dropped them without an error. A
 plain function now reads them right after the look-up. The check also named only the first wrong
 fact, so a draft with two wrong facts could have spent a repair on each. Now one reason names them all.
+
+## 2026-12-11 — A reply has no confidence score
+
+The answer model's reply had a confidence field. The prompt asked only for a number and never said
+what it measured, and no step decided anything on it. The reply of `POST /query`, the request
+log, the command-line trace and new eval results now leave it out. The offline fallback no longer
+works one out. See [ADR-0063](docs/adr/0063-a-reply-has-no-confidence-score.md).
+
+The reply's fields are written in code, in `answer.py`, and go into the draft, repair and revision
+prompts. So removing one changed the prompts that DeployDesk sends, and `make record-prompts`
+recorded their saved text again. The prompt version hashes only the 4 prompt files, so it stayed
+`f5650de87f82`. The prompt loop can't tell answers from before the change and after it apart.
+
+Old records still load, because Pydantic ignores a field that a class doesn't declare. The log
+reader was the trap: it listed `confidence` among the fields each log line must hold. Left there,
+it would have counted a new line as `without evidence`, even when the line held everything else.
+Its tests now read a line with the field and one without.
+
+After the code change, two tests that compare words with the code failed. The design inventory
+still named the field, and "Write a draft" still showed its card. The parked coding-agent loop
+still reads `answer_confidence`, so it fails there. ADR-0043 leaves that to whoever restarts it.

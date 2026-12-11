@@ -281,8 +281,8 @@ curl --fail --request POST http://localhost:8000/query \
 ```
 
 - **Success:** the command prints the answer as JSON. Its fields are `text`, `citations`,
-  `confidence`, `needs_escalation` and `proposal_id`. `needs_escalation` is `true` when DeployDesk
-  hands off the question: it says that a billing specialist, a person, must answer.
+  `needs_escalation` and `proposal_id`. `needs_escalation` is `true` when DeployDesk hands off the
+  question: it says that a billing specialist, a person, must answer.
 - **If curl reports error `401`:** the header's value doesn't match `API_KEY` in `.env`.
 - **If curl reports error `503`:** run the same command without `--fail`, and read the reason in
   `detail`.
@@ -422,8 +422,8 @@ curl --fail --request POST http://localhost:8000/query \
 ```
 
 - **Success:** the command prints the answer as JSON. Its fields are `text`, `citations`,
-  `confidence`, `needs_escalation` and `proposal_id`. `needs_escalation` is `true` when DeployDesk
-  hands off the question: it says that a billing specialist must answer.
+  `needs_escalation` and `proposal_id`. `needs_escalation` is `true` when DeployDesk hands off the
+  question: it says that a billing specialist must answer.
 - **If curl reports error `401`:** the header's value doesn't match `API_KEY` in `.env`.
 - **If curl reports error `503`:** run the same command without `--fail`, and read the reason in
   `detail`.
@@ -582,8 +582,8 @@ curl --fail --request POST http://localhost:8080/query \
 ```
 
 - **Success:** the command prints the answer as JSON. Its fields are `text`, `citations`,
-  `confidence`, `needs_escalation` and `proposal_id`. `needs_escalation` is `true` when DeployDesk
-  hands off the question: it says that a billing specialist, a person, must answer.
+  `needs_escalation` and `proposal_id`. `needs_escalation` is `true` when DeployDesk hands off the
+  question: it says that a billing specialist, a person, must answer.
 - **If curl reports error `401`:** the header's value doesn't match `API_KEY` in `.env`.
 - **If curl reports error `503`:** run the same command without `--fail`, and read the reason in
   `detail`.
@@ -3927,8 +3927,8 @@ three pages. Each line starts with the page's name:
     its number. No chunk shows its id;
   - on "Write a draft", the chunks handed to the answer model are the recording's, in order. So
     are the account record that a look-up returned, and the customer's message that one chunk
-    quotes. The draft has the recording's words, citations, handoff choice and confidence. The
-    count of ticket requests saved and the step's tokens are the recording's too;
+    quotes. The draft has the recording's words, citations and handoff choice. The count of
+    ticket requests saved and the step's tokens are the recording's too;
   - on "Check the result", the reply's draft, the chunks found and the chunks marked as cited
     are the recording's. So are the counts beside each check, the plan of each record that a
     look-up found, and the check's verdict;
@@ -3969,8 +3969,8 @@ security policy blocks, and names it.
   - the time allowed for a question;
   - the look-ups, the repairs for each draft, and the revisions;
   - the tokens of answer review's reply, and the characters kept of its reason.
-- The four fields of the reply on "Write a draft" are the fields that the code asks the answer
-  model for.
+- The fields of the reply on "Write a draft" are the fields that the code asks the answer model
+  for.
 - Each worked example keeps the time of the recording that its sentences were checked
   against. Test option 22 describes that attribute, `data-words-for`.
 - No page or script under `site/` holds the words "a person" or "piece of a word". The data

@@ -172,7 +172,7 @@ Citations:
 - refunds-policy.md#refunds-policy.md::chunk-0
 - customer-escalation-note.md#customer-escalation-note.md::chunk-1
 
-Trace: retrieved=[refunds-policy.md::chunk-0, cancellation.md::chunk-0, free-trials.md::chunk-0, customer-escalation-note.md::chunk-1, cancellation.md::chunk-2, price-changes.md::chunk-0, refunds-policy.md::chunk-2, customer-escalation-note.md::chunk-0] tools=[none] iterations=0 decision=answered deficiency=none confidence=0.60
+Trace: retrieved=[refunds-policy.md::chunk-0, cancellation.md::chunk-0, free-trials.md::chunk-0, customer-escalation-note.md::chunk-1, cancellation.md::chunk-2, price-changes.md::chunk-0, refunds-policy.md::chunk-2, customer-escalation-note.md::chunk-0] tools=[none] iterations=0 decision=answered deficiency=none
 ```
 
 Here is what each part means:
@@ -191,8 +191,6 @@ Here is what each part means:
   - `decision=answered` means DeployDesk answered, and didn't hand off the question.
   - `deficiency` names why DeployDesk declined, such as no evidence for the answer, no account
     record found, or no time left before the request's deadline. Here it is `none`.
-  - `confidence` is a score from 0 to 1, not a measured probability. Here it comes mostly from how
-    many of the question's words the best chunk shares.
 
 ## Use it from Claude Code or another AI tool
 
