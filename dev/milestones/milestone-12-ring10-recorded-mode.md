@@ -1551,7 +1551,7 @@ the entries move here.
     - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
       `47e6c3b`: exit 0, coverage 99.34%, 72/72 diagrams, Browser check time 295.8 s.
 
-- [ ] **F8 — The model call holds the reply to its fields**
+- [x] **F8 — The model call holds the reply to its fields**
   - Why: only the prompt asks for the reply's fields, so a reply can leave one out and spend a
     repair.
   - Locked: the Anthropic API holds the reply to a JSON schema. The check and the repairs stay, for
@@ -1569,6 +1569,29 @@ the entries move here.
   - Docs: ARCHITECTURE, `docs/running.md`.
   - Paid step: none here. F11 measures it.
   - Done when: a test that each provider's call carries the schema, or doesn't, as decided.
+  - Evidence, 2026-12-11:
+    - the tests: `test_anthropic_sends_reply_schema_and_keeps_caller_output_settings` in
+      `tests/test_llm.py` checks that an Anthropic call carries the schema, with an effort from
+      `LLM_EXTRA_PARAMS` beside it. `test_openai_sends_the_reply_schema_only_when_enabled_and_supplied`
+      checks that an OpenAI-format call carries it only with `LLM_JSON_SCHEMA=true`;
+    - the other calls to the answer model carry it too: a repair, in
+      `test_repair_names_the_reason_and_resends_the_evidence`, a revision, in
+      `test_review_requested_revision_carries_schema_only_to_answer_model`, and the larger reply
+      after a cut-off, in `test_cut_off_draft_requests_the_same_schema_with_more_reply_room`, all
+      in `tests/test_answer.py`. The chunk-summary writer keeps its own format:
+      `test_summary_writer_keeps_its_request_format_with_an_answer_schema_setting` in
+      `tests/offline/test_chunk_summaries.py`;
+    - the code: `a110cdf`, "F8 — The answer model's call holds the reply to its fields";
+    - the words: `85aa0ef`, "F8 — The pages and docs say the answer model's call holds the reply
+      to its fields". The decision record is ADR-0064;
+    - the statement check: `dev/reviews/2026-12-11-f8-statements.md`. Rows: 293. Rows that don't
+      hold: 19. Its "Decisions" section gives each one's outcome. `85aa0ef` holds the fixes, and
+      the three items left from F7's statement check;
+    - the prompt version stays `f5650de87f82`. "Carried to later rings" takes the change to before
+      the prompt loop's next pass. F11's reference run gives the scores after all of this
+      milestone's fixes, not F8's share of them (ADR-0064);
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
+      `85aa0ef`: exit 0, coverage 99.34%, 75/75 diagrams, Browser check time 297.9 s.
 
 - [ ] **F9 — Answer review saves why it failed, and a correct handoff isn't called "not enough
   evidence"**
