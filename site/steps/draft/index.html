@@ -443,8 +443,6 @@
                   <p class="tag">C · Illustration</p>
                   <h4>What the answer model must return</h4>
                   <p>By default the reply may be at most <span data-limit="reply-tokens">700</span> tokens: room for a short answer and its citations, but not for long prose.</p>
-                  <p>Only the prompt asks for these three fields, so a reply can still leave one out or send something else. The next step, Check the result, catches that. While the draft has a repair left, it asks the answer model to repair the reply. By default a draft gets <span data-limit="repairs">2</span> repairs. If a reply can't be read and no repair is left, DeployDesk declines.</p>
-                  <p><a href="/cost/#limits">“Limits and cost” shows the setting for the repairs</a></p>
                 </figcaption>
                 <ol class="grid bare" role="list">
                   <li class="box card stack gap-s-1" data-reply-field="text">
@@ -472,6 +470,45 @@
                     <p>If it says yes, the draft is a handoff.</p>
                   </li>
                 </ol>
+              </figure>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">C · Illustration</p>
+                  <h4>How the request asks for the three fields</h4>
+                  <p>The prompt asks for these three fields. A list of the fields can go with the request too. Then the model provider, the service that runs the answer model, holds the reply to that list.</p>
+                </figcaption>
+                <ul class="grid grid-half bare" role="list">
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A request, joined to a list of three fields.">
+                      <path class="page" d="M4 6h22v36H4z"/><path class="soft" d="M8 13h14v3H8zM8 20h14v3H8zM8 27h9v3H8z"/>
+                      <path class="ink" d="M26 24h8"/>
+                      <path class="page" d="M34 8h26v32H34z"/>
+                      <rect class="gold" x="38" y="13" width="18" height="5"/><rect class="new" x="38" y="21" width="18" height="5"/><rect class="alt" x="38" y="29" width="18" height="5"/>
+                    </svg>
+                    <h5>Anthropic, the default provider</h5>
+                    <p>The list goes with every request to the answer model.</p>
+                  </li>
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A request, beside a dashed outline where the list of three fields would be, with a question mark.">
+                      <path class="page" d="M4 6h22v36H4z"/><path class="soft" d="M8 13h14v3H8zM8 20h14v3H8zM8 27h9v3H8z"/>
+                      <rect class="faint" x="34" y="8" width="26" height="32"/>
+                      <text class="mid" x="47" y="30">?</text>
+                    </svg>
+                    <h5>A provider that takes requests in OpenAI's format</h5>
+                    <p>The list goes only when a setting says that the provider accepts it. Otherwise DeployDesk leaves the list out, and the prompt still asks for the fields.</p>
+                  </li>
+                </ul>
+                <div class="stack gap-s-3">
+                  <p>A reply may still not be usable as it is:</p>
+                  <ul>
+                    <li>With no list, a reply can leave a field out, or come as plain text with no fields.</li>
+                    <li>Even with the list, the text can be empty.</li>
+                    <li>Even with the list, a draft can answer the question without citing a chunk.</li>
+                  </ul>
+                  <p>The next step, Check the result, catches that. While the draft has a repair left, it asks the answer model to repair the reply. By default a draft gets <span data-limit="repairs">2</span> repairs. If a reply can't be read and no repair is left, DeployDesk declines.</p>
+                  <p><a href="/cost/#limits">“Limits and cost” shows the setting for the repairs</a></p>
+                </div>
               </figure>
 
               <figure class="picture stack gap-s0">

@@ -4232,3 +4232,30 @@ Its tests now read a line with the field and one without.
 After the code change, two tests that compare words with the code failed. The design inventory
 still named the field, and "Write a draft" still showed its card. The parked coding-agent loop
 still reads `answer_confidence`, so it fails there. ADR-0043 leaves that to whoever restarts it.
+
+## 2026-12-11 — The answer model's call holds the reply to its fields
+
+Each call to the answer model now carries the reply's three fields as a JSON schema: the draft,
+each revision, each repair and the larger reply after a cut-off. The Anthropic API always gets
+it. An OpenAI-format endpoint gets it only with `LLM_JSON_SCHEMA=true`, because code can't tell
+which endpoints accept it. The check stays: the schema can't require non-empty text, or a
+citation unless the reply hands off. See
+[ADR-0064](docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md).
+
+The trap was the SDK's `extra_body`, which replaces a named argument of the same name. An
+`output_config` in `LLM_EXTRA_PARAMS`, such as an effort setting, would have dropped the schema
+with no error. The adapter now merges the two into the named argument, and rejects an extra
+`format`. Any field that both the adapter and the extra settings can set needs the same care.
+
+The chunk-summary writer reads the answer model's `LLM_*` settings. With `LLM_JSON_SCHEMA=true`,
+the OpenAI-format adapter reserves `response_format`, which would have refused the writer's own
+`json_object` format. The writer now builds its settings with its own role, which ignores the
+setting.
+
+The prompt version stayed `f5650de87f82`, as decided on 2026-12-11. No saved answer that the
+prompt loop reads has that version yet. "Carried to later rings" in milestone 12 takes it up.
+
+A new setting's line in `.env.example` belongs in the same commit as the code that reads it:
+`test_env_example_documents_runtime_env_without_real_secrets` ties the two. Codex's first round
+excused the setting from that test until the docs round, and the review put the line in the code
+commit instead.

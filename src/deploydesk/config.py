@@ -197,7 +197,8 @@ class LLMSettings:
             that would replace fields the adapter sets.
         role: Whether this client writes answers, judge verdicts, answer reviews, prompt edits,
             or chunk summaries.
-        send_reply_schema: Whether an OpenAI-format endpoint accepts a reply schema.
+        send_reply_schema: Whether to send the answer model's reply schema to an OpenAI-format
+            endpoint, as LLM_JSON_SCHEMA says.
 
     Assumes:
         The provider builder owns its request format; this value object does not

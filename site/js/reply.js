@@ -90,8 +90,7 @@ export function showChunks(list, chunks, ids, tags = {}, shown = chunkLink) {
 
 /**
  * Draws a draft in `slot`, from the page's template "draft". `draft` is {text, citations,
- * needs_handoff}, as a recording holds a draft. `values` fills any other field of the
- * template, by the field's name.
+ * needs_handoff}, as a recording holds a draft.
  *
  * The template holds one line for a draft that hands the question off and one for a draft
  * that doesn't, each marked data-when-hands-off with "true" or "false". Only the line that
@@ -100,8 +99,8 @@ export function showChunks(list, chunks, ids, tags = {}, shown = chunkLink) {
  * A draft may cite an id that the policy documents don't hold. It shows as `citedChunk` in
  * parts.js makes it: the id with no link, and a note.
  */
-export function showDraft(slot, draft, chunks, values = {}) {
-  const drawn = fill(copy("draft"), {cites: count(draft.citations.length), ...values});
+export function showDraft(slot, draft, chunks) {
+  const drawn = fill(copy("draft"), {cites: count(draft.citations.length)});
   setText(drawn.querySelector("[data-draft-text]"), draft.text);
   showChunks(drawn.querySelector("[data-draft-cites]"), chunks, draft.citations.map(cited => cited.chunk_id), {}, citedChunk);
   for (const line of drawn.querySelectorAll("[data-when-hands-off]")) {

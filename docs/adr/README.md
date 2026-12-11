@@ -88,6 +88,7 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `fixture`, `fixture record` | A made-up account record in [data/fixtures/](../../data/fixtures/) | |
 | `trace` | The record of what DeployDesk did for one question | |
 | `confidence`, in ADRs 0046 and 0063 | A number that the answer model wrote in each reply, which the check held between 0 and 1. ADR-0063 removed it. | |
+| `JSON schema`, in ADR-0064 | A description of a reply's fields and their types, sent with the request. The provider's API holds the reply to it. | |
 | `step event`, in ADRs 0056, 0057 and 0059 | A message saying that a step of the answer started or finished, or that the loop took an arrow. The demo site's player reads them. | |
 
 ### Search, and running the service
@@ -247,7 +248,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0019](0019-chunk-summary-retrieval.md) | `Put one checked summary line before each indexed chunk` | Put one checked summary line before each chunk when loading Chroma with the bge-small search model. | ADR-0020, its limits for PostgreSQL. Its Chroma and hash search model rules still hold. |
 | [ADR-0020](0020-postgresql-summary-load-record.md) | `Keep one completed-load record with PostgreSQL chunks` | Keep a record of each PostgreSQL load, so that PostgreSQL loads can use summaries too. |  |
 | [ADR-0021](0021-self-improvement-loop.md) | `Keep diagnosis and review changes as saved files` | Keep diagnoses and proposed fixes for failed questions as saved files. | ADR-0023, which names no part. ADR-0028, the file layout of the loop's code. |
-| [ADR-0022](0022-runtime-model-provider-registry.md) | `Choose model providers at run time` | Choose the model provider from settings at run time, separately for answers and the judge model. |  |
+| [ADR-0022](0022-runtime-model-provider-registry.md) | `Choose model providers at run time` | Choose the model provider from settings at run time, separately for answers and the judge model. | ADR-0064, for `output_config` on a call that carries the reply's schema: the Anthropic adapter sends it as a named argument, with the schema in it. |
 | [ADR-0023](0023-proposal-intent-and-case-views.md) | `Split a proposed change from an applied change` | Keep a proposed fix apart from the applied change, with a short worksheet for the person. | ADR-0024, which names no part. Its Decision adds the implementer's prompt to the plan, and the command that records the person's approval of the plan. ADR-0028, the file layout of the loop's code. ADR-0041, its rejected alternative "Replace the older ledger". |
 | [ADR-0024](0024-planner-prompt-and-plan-review.md) | `Give the implementer the planner's exact prompt` | Show the person the exact prompt that the implementer will get, before they approve it. | ADR-0028, the file layout of the loop's code. ADR-0043, in full. |
 | [ADR-0025](0025-implementer-branch-and-return-check.md) | `Keep implementer work on an uncommitted branch until a person reviews it` | Keep the implementer's work uncommitted on a branch until a person reviews it. | ADR-0028, the file layout of the loop's code. ADR-0043, in full. |
@@ -288,6 +289,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0061](0061-a-request-worded-as-a-question-must-point-at-an-account.md) | `A request worded as a question must point at an account` | After "can you", "could you", "would you" or "support", count a change word as a request only when the question also points at an account: an id, or a word such as "my" or "we". |  |
 | [ADR-0062](0062-the-check-compares-a-drafts-account-facts-with-the-record.md) | `The check compares a draft's account facts with the record` | After a look-up finds a record, read the draft's seats, plan, status and renewal date next to their anchor words. A fact that no returned record holds gets a repair. |  |
 | [ADR-0063](0063-a-reply-has-no-confidence-score.md) | `A reply has no confidence score` | Ask the answer model for three fields: the text, the citations and the handoff flag. No answer that DeployDesk returns, logs or saves holds a confidence. |  |
+| [ADR-0064](0064-the-answer-models-call-holds-the-reply-to-its-fields.md) | `The answer model's call holds the reply to its fields` | Send the reply's three fields as a JSON schema with each call to the answer model: always to the Anthropic API, and to an OpenAI-format provider when `LLM_JSON_SCHEMA=true`. The check and the repairs stay. |  |
 
 ADR-0029 has no Status or Date line. A `LEARNINGS.md` entry dated 2026-09-06 records the same
 decision and links to it.

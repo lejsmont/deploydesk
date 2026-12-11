@@ -142,7 +142,8 @@ In `.env`, set these values:
   default `anthropic` provider.
 - `LLM_API_KEY`: your provider's API key.
 - `LLM_PROVIDER`: optional. Leave it as `anthropic`, or use `openai`. With `openai`, also set
-  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint.
+  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint. Set `LLM_JSON_SCHEMA=true`
+  too if the endpoint accepts a JSON schema for the reply.
 
 Answer review is optional, and off by default. In answer review, a second model, the answer-review
 model, reads each checked draft before it goes out. To switch it on, also set `REVIEWER_MODEL` and
@@ -233,7 +234,8 @@ In `.env`, set these values:
 - `DEPLOYDESK_LLM_MODEL`: your provider's model id.
 - `LLM_API_KEY`: your provider's API key.
 - `LLM_PROVIDER`: optional, and `anthropic` by default. If you set it to `openai`, also set
-  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint.
+  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint. Set `LLM_JSON_SCHEMA=true`
+  too if the endpoint accepts a JSON schema for the reply.
 - `API_KEY`: a secret string that you make up. It protects the `/query` endpoint. The copied
   `.env.example` already holds a placeholder, `replace-with-your-http-api-key`. The commands
   below send that same placeholder. If you change `API_KEY`, change the commands to match.
@@ -348,7 +350,8 @@ In `.env`, set these values:
 - `DEPLOYDESK_LLM_MODEL`: your provider's model id.
 - `LLM_API_KEY`: your provider's API key.
 - `LLM_PROVIDER`: optional, and `anthropic` by default. If you set it to `openai`, also set
-  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint.
+  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint. Set `LLM_JSON_SCHEMA=true`
+  too if the endpoint accepts a JSON schema for the reply.
 - `API_KEY`: a secret string that you make up. It protects the `/query` and `/proposals/`
   endpoints. The copied `.env.example` already holds a placeholder,
   `replace-with-your-http-api-key`. The commands below send that same placeholder. If you change
@@ -1669,6 +1672,9 @@ watch for a download error.
 - `LLM_BASE_URL`: the endpoint's address, when the provider accepts OpenAI's request format.
 - `LLM_OUTPUT_TOKEN_PARAMETER`: the field that the endpoint uses for the output limit. Use
   `max_completion_tokens` for current OpenAI chat models, and `max_tokens` for DeepSeek.
+- `LLM_JSON_SCHEMA`: `true` only if the endpoint accepts a `response_format` of type
+  `json_schema`. Its documentation says whether it does. Leave it blank for `anthropic`, which
+  always gets the schema.
 
 **Step 5.** Set the current prices for that model, in dollars per million tokens. Find them on
 the provider's pricing page, for the exact model that you set above. You type these in yourself,

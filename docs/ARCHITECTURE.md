@@ -694,6 +694,11 @@ revision, the prompt also holds the draft that answer review has just read, and 
 data. A question gets one first draft, and at most as many revisions as `MAX_REVISIONS` allows:
 1 by default.
 
+The call also carries `ANSWER_REPLY_SCHEMA`, the reply's three fields as a JSON schema: always
+with the Anthropic API, and with an OpenAI-format provider when `LLM_JSON_SCHEMA=true`. The
+provider's API then holds the reply to those fields. Each repair call, and the larger reply after
+a cut-off, carries it too ([ADR-0064](adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md)).
+
 `prompting.py` escapes any text that imitates a section marker of the prompt. So hostile text in
 a question, a chunk or a reply can't open a new section. Repair and review prompts get the same
 escaping. This doesn't prove that the model ignores instructions inside a section.
@@ -717,9 +722,11 @@ call counts.
 
 #### `validate`: check the draft
 
-Code checks the reply; no model judges it here. The reply must use the answer format that the
-prompt asks for. Each citation must name a chunk that the search returned. An answer that isn't
-a handoff must cite at least one chunk.
+Code checks the reply; no model judges it here. The reply must hold a JSON object with the fields
+that the prompt asks for, and that the schema holds it to when the call carries one. Each citation must
+name a chunk that the search returned. An answer that isn't a handoff must cite at least one
+chunk. The schema can't say either of those, or that the text isn't empty, so the check runs on
+every reply.
 
 When a look-up found a record, the check then reads 4 kinds of account fact in the draft: seats,
 plan, status and renewal date. It reads each only next to its anchor word. A fact that no returned record
@@ -750,7 +757,7 @@ from the look-ups. So the repair prompt escapes them, as it escapes the reply. T
 reason, never a value.
 
 A cut-off reply gets no repair and no reason. In place of a repair, the check resends the draft's
-prompt alone, with a larger output limit. Only one call per question can use that larger limit.
+prompt, with no failed reply and no reason, and a larger output limit. Only one call per question can use that larger limit.
 If that call has been used, or no repair is left, DeployDesk declines and says that the answer
 was too long. If no time is left for it, DeployDesk declines.
 
@@ -2105,7 +2112,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes DeployDesk's prompt files into the value that saved answers carry. |
 | [`data_version.py`](../src/deploydesk/data_version.py) | `data_version()` hashes the policy documents, their summary file and the files in `data/fixtures/` into the data version. Load records, saved answers, scored rows and request log lines carry it. `verified_data_version()` keeps it only when the index's load record names the same one, and gives `""` otherwise. |
 | [`prompts/`](../src/deploydesk/prompts/) | The prompt text files, such as the answer draft, revision, repair and review prompts, and the summary prompt. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the files and the escaping. |
-| [`llm.py`](../src/deploydesk/llm.py) | Owns the provider registry for `anthropic` and `openai` behind `LLMClient`, and extracts JSON from replies. `cli.py`, `app.py`, `offline/eval.py` and `offline/chunk_summaries.py` build their clients through it. DeepSeek and Moonshot use the `openai` builder with their own address. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry. |
+| [`llm.py`](../src/deploydesk/llm.py) | Owns the provider registry for `anthropic` and `openai` behind `LLMClient`, and extracts JSON from replies. `cli.py`, `app.py`, `offline/eval.py` and `offline/chunk_summaries.py` build their clients through it. DeepSeek and Moonshot use the `openai` builder with their own address. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry. `LLMClient.generate` takes an optional `reply_schema`: the Anthropic adapter always sends it, and the OpenAI-format adapter sends it when `LLM_JSON_SCHEMA=true` ([ADR-0064](adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md)). |
 | [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and answer review calls in one request, with their tokens and the calls that used a larger output limit. Before each call, it refuses one that might not finish within the request's time budget. The graph passes it through drafting, repair and answer review. It also passes each call's tokens to a callback, which the graph sets only with a listener. |
 | [`retrieve.py`](../src/deploydesk/retrieve.py) | Turns a search query into numbers, asks the store for extra candidates, merges the two rankings by position, and records what came back. On request, it also lists every candidate's place in each ranking, for the step events. |
 | [`retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) | Marks the package of store adapters. |
@@ -2213,8 +2220,9 @@ design.
   and [a reply with no confidence score](adr/0063-a-reply-has-no-confidence-score.md).
 - **Models and prompts:** [provider registry](adr/0022-runtime-model-provider-registry.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
-  [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md), and
-  [prompt files](adr/0038-packaged-prompts-and-default-escaping.md).
+  [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md),
+  [prompt files](adr/0038-packaged-prompts-and-default-escaping.md), and
+  [a JSON schema that holds the answer model's reply to its fields](adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md).
 - **Request time and cost:** [time checks and model-call counts](adr/0031-request-time-limits-and-model-call-counts.md),
   and [cut-off replies and repair allowances](adr/0032-cut-off-replies-and-repair-allowances.md).
   The second changes how the trace counts model calls: it keeps six counts each for drafts,

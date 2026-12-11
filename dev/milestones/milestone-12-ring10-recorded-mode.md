@@ -1976,6 +1976,11 @@ the entries move here.
   the draft prompt has that sentence. So a revision may hand off a question that the first draft
   answered. It matters only with answer review on. The deep dive "Write a draft" found it (T12,
   2026-11-28).
+- **The prompt version covers only the 4 prompt files.** F7 and F8 changed, in `answer.py`, what
+  DeployDesk sends to the answer model, and the version stayed `f5650de87f82`. So the prompt loop
+  can't tell an answer from before those changes from one after them. No saved answer that the
+  loop reads has that version (2026-12-11). Before the prompt loop's next pass, make the version
+  cover the reply's fields and the schema too (ADR-0063, ADR-0064).
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason

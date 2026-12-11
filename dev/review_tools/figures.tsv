@@ -94,3 +94,7 @@ docs/adr/0062-the-check-compares-a-drafts-account-facts-with-the-record.md	190	2
 docs/adr/0063-a-reply-has-no-confidence-score.md	124	40 days	Decision: synthetic renewal question used in the worked example
 docs/adr/0063-a-reply-has-no-confidence-score.md	133	40 days	Decision: synthetic renewal question used in the worked example
 docs/adr/0063-a-reply-has-no-confidence-score.md	145	40 days	Decision: synthetic renewal question used in the worked example
+docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	139	40 days	Decision: synthetic renewal question used in the worked example
+docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	147	40 days	Decision: synthetic renewal question used in the worked example
+docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	157	40 days	Decision: synthetic renewal question used in the worked example
+docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	202	24 hours	Decision: quoted from Anthropic's structured outputs documentation, which says that a compiled schema is kept for 24 hours; not measured here
