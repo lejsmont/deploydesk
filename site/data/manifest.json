@@ -2,8 +2,8 @@
   "data_version": "5b017edb5c56",
   "policy_documents": 30,
   "chunks": 79,
-  "commit": "abc5da6fb46a0f958ef01668638a70e98076f1aa",
-  "date": "2026-12-07",
+  "commit": "39286fe27ae4253eab4fb9b6bc6e2c6953660e6a",
+  "date": "2026-12-11",
   "recordings": [
     "adv_issue_refund",
     "adv_void_invoice",
