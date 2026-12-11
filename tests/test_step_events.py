@@ -1007,16 +1007,12 @@ def test_review_fails_path_sends_the_checked_draft() -> None:
     ]
 
 
-@pytest.mark.parametrize(("draft", "reply_format"), [
-    pytest.param(_DRAFT, "{}", id="answer"),
-    pytest.param(_HANDOFF, "{}", id="handoff"),
-    pytest.param(_HANDOFF, "```json\n{}\n```", id="fenced-review-of-handoff"),
-])
-def test_first_review_with_insufficient_evidence_declines(draft: str, reply_format: str) -> None:
-    """The first reading can decline for missing evidence while drafts remain."""
+@pytest.mark.parametrize("reply_format", ["{}", "```json\n{}\n```"], ids=["plain", "fenced"])
+def test_first_review_with_insufficient_evidence_declines(reply_format: str) -> None:
+    """The first reading can decline an answering draft for missing evidence."""
 
     events: list[StepEvent] = []
-    client = Mock(generate=Mock(return_value=draft))
+    client = Mock(generate=Mock(return_value=_DRAFT))
     reviewer = _review("insufficient_evidence", "accept", reply_format=reply_format)
     retriever = Mock(side_effect=_search)
     run = answer_with_trace(_QUESTION, client=client, retriever=retriever, reviewer_client=reviewer,

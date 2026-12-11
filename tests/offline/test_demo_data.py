@@ -33,6 +33,7 @@ from deploydesk.offline.demo_recording import (
     RecordingMachine,
     RecordingModel,
     RecordingQuestion,
+    recording_content_issue,
 )
 from deploydesk.offline.eval import load_cases
 from deploydesk.schema import (
@@ -221,6 +222,30 @@ def test_export_demo_data_is_identical_across_runs(tmp_path: Path, recordings: P
     assert {path.name: path.read_bytes() for path in output.iterdir()} == first
     assert set(first) == {"policies.json", "fixtures.json", "answer-keys.json", "manifest.json", "limits.json"}
     assert all(payload.endswith(b"\n") for payload in first.values())
+
+
+def test_export_accepts_a_recording_with_review_failure_errors(
+    tmp_path: Path, recordings: Path, recording: DemoRecording,
+) -> None:
+    """The recording check and site data export accept a saved error's kind and field."""
+
+    path = recordings / f"{recording.question.id}.json"
+    raw = json.loads(path.read_text())
+    raw["trace"].update(
+        review_skipped=True,
+        review_failure_reason="invalid_reply",
+        review_failure_errors=[{"kind": "missing", "field": "cited_chunk_ids"}],
+    )
+    text = json.dumps(raw)
+    assert recording_content_issue(text) is None
+    path.write_text(text)
+
+    manifest, count, _ = export_demo_data(tmp_path / "output", recordings_dir=recordings)
+    assert count == 2
+    assert path.stem in manifest.recordings
+    assert json.loads(_read_recording(path).model_dump_json())["trace"]["review_failure_errors"] == (
+        raw["trace"]["review_failure_errors"]
+    )
 
 
 def _expected_limits() -> dict[str, dict[str, object]]:

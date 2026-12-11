@@ -220,8 +220,9 @@ def test_review_unknown_injected_usage_cannot_return_a_completed_review() -> Non
     client = Mock(usage=None)
     client.generate.return_value = _reply()
     calls = RequestCalls()
-    with pytest.raises(ReviewResponseError, match="usage_unavailable"):
+    with pytest.raises(ReviewResponseError, match="usage_unavailable") as raised:
         review_answer("When is payment due?", CHUNKS, TOOLS, DRAFT, client=client, calls=calls)
+    assert raised.value.errors == ()
     assert calls.totals["review"].application_calls == 1
     assert calls.totals["review"].unknown_usage_calls == 1
 
@@ -265,26 +266,35 @@ def test_review_cut_off_reply_raises_without_retry_and_keeps_billed_usage(
     assert not caplog.records
 
 
-@pytest.mark.parametrize("payload,expected_reason", [
-    ("not-json", "invalid_reply"), ("[]", "invalid_reply"),
-    (f"```json\n{_reply()}\n```\n```json\n{_reply()}\n```", "invalid_reply"),
-    ('```json\n{"verdict":"accept",\n```', "invalid_reply"),
-    (f"```json\n{_reply(text='A replacement customer answer')}\n```", "invalid_reply"),
-    (f"```json\n{_reply(verdict='approve')}\n```", "verdict_outside_set"),
-    (f"```json\n{_reply(cited_chunk_ids=['invented-piece'])}\n```", "cited_chunk_missing"),
-    (_reply(verdict="approve"), "verdict_outside_set"),
-    (_reply(verdict=1), "verdict_outside_set"),
-    (_reply(critique=""), "invalid_reply"), (_reply(critique="   "), "invalid_reply"),
-    (_reply(critique=42), "invalid_reply"),
-    (_reply(cited_chunk_ids="piece-a"), "invalid_reply"),
-    (_reply(cited_chunk_ids=[42]), "invalid_reply"),
-    (_reply(text="A replacement customer answer"), "invalid_reply"),
-    (json.dumps({"verdict": "accept", "critique": "No ids field"}), "invalid_reply"),
+@pytest.mark.parametrize("payload,expected_reason,expected_errors", [
+    ("not-json", "invalid_reply", (("json_invalid", None),)),
+    ("[]", "invalid_reply", (("json_invalid", None),)),
+    (f"```json\n{_reply()}\n```\n```json\n{_reply()}\n```", "invalid_reply", (("json_invalid", None),)),
+    ('```json\n{"verdict":"accept",\n```', "invalid_reply", (("json_invalid", None),)),
+    (f"```json\n{_reply(text='A replacement customer answer')}\n```", "invalid_reply",
+     (("extra_forbidden", None),)),
+    (f"```json\n{_reply(verdict='approve')}\n```", "verdict_outside_set", (("literal_error", "verdict"),)),
+    (f"```json\n{_reply(cited_chunk_ids=['invented-piece'])}\n```", "cited_chunk_missing",
+     (("unknown_chunk_id", "cited_chunk_ids"),)),
+    (_reply(verdict="approve"), "verdict_outside_set", (("literal_error", "verdict"),)),
+    (_reply(verdict=1), "verdict_outside_set", (("literal_error", "verdict"),)),
+    (_reply(critique=""), "invalid_reply", (("blank", "critique"),)),
+    (_reply(critique="   "), "invalid_reply", (("blank", "critique"),)),
+    (_reply(critique=42), "invalid_reply", (("string_type", "critique"),)),
+    (_reply(cited_chunk_ids="piece-a"), "invalid_reply", (("list_type", "cited_chunk_ids"),)),
+    (_reply(cited_chunk_ids=[42]), "invalid_reply", (("string_type", "cited_chunk_ids"),)),
+    (_reply(text="A replacement customer answer"), "invalid_reply", (("extra_forbidden", None),)),
+    (json.dumps({"verdict": "accept", "critique": "No ids field"}), "invalid_reply",
+     (("missing", "cited_chunk_ids"),)),
+    (_reply(verdict="approve", critique=42, cited_chunk_ids=[42, 43], text="First", other="Second"),
+     "verdict_outside_set", (("extra_forbidden", None), ("literal_error", "verdict"),
+                             ("string_type", "critique"), ("string_type", "cited_chunk_ids"))),
 ])
 def test_review_rejected_reply_names_cause_after_recording_paid_usage(
     sdk: tuple[LLMClient, Mock, list[object]], payload: str, expected_reason: str,
+    expected_errors: tuple[tuple[str, str | None], ...],
 ) -> None:
-    """Bad JSON and invented verdicts have distinct causes and keep billed tokens."""
+    """Keep billed tokens and save each kind and field once, in the order reported."""
 
     client, create, pending = sdk
     pending.append(payload)
@@ -293,6 +303,7 @@ def test_review_rejected_reply_names_cause_after_recording_paid_usage(
         review_answer("When is payment due?", CHUNKS, TOOLS, DRAFT, client=client, calls=calls)
     assert raised.value.reason == expected_reason
     assert str(raised.value) == expected_reason
+    assert tuple((error.kind, error.field) for error in raised.value.errors) == expected_errors
     assert create.call_count == 1
     assert calls.totals["review"].input_tokens == 11
     assert calls.totals["review"].output_tokens == 7

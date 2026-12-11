@@ -72,6 +72,7 @@ from deploydesk.schema import (
     ModelCallTotals,
     RepairReason,
     RetrievalStep,
+    ReviewReplyError,
     SearchCandidateRank,
     TicketRequestContent,
     TraceToolCall,
@@ -671,9 +672,11 @@ def _answer_run(
     escalation_reason: EscalationReason | None,
     model_calls: dict[ModelCallClass, ModelCallTotals],
     reviews: list[AnswerReview] | None = None,
+    *,
     review_skipped: bool = False,
     review_failure_reason: str | None = None,
     review_failure_message: str | None = None,
+    review_failure_errors: list[ReviewReplyError] | None = None,
     unreviewed_after_revision: bool = False,
 ) -> AnswerRun:
     final_decision: Literal["answered", "escalated", "abstained"]
@@ -695,6 +698,7 @@ def _answer_run(
         review_skipped=review_skipped,
         review_failure_reason=review_failure_reason,
         review_failure_message=review_failure_message,
+        review_failure_errors=review_failure_errors,
         unreviewed_after_revision=unreviewed_after_revision,
         deficiency=deficiency,
         final_decision=final_decision,
@@ -1184,6 +1188,7 @@ def _complete_answer(
     reviews: list[AnswerReview] | None = None,
     *, review_skipped: bool = False, review_failure_reason: str | None = None,
     review_failure_message: str | None = None,
+    review_failure_errors: list[ReviewReplyError] | None = None,
     unreviewed_after_revision: bool = False,
 ) -> dict[str, object]:
     """Save the final answer with the call counts and reviews known at this point."""
@@ -1197,7 +1202,9 @@ def _complete_answer(
         state["act_observe_iterations"], state["iteration_causes"], validation_verdicts,
         None, escalation_reason, state["calls"].totals,
         state["reviews"] if reviews is None else reviews,
-        review_skipped, review_failure_reason, review_failure_message, unreviewed_after_revision,
+        review_skipped=review_skipped, review_failure_reason=review_failure_reason,
+        review_failure_message=review_failure_message, review_failure_errors=review_failure_errors,
+        unreviewed_after_revision=unreviewed_after_revision,
     )
     return {"answer": answer, "trace": run.trace, "run": run,
             "validation_verdicts": validation_verdicts, "escalation_reason": escalation_reason}
@@ -1251,7 +1258,10 @@ def _route_after_validate(state: _AnswerGraphState) -> Literal["abstain", "revie
 
 
 def _review_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Review a checked draft and send it, ask for a revision if one is left, or decline."""
+    """Review a checked draft and send it, ask for a revision if one is left, or decline.
+
+    A draft that hands off goes out when any reading gives ``insufficient_evidence``.
+    """
 
     answer = state["answer"]
     if answer is None:
@@ -1281,20 +1291,24 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
         # its billed usage; a clock refusal must count separately from a reviewer fault.
         # why: Only llm.py's response errors have adapter-written messages safe to save.
         failure_message = str(exc) if isinstance(exc, LLMResponseError) else None
+        failure_errors = None
         if isinstance(exc, RequestDeadlineExceeded):
             reason = "request_deadline_exhausted"
         elif isinstance(exc, ReviewResponseError):
             reason = exc.reason
+            failure_errors = list(exc.errors) or None
         else:
             reason = type(exc).__name__
-        logger.info("answer_review_skipped", extra={
-            "reason": reason, "review_failure_message": failure_message,
-        })
+        skip_metadata: dict[str, object] = {"reason": reason, "review_failure_message": failure_message}
+        if failure_errors is not None:
+            skip_metadata["review_failure_errors"] = [error.model_dump() for error in failure_errors]
+        logger.info("answer_review_skipped", extra=skip_metadata)
         return {
             **_complete_answer(
                 state, answer, state["validation_verdicts"], state["escalation_reason"],
                 review_skipped=True, review_failure_reason=reason,
                 review_failure_message=failure_message,
+                review_failure_errors=failure_errors,
                 # why: A prior verdict means answer review asked for a revision.
                 unreviewed_after_revision=bool(state["reviews"]),
             ),
@@ -1312,7 +1326,12 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
         usage=result.usage,
     )
     reviews = [*previous_reviews, review]
-    if result.verdict == "accept":
+    # why: Too little evidence is a reason to hand off, so the verdict agrees with a draft
+    # that already hands off.
+    handoff_kept = result.verdict == "insufficient_evidence" and answer.needs_escalation
+    if handoff_kept:
+        logger.info("answer_review_handoff_kept", extra={"verdict": result.verdict, "reading": len(reviews)})
+    if result.verdict == "accept" or handoff_kept:
         return {
             **_complete_answer(
                 state, answer, state["validation_verdicts"], state["escalation_reason"], reviews,

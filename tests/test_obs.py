@@ -265,7 +265,9 @@ def test_request_logging_serializes_call_totals_without_dumping_full_trace(
         """Allow only the optional review fields, never the full trace or tool values."""
 
         assert not args
-        assert kwargs == {"include": {"review_failure_message", "unreviewed_after_revision"}}
+        assert kwargs == {"include": {
+            "review_failure_errors", "review_failure_message", "unreviewed_after_revision",
+        }}
         return original_dump(trace, **kwargs)
 
     monkeypatch.setattr(AnswerTrace, "model_dump", check_selected_trace_dump)

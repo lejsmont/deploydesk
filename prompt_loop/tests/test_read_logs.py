@@ -156,7 +156,9 @@ def test_missing_field_never_saves_half_an_answer(runtime: SimpleNamespace, caps
     assert not runtime.directory.exists()
 
 
-@pytest.mark.parametrize("kind", ["join", "verdict", "skipped", "review_call", "invalid", "cut", "repeat"])
+@pytest.mark.parametrize("kind", [
+    "join", "verdict", "skipped", "skipped_with_errors", "review_call", "invalid", "cut", "repeat",
+])
 def test_skip_kinds_and_repeats_have_separate_counts(runtime: SimpleNamespace, capsys, kind: str) -> None:
     """Never save a failed join, an answer with review, invalid fields, or a duplicate."""
     row = _payloads()[0]
@@ -165,8 +167,11 @@ def test_skip_kinds_and_repeats_have_separate_counts(runtime: SimpleNamespace, c
         row["tool_evidence_error"] = "ValueError"
     elif kind == "verdict":
         row["review_verdicts"] = ["accept"]
-    elif kind == "skipped":
+    elif kind in {"skipped", "skipped_with_errors"}:
         row["review_skipped"] = True
+        row["review_failure_reason"] = "invalid_reply"
+        if kind == "skipped_with_errors":
+            row["review_failure_errors"] = [{"kind": "json_invalid", "field": None}]
     elif kind == "review_call":
         row["model_calls"]["review"]["application_calls"] = 1
     elif kind == "invalid":
@@ -179,8 +184,11 @@ def test_skip_kinds_and_repeats_have_separate_counts(runtime: SimpleNamespace, c
     runtime.command.return_value.stdout = lines
     assert runtime.module.main(["--source", "docker"]) == (0 if kind == "repeat" else 1)
     label = {"join": "failed look-up join", "verdict": "answer review on", "skipped": "answer review on",
-             "review_call": "answer review on", "invalid": "unreadable", "cut": "unreadable", "repeat": "repeats"}[kind]
+             "skipped_with_errors": "answer review on", "review_call": "answer review on",
+             "invalid": "unreadable", "cut": "unreadable", "repeat": "repeats"}[kind]
     output = capsys.readouterr().out
+    if kind == "skipped_with_errors":
+        assert "unreadable 0" in output
     assert ("Repeated request ids dropped: 1." if kind == "repeat" else f"{label} 1") in output
     if kind == "repeat":
         assert len(_saved(runtime)) == 1 and _saved(runtime)[0].answer.text == row["answer_text"]

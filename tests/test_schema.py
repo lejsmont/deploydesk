@@ -7,7 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from deploydesk.schema import CaseResult, SavedAnswer, escalation_direction, load_case_results
+from deploydesk.schema import (
+    AnswerTrace,
+    CaseResult,
+    SavedAnswer,
+    escalation_direction,
+    load_case_results,
+)
 
 
 def test_case_result_loader_skips_blank_lines(tmp_path: Path) -> None:
@@ -33,6 +39,23 @@ def test_case_result_loads_an_old_score_with_answer_confidence() -> None:
     assert result.case_id == raw["case_id"]
     assert result.answer_text == raw["answer_text"]
     assert "answer_confidence" not in result.model_dump()
+
+
+def test_answer_trace_loads_with_and_without_review_failure_errors() -> None:
+    """Read an older trace and keep the error kinds and fields in a newer one."""
+
+    old = {
+        "retrieved_chunk_ids": [], "tool_calls": [], "final_decision": "answered",
+        "review_skipped": True, "review_failure_reason": "invalid_reply",
+    }
+    trace = AnswerTrace.model_validate_json(json.dumps(old))
+    assert trace.review_failure_errors is None
+    assert "review_failure_errors" not in json.loads(trace.model_dump_json())
+
+    errors = [{"kind": "missing", "field": "critique"}, {"kind": "extra_forbidden", "field": None}]
+    trace = AnswerTrace.model_validate_json(json.dumps({**old, "review_failure_errors": errors}))
+    assert json.loads(trace.model_dump_json())["review_failure_errors"] == errors
+    assert AnswerTrace.model_validate_json(trace.model_dump_json()) == trace
 
 
 @pytest.mark.parametrize("retry_cause", ["review_evidence_request", "validator_rejection"])

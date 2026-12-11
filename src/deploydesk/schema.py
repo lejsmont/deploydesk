@@ -412,11 +412,23 @@ class ModelCallTotals(BaseModel):
     expanded_reply_calls: int | None = Field(default=None, ge=0)
 
 
+class ReviewReplyError(BaseModel):
+    """Record why the answer-review model's reply failed, using only names from code.
+
+    Attributes:
+        kind: Error name from Pydantic or a check in DeployDesk.
+        field: One of the reply's three fields, or None for any other place in the reply.
+    """
+
+    kind: str
+    field: Literal["verdict", "critique", "cited_chunk_ids"] | None
+
+
 class AnswerReview(BaseModel):
     """One review decision saved when the reviewer returns a checked verdict.
 
     Attributes:
-        verdict: Reviewer route requested for this draft.
+        verdict: Verdict from the answer-review model for this draft.
         reason: Capped critique returned by the reviewer.
         reviewed_draft: Exact structured draft sent for review.
         revision_requested: Whether this verdict sent the graph to another draft.
@@ -455,6 +467,8 @@ class AnswerTrace(BaseModel):
             ``request_deadline_exhausted`` names a review the request clock refused.
         review_failure_message: Full adapter-written error text, when present. Provider
             exception text is not saved.
+        review_failure_errors: Each error's kind and field when DeployDesk's checks reject
+            the answer-review model's reply. None for every other failure.
         unreviewed_after_revision: Whether a later checked draft was delivered after its
             second review failed or could not start.
         deficiency: The kind and explanation when DeployDesk declined.
@@ -479,6 +493,10 @@ class AnswerTrace(BaseModel):
     review_failure_reason: str | None = None
     # why: Existing traces have no adapter message and keep their prior saved JSON shape.
     review_failure_message: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    # why: Older traces and requests without these errors keep their saved JSON shape.
+    review_failure_errors: list[ReviewReplyError] | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
     # why: Requests without a failed second look keep their prior saved JSON shape.
     unreviewed_after_revision: bool = Field(default=False, exclude_if=lambda value: value is False)
     deficiency: Deficiency | None = None

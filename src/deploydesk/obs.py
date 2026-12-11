@@ -141,4 +141,6 @@ def _review_optional_metadata(trace: AnswerTrace) -> dict[str, object]:
     """Read only the optional review fields that the trace itself would save."""
 
     # why: Dumping the whole trace into logs would copy tool arguments and model-written text.
-    return trace.model_dump(include={"review_failure_message", "unreviewed_after_revision"})
+    return trace.model_dump(include={
+        "review_failure_errors", "review_failure_message", "unreviewed_after_revision",
+    })

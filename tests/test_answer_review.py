@@ -16,8 +16,17 @@ from deploydesk.config import AnswerLimits
 from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
 from deploydesk.obs import log_request_trace
 from deploydesk.offline.eval import EvalCase, _grade_case
+from deploydesk.request_calls import RequestCalls
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, ArrowTakenEvent, CaseResult, StepEvent
+from deploydesk.reviewer import ReviewResponseError, review_answer
+from deploydesk.schema import (
+    Answer,
+    ArrowTakenEvent,
+    CaseResult,
+    StepEvent,
+    StepFinishedEvent,
+    StepStartedEvent,
+)
 from deploydesk.tools import ToolResult
 
 
@@ -420,6 +429,84 @@ def test_review_accepts_first_checked_draft() -> None:
     assert run.trace.model_calls["review"].application_calls == 1
 
 
+@pytest.mark.parametrize("reply_format", ["{}", "```json\n{}\n```"], ids=["plain", "fenced"])
+def test_first_review_with_insufficient_evidence_keeps_handoff(
+    reply_format: str, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Keep the checked handoff and show the answer step after the first reading."""
+
+    draft = Answer(text="A billing specialist can help.", citations=[], needs_escalation=True)
+    answerer = ScriptedClient([draft.model_dump_json(exclude={"proposal_id"})])
+    reviewer = ScriptedClient([reply_format.format(_review("insufficient_evidence"))])
+    events: list[StepEvent] = []
+    with caplog.at_level(logging.INFO, logger="deploydesk.answer"):
+        run = answer_with_trace(
+            "When is payment due?", client=answerer, reviewer_client=reviewer,
+            retriever=_retrieve, listener=("reviewed-handoff", events.append),
+        )
+
+    assert run.answer == draft
+    assert run.trace.final_decision == "escalated"
+    assert run.trace.escalation_reason == "model_chosen"
+    assert run.trace.deficiency is None
+    review, = run.trace.reviews
+    assert review.verdict == "insufficient_evidence"
+    assert review.revision_requested is False
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 1
+    assert run.trace.model_calls["review"].application_calls == 1
+    logged, = [record for record in caplog.records if record.message == "answer_review_handoff_kept"]
+    assert logged.verdict == "insufficient_evidence"
+    assert logged.reading == 1
+    arrow, started, finished = events[-3:]
+    assert isinstance(arrow, ArrowTakenEvent) and arrow.arrow == "review-answer"
+    assert isinstance(started, StepStartedEvent) and started.step == "answer"
+    assert isinstance(finished, StepFinishedEvent) and finished.step == "answer"
+
+
+def test_second_review_with_insufficient_evidence_keeps_revised_handoff(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Keep a revision that hands off even when the second reading finds too little evidence."""
+
+    revision = Answer(text="A billing specialist can help.", citations=[], needs_escalation=True)
+    answerer = ScriptedClient([_draft(), revision.model_dump_json(exclude={"proposal_id"})])
+    reviewer = ScriptedClient([_review("revise"), _review("insufficient_evidence")])
+    with caplog.at_level(logging.INFO, logger="deploydesk.answer"):
+        run = answer_with_trace(
+            "When is payment due?", client=answerer, reviewer_client=reviewer, retriever=_retrieve,
+        )
+
+    assert run.answer == revision
+    assert run.trace.final_decision == "escalated"
+    assert run.trace.escalation_reason == "model_chosen"
+    assert run.trace.deficiency is None
+    assert [review.verdict for review in run.trace.reviews] == ["revise", "insufficient_evidence"]
+    assert [review.revision_requested for review in run.trace.reviews] == [True, False]
+    assert len(answerer.prompts) == len(reviewer.prompts) == 2
+    logged, = [record for record in caplog.records if record.message == "answer_review_handoff_kept"]
+    assert logged.verdict == "insufficient_evidence"
+    assert logged.reading == 2
+
+
+def test_first_review_with_insufficient_evidence_declines_an_answer(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An answering draft still declines on the first reading without a revision."""
+
+    answerer = ScriptedClient([_draft()])
+    reviewer = ScriptedClient([_review("insufficient_evidence")])
+    with caplog.at_level(logging.INFO, logger="deploydesk.answer"):
+        run = answer_with_trace(
+            "When is payment due?", client=answerer, reviewer_client=reviewer, retriever=_retrieve,
+        )
+
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.escalation_reason == "review_rejected"
+    assert len(answerer.prompts) == len(reviewer.prompts) == 1
+    assert "answer_review_handoff_kept" not in caplog.messages
+
+
 def test_unconfigured_reviewer_keeps_the_prior_trace_shape(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -478,6 +565,7 @@ def test_reviewer_setup_failure_returns_checked_answer_with_skip_in_trace_and_lo
     assert run.trace.final_decision == "answered"
     assert run.trace.review_skipped is True
     assert run.trace.review_failure_reason == "ValueError"
+    assert "review_failure_errors" not in run.trace.model_dump_json()
     assert run.trace.reviews == []
     assert run.trace.model_calls is not None
     assert run.trace.model_calls["draft"].application_calls == 1
@@ -508,22 +596,24 @@ def test_second_review_transport_failure_delivers_checked_revision() -> None:
     assert run.trace.model_calls["review"].application_calls == 2
 
 
-@pytest.mark.parametrize("failure,reason,message", [
-    (RuntimeError("private question and policy"), "RuntimeError", None),
-    (TimeoutError("private question and policy"), "TimeoutError", None),
+@pytest.mark.parametrize("failure,reason,message,errors", [
+    (RuntimeError("private question and policy"), "RuntimeError", None, None),
+    (TimeoutError("private question and policy"), "TimeoutError", None, None),
     (LLMResponseError("OpenAI response contained no readable text"),
-     "LLMResponseError", "OpenAI response contained no readable text"),
+     "LLMResponseError", "OpenAI response contained no readable text", None),
     (LLMTruncationError("Anthropic reply was cut off (stop_reason: max_tokens)"),
-     "LLMTruncationError", "Anthropic reply was cut off (stop_reason: max_tokens)"),
-    ('{"verdict":"accept",', "invalid_reply", None),
-    (_review("approve"), "verdict_outside_set", None),
+     "LLMTruncationError", "Anthropic reply was cut off (stop_reason: max_tokens)", None),
+    ('{"verdict":"accept",', "invalid_reply", None, [{"kind": "json_invalid", "field": None}]),
+    (_review("approve"), "verdict_outside_set", None, [{"kind": "literal_error", "field": "verdict"}]),
+    (_review("accept", reason=" "), "invalid_reply", None, [{"kind": "blank", "field": "critique"}]),
     (json.dumps({"verdict": "accept", "critique": "Looks sound.",
-                 "cited_chunk_ids": ["missing-piece"]}), "cited_chunk_missing", None),
+                 "cited_chunk_ids": ["missing-piece"]}), "cited_chunk_missing", None,
+     [{"kind": "unknown_chunk_id", "field": "cited_chunk_ids"}]),
 ])
 @pytest.mark.parametrize("second_look", [False, True])
 def test_failed_review_keeps_checked_answer_and_names_skip(
     caplog: pytest.LogCaptureFixture, failure: str | Exception, reason: str,
-    message: str | None, second_look: bool,
+    message: str | None, errors: list[dict[str, str | None]] | None, second_look: bool,
 ) -> None:
     """Each unusable look saves its cause without a retry or a false approval."""
 
@@ -551,6 +641,10 @@ def test_failed_review_keeps_checked_answer_and_names_skip(
     assert run.trace.review_skipped is True
     assert run.trace.review_failure_reason == reason
     assert run.trace.review_failure_message == message
+    saved_trace = json.loads(run.trace.model_dump_json())
+    assert saved_trace["review_failure_reason"] == reason
+    assert saved_trace.get("review_failure_errors") == errors
+    assert ("review_failure_errors" in saved_trace) is (errors is not None)
     assert run.trace.unreviewed_after_revision is second_look
     assert run.trace.model_calls is not None
     assert run.trace.model_calls["review"].application_calls == (2 if second_look else 1)
@@ -561,6 +655,8 @@ def test_failed_review_keeps_checked_answer_and_names_skip(
     assert logged["review_failure_reason"] == reason
     assert logged.get("review_failure_message") == message
     assert ("review_failure_message" in logged) is (message is not None)
+    assert logged.get("review_failure_errors") == errors
+    assert ("review_failure_errors" in logged) is (errors is not None)
     assert logged.get("unreviewed_after_revision", False) is second_look
     assert ("unreviewed_after_revision" in logged) is second_look
     assert "private question and policy" not in run.model_dump_json()
@@ -568,10 +664,47 @@ def test_failed_review_keeps_checked_answer_and_names_skip(
     skipped = next(record for record in caplog.records if record.message == "answer_review_skipped")
     assert skipped.reason == reason
     assert skipped.review_failure_message == message
+    assert getattr(skipped, "review_failure_errors", None) == errors
+    assert hasattr(skipped, "review_failure_errors") is (errors is not None)
     trace_log = next(record for record in caplog.records if record.message == "answer_trace")
     assert getattr(trace_log, "review_failure_message", None) == message
     assert hasattr(trace_log, "review_failure_message") is (message is not None)
     assert getattr(trace_log, "unreviewed_after_revision", False) is second_look
+
+
+def test_rejected_review_keeps_model_text_out_of_errors_trace_and_logs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Keep an extra field's name, its value, and the critique out of failure records."""
+
+    marker = "PRIVATE-REVIEW-MARKER"
+    payload = json.dumps({"verdict": "accept", "critique": marker, "cited_chunk_ids": [], marker: marker})
+    question = "When is payment due?"
+    with pytest.raises(ReviewResponseError) as raised:
+        review_answer(
+            question, _retrieve(question, 8, Path("unused")), [], Answer.model_validate_json(_draft()),
+            client=ScriptedClient([payload]), calls=RequestCalls(),
+        )
+    assert raised.value.reason == str(raised.value) == "invalid_reply"
+    assert marker not in str(raised.value.errors)
+
+    with caplog.at_level(logging.INFO):
+        run = answer_with_trace(
+            question, client=ScriptedClient([_draft()]), reviewer_client=ScriptedClient([payload]),
+            retriever=_retrieve,
+        )
+        log_request_trace(query=question, run=run, latency_ms=1,
+                          request_id="test-request", prompt_version="test-version",
+                          answer_provider="", answer_model="")
+
+    saved = run.trace.model_dump_json()
+    skipped = next(record for record in caplog.records if record.message == "answer_review_skipped")
+    logged = caplog.records[-1].message
+    expected = [{"kind": "extra_forbidden", "field": None}]
+    assert json.loads(saved)["review_failure_errors"] == expected
+    assert skipped.review_failure_errors == expected
+    assert json.loads(logged)["review_failure_errors"] == expected
+    assert all(marker not in record for record in (saved, str(vars(skipped)), logged))
 
 
 @pytest.mark.parametrize("second_look", [False, True])
@@ -657,6 +790,7 @@ def test_reviewer_deadline_skip_is_counted_separately_from_reviewer_failure(
     assert run.answer.text == ("Checked revision." if second_look else "Payment is due in ten days.")
     assert run.trace.review_skipped is True
     assert run.trace.review_failure_reason == "request_deadline_exhausted"
+    assert "review_failure_errors" not in run.trace.model_dump_json()
     assert run.trace.unreviewed_after_revision is second_look
     assert [review.verdict for review in run.trace.reviews] == (["revise"] if second_look else [])
     assert run.trace.model_calls is not None
@@ -664,6 +798,7 @@ def test_reviewer_deadline_skip_is_counted_separately_from_reviewer_failure(
     assert len(reviewer.prompts) == (1 if second_look else 0)
     logged = json.loads(caplog.records[-1].message)
     assert logged["review_failure_reason"] == "request_deadline_exhausted"
+    assert "review_failure_errors" not in logged
     assert logged.get("unreviewed_after_revision", False) is second_look
     assert logged["model_calls"]["review"]["application_calls"] == (1 if second_look else 0)
 

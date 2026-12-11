@@ -12,13 +12,14 @@ from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic_core import ErrorDetails
 
 from deploydesk.config import configured_reviewer_max_critique_chars
 from deploydesk.llm import LLMClient, LLMUsage, extract_json_object
 from deploydesk.prompting import REVIEWER_PROMPT_MARKERS, render_prompt
 from deploydesk.request_calls import RequestCalls
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, TraceToolCall
+from deploydesk.schema import Answer, ReviewReplyError, TraceToolCall
 from deploydesk.tools import ToolResult
 
 logger = logging.getLogger(__name__)
@@ -31,12 +32,19 @@ PROMPT_BOUNDARY_MARKERS = REVIEWER_PROMPT_MARKERS
 
 
 class ReviewResponseError(ValueError):
-    """A reply cannot become a review; reason names the failure without provider text."""
+    """A reply that can't become a review: a reason, and each error's kind and field.
 
-    def __init__(self, reason: ReviewFailureReason) -> None:
-        """Retain the reason for a later caller to distinguish from transport errors."""
+    Neither holds any of the reply's text.
+    """
+
+    def __init__(self, reason: ReviewFailureReason, errors: Sequence[ReviewReplyError] = ()) -> None:
+        """Use reason as the exception message and keep errors in their reported order."""
 
         self.reason = reason
+        # why: Save each kind and field once to keep the list short without a cap.
+        self.errors: tuple[ReviewReplyError, ...] = tuple(
+            {(error.kind, error.field): error for error in errors}.values(),
+        )
         super().__init__(reason)
 
 
@@ -96,7 +104,8 @@ def review_answer(
 
     Raises:
         ValueError: The character cap is invalid, before a model call starts.
-        ReviewResponseError: Invalid JSON/fields/verdict, unknown cited ids, or unknown usage.
+        ReviewResponseError: The reply fails a check, or its usage is unknown. A failed
+            check also carries each error's kind and field.
         LLMTruncationError: The provider cut off the reply at REVIEWER_MAX_OUTPUT_TOKENS.
             The recorder retains available billed usage; no partial verdict is returned
             and no retry is made. The caller decides how to finish an unreviewed request.
@@ -118,22 +127,27 @@ def review_answer(
     try:
         reply = _ReviewReply.model_validate_json(extract_json_object(raw_response))
     except json.JSONDecodeError:
-        raise ReviewResponseError("invalid_reply") from None
+        raise ReviewResponseError(
+            "invalid_reply", (ReviewReplyError(kind="json_invalid", field=None),),
+        ) from None
     except ValidationError as exc:
         # why: Pydantic diagnostics include model text, which must stay out of saved errors.
-        # why: Pydantic calls a verdict outside ReviewVerdict literal_error; the reviewer test pins it.
+        # why: Pydantic calls a verdict outside ReviewVerdict literal_error; the test pins it.
+        errors = exc.errors(include_input=False, include_context=False)
         reason: ReviewFailureReason = (
             "verdict_outside_set" if any(
                 error["loc"] == ("verdict",) and error["type"] == "literal_error"
-                for error in exc.errors(include_input=False, include_context=False)
+                for error in errors
             ) else "invalid_reply"
         )
-        raise ReviewResponseError(reason) from None
+        raise ReviewResponseError(reason, [_reply_error(error) for error in errors]) from None
     if not reply.critique.strip():
-        raise ReviewResponseError("invalid_reply")
+        raise ReviewResponseError("invalid_reply", (ReviewReplyError(kind="blank", field="critique"),))
     retrieved_ids = {chunk.chunk_id for chunk in chunks}
     if set(reply.cited_chunk_ids) - retrieved_ids:
-        raise ReviewResponseError("cited_chunk_missing")
+        raise ReviewResponseError(
+            "cited_chunk_missing", (ReviewReplyError(kind="unknown_chunk_id", field="cited_chunk_ids"),),
+        )
     original_chars = len(reply.critique)
     result = ReviewResult(
         verdict=reply.verdict,
@@ -155,6 +169,18 @@ def review_answer(
         "output_tokens": result.usage.output_tokens,
     })
     return result
+
+
+def _reply_error(error: ErrorDetails) -> ReviewReplyError:
+    """Copy Pydantic's error type, and the field when it is one of the reply's three."""
+
+    location = error["loc"]
+    # why: The model names any extra field. Save only the three fields DeployDesk expects.
+    match location[0] if location else None:
+        case ("verdict" | "critique" | "cited_chunk_ids") as field:
+            return ReviewReplyError(kind=error["type"], field=field)
+        case _:
+            return ReviewReplyError(kind=error["type"], field=None)
 
 
 def _build_prompt(
