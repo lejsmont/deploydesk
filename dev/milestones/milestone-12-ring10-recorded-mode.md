@@ -1512,7 +1512,7 @@ the entries move here.
     - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
       `6d123e7`: exit 0, coverage 99.34%, 69/69 diagrams, Browser check time 308.9 s.
 
-- [ ] **F7 — A draft's confidence goes, and so does a run's total that no page shows**
+- [x] **F7 — A draft's confidence goes, and so does a run's total that no page shows**
   - Why: the prompt asks for a number from 0 to 1 but never says how to judge it, and no step
     decides anything on it. Separately, `site/js/end.js` works out a run's total time, and no
     page shows it.
@@ -1530,6 +1530,26 @@ the entries move here.
   - Paid step: none here. F11 measures the change.
   - Done when: a test that a reply without confidence passes the check, and that an old saved
     answer with it still loads.
+  - Evidence, 2026-12-11:
+    - the tests: `test_answer_check_accepts_replies_with_or_without_confidence` in
+      `tests/test_answer.py` checks that a reply passes the check on the first call, with or
+      without a confidence, and that neither the answer nor its log lines hold one.
+      `test_real_old_answer_keeps_evidence_and_defaults` in
+      `prompt_loop/tests/test_saved_answers.py` loads a saved answer that holds a confidence, and
+      drops the field;
+    - an old eval result and an old request log line still load:
+      `test_case_result_loads_an_old_score_with_answer_confidence` in `tests/test_schema.py`, and
+      the `[old-log]` case of `test_text_on_capture_saves_every_logged_field` in
+      `prompt_loop/tests/test_read_logs.py`;
+    - the code: `89ee3bd`, "F7 — A draft's reply has no confidence field";
+    - the words: `47e6c3b`, "F7 — The pages and docs say a reply has no confidence score". The
+      decision record is ADR-0063;
+    - the statement check: `dev/reviews/2026-12-11-f7-statements.md`. Rows: 536. Rows that don't
+      hold: 10. Its "Decisions" section gives each one's outcome. `47e6c3b` holds the fixes. Two
+      rows wait for F8's page round: line 446 on Write a draft, and "each of the right kind" on
+      Check the result;
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
+      `47e6c3b`: exit 0, coverage 99.34%, 72/72 diagrams, Browser check time 295.8 s.
 
 - [ ] **F8 — The model call holds the reply to its fields**
   - Why: only the prompt asks for the reply's fields, so a reply can leave one out and spend a
@@ -1540,6 +1560,12 @@ the entries move here.
     supports it, and otherwise relies on the prompt, as today.
   - ADR: yes.
   - Pages: Write a draft, Check the result.
+  - Left from F7's statement check:
+    - on Write a draft, the sentence "Only the prompt asks for these three fields, so a reply can
+      still leave one out or send something else". The check ignores an extra field;
+    - on Check the result, "each of the right kind". The answer schema reads `"true"`, `1` and
+      `"yes"` as a handoff;
+    - `showDraft` in `site/js/reply.js` still takes a `values` argument that no caller passes.
   - Docs: ARCHITECTURE, `docs/running.md`.
   - Paid step: none here. F11 measures it.
   - Done when: a test that each provider's call carries the schema, or doesn't, as decided.
