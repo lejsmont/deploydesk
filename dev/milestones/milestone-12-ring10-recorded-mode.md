@@ -1639,7 +1639,7 @@ the entries move here.
     - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
       `945c3c7`: exit 0, coverage 99.34%, 78/78 diagrams, Browser check time 314.0 s.
 
-- [ ] **F10 — `--k` accepts only a positive number**
+- [x] **F10 — `--k` accepts only a positive number**
   - Why: the command line's `--k` accepts 0 or a negative number, and the search then returns no
     chunks without reading the index. `POST /query` reads the service's `RETRIEVE_K` instead, and
     already answers 503 when it isn't positive.
@@ -1647,6 +1647,18 @@ the entries move here.
   - Docs: `docs/running.md`, `docs/reference.md`.
   - Paid step: none.
   - Done when: a test for 0 and for a negative number.
+  - Evidence, 2026-12-12:
+    - the test: `test_cli_refuses_a_k_that_is_not_a_positive_integer` in `tests/test_cli.py` checks
+      0, -1 and a word. Each stops the command with exit code 2, before it answers.
+      `test_cli_main_prints_answer_citations_and_trace_without_duplicate_log` checks that 1, the
+      smallest value allowed, reaches the search;
+    - the code: `7f73ac1`, "F10 — The command line refuses a --k that isn't positive". It also holds
+      the new step 5 of "Test option 5" in `docs/running.md`, which used `--k 0` to show a decline.
+      The step now asks about a customer id with no account record;
+    - the statement check: `dev/reviews/2026-12-12-f10-statements.md`. Rows: 64. Rows that don't
+      hold: 4. Its "Decisions" section gives each one's outcome, and `eb28ccb` holds the fixes;
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
+      `eb28ccb`: exit 0, coverage 99.34%, 78/78 diagrams, Browser check time 313.9 s.
 
 - [ ] **F11 — A reference run after the fixes**
   - Why: F1, F7, F8 and F9 change what DeployDesk sends to its models, and F12 changes its
