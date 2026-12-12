@@ -36,6 +36,7 @@
         <h1>How DeployDesk's agentic loop answers a question</h1>
         <!-- The design brief's one line, quoted exactly. -->
         <p class="lede">DeployDesk is an AI agentic loop that answers billing questions for a fictional company's support team, from the customer's account and the company's policies.</p>
+        <p>The company is also called DeployDesk.</p>
       </div>
       <noscript>
         <p class="box">This page plays a recorded question, and that needs JavaScript. Without it, the list below still names each step of the loop in order, and says what it does.</p>
@@ -122,7 +123,7 @@
                 </li>
                 <li class="step" data-step="check" data-kind="check">
                   <a class="step-link" href="/steps/check/"><span class="step-name">Check the result</span></a>
-                  <p class="step-does">Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. When a look-up found a record, the draft's seats, plan, status and renewal date must match it. By default, it can ask the answer model for up to two repairs for each draft.</p>
+                  <p class="step-does">Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. When a look-up found a record, code compares the seats, plan, status and renewal date it can read in the draft with that record. By default, it can ask the answer model for up to two repairs for each draft.</p>
                 </li>
                 <li class="step" data-step="review" data-kind="check">
                   <a class="step-link" href="/steps/review/"><span class="step-name">Review, if switched on</span></a>

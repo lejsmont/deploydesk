@@ -185,7 +185,7 @@
                   <li>It cites a chunk that DeployDesk didn't find: “My draft cited policy text that the search didn't find.”</li>
                   <li>It cites none without handing off: “My draft cited no policy text.”</li>
                   <li>Its draft states an account fact that doesn't match the account record: “My draft's account facts didn't match the record.”</li>
-                  <li>It is cut off: “The answer was too long to return in full.”</li>
+                  <li>It is cut off, and no repair is left or the question has had its one larger reply: “The answer was too long to return in full.”</li>
                 </ul>
                 <p>A repair call that fails declines too: “The call to the answer model failed.” So does one that can't start in time: “I ran out of time.”</p>
                 <p class="note">That limit means that no draft can be repaired without end.</p>
@@ -226,7 +226,7 @@
             </figcaption>
             <p class="chips"><span class="chip">“I can't answer this question.”</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip hit">the reason</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">“A billing specialist must answer it.”</span></p>
             <p class="says">“I can't answer this question. The policy search found nothing for it. A billing specialist must answer it.”</p>
-            <p>DeployDesk records the same reason with the question. After answer review, it also records what answer review said about the draft.</p>
+            <p>DeployDesk records the same reason with the question. After answer review, it also records answer review's verdict.</p>
           </figure>
 
           <!-- The worked example: one question that Plan the next step declined, after its

@@ -299,7 +299,7 @@ export const RECORD_WORDS = {
   subscriptions: "Subscriptions",
   invoices: "Invoices",
   ticketTemplate: "Ticket template",
-  ticketTemplateIntro: "When a billing specialist approves a ticket request, DeployDesk makes the ticket from these fields, the request and the customer's id.",
+  ticketTemplateIntro: "When a billing specialist approves a ticket request, DeployDesk makes the ticket from these fields, the request and, if the question names one, the customer's id.",
   failures: "Records that make a look-up fail",
   failuresIntro: "Tests point a look-up at these records, to check what DeployDesk does when a look-up fails. DeployDesk's own look-ups never read them.",
   oneId: "Two records with one id",
