@@ -6,6 +6,7 @@ import importlib.util
 import json
 import socket
 import subprocess
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
@@ -26,6 +27,8 @@ with pytest.MonkeyPatch.context() as imports:
 
 DOMAIN = "private-site.example"
 URL = f"https://{DOMAIN}"
+WORKERS = "https://sample-worker.private-account.workers.dev"
+OFF = "HTTP/2 404\r\n\r\n"
 WWW = f"https://www.{DOMAIN}"
 LOGIN = "https://private-team.cloudflareaccess.com/cdn-cgi/access/login/private?token=private-cookie"
 CSP = "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
@@ -59,10 +62,12 @@ def setup_check(tmp_path, monkeypatch):
     (folder / "index.html").write_text("A page.")
     (folder / "_headers").write_text(HEADERS)
     config = tmp_path / "wrangler.json"
-    config.write_text(json.dumps({"routes": [{"custom_domain": True, "pattern": DOMAIN}]}))
+    config.write_text(json.dumps({"name": "sample-worker", "routes": [{"custom_domain": True, "pattern": DOMAIN}]}))
     monkeypatch.setattr(hosting, "CONFIG", config)
     monkeypatch.setattr(hosting, "load_local_env", Mock())
     monkeypatch.setattr(hosting, "ROOT", tmp_path)
+    monkeypatch.delenv("OPEN", raising=False)
+    monkeypatch.delenv("DEMO_WORKERS_DEV_URL", raising=False)
     monkeypatch.setenv("DEMO_SITE_URL", URL)
     monkeypatch.setenv("CF_ACCESS_CLIENT_ID", "private-client-id")
     monkeypatch.setenv("CF_ACCESS_CLIENT_SECRET", "private-secret")
@@ -78,6 +83,13 @@ def setup_check(tmp_path, monkeypatch):
     return folder, process, replies
 
 
+def _open_site(monkeypatch, replies):
+    monkeypatch.setenv("OPEN", "1")
+    monkeypatch.setenv("DEMO_WORKERS_DEV_URL", WORKERS)
+    replies[1] = OFF
+
+
+@pytest.mark.parametrize("opened", [False, True])
 @pytest.mark.parametrize("plant, old, new", [
     ("cache", "public, max-age=0, must-revalidate", "public, max-age=99"),
     ("robots", "x-robots-tag: noindex\r\n", ""),
@@ -86,13 +98,19 @@ def setup_check(tmp_path, monkeypatch):
     ("type", "text/html", "application/octet-stream"),
     ("status", "HTTP/2 200", "HTTP/2 404"),
     ("http", "HTTP/2 301", "HTTP/2 200"),
-    ("login", "HTTP/2 302", "HTTP/2 200"),
+    ("www", "HTTP/2 301", "HTTP/2 302"),
+    ("path", "/index.html", "/"),
+    ("access", "HTTP/2 302", "HTTP/2 200"),
 ])
-def test_hosting_each_plant_fails_then_restoration_passes(setup_check, capsys, plant, old, new):
+def test_hosting_each_plant_fails_then_restoration_passes(setup_check, monkeypatch, capsys, opened, plant, old, new):
     """Each wrong reply alone fails the whole command; restoring it passes the same command."""
     _, process, replies = setup_check
+    if opened:
+        _open_site(monkeypatch, replies)
     original = list(replies)
-    index = {"http": 0, "login": 1}.get(plant, 4)
+    index = {"http": 0, "access": 1, "www": 2, "path": 3}.get(plant, 4)
+    if opened and plant == "access":
+        old = "HTTP/2 404"
     replies[index] = replies[index].replace(old, new)
     assert hosting.main() == 1, f"Plant {plant} wasn't detected"
     assert process.call_count == 5
@@ -105,10 +123,15 @@ def test_hosting_each_plant_fails_then_restoration_passes(setup_check, capsys, p
     assert "FAILED" not in restored and "Checks failed: 0." in restored
 
 
+@pytest.mark.parametrize("opened", [False, True])
 @pytest.mark.parametrize("origin", [URL, f"https://{DOMAIN.upper()}"])
-def test_hosting_good_replies_keep_credentials_off_arguments_and_output(setup_check, monkeypatch, capsys, origin):
+def test_hosting_good_replies_keep_credentials_off_arguments_and_output(
+    setup_check, monkeypatch, capsys, origin, opened,
+):
     """Only the authenticated request gets the service token, delivered as stdin headers."""
-    _, process, _ = setup_check
+    _, process, replies = setup_check
+    if opened:
+        _open_site(monkeypatch, replies)
     monkeypatch.setenv("DEMO_SITE_URL", origin)
     assert hosting.main() == 0
     output = capsys.readouterr()
@@ -117,8 +140,8 @@ def test_hosting_good_replies_keep_credentials_off_arguments_and_output(setup_ch
         "Check: http://<site>/.",
         "Redirect to https://<site>/: passed.",
         "",
-        "Check: https://<site>/ without service token.",
-        "Redirect to <access login>: passed.",
+        "Check: <workers.dev>/." if opened else "Check: https://<site>/ without service token.",
+        "Status 404: passed." if opened else "Redirect to <access login>: passed.",
         "",
         "Check: https://www.<site>/.",
         "Redirect to https://<site>/: passed.",
@@ -138,13 +161,14 @@ def test_hosting_good_replies_keep_credentials_off_arguments_and_output(setup_ch
         "Checks failed: 0.",
     ]
     assert [call.args[0][-1] for call in process.call_args_list] == [
-        f"http://{DOMAIN}/", URL + "/", WWW + "/", WWW + "/index.html", URL + "/",
+        f"http://{DOMAIN}/", (WORKERS if opened else URL) + "/", WWW + "/", WWW + "/index.html", URL + "/",
     ]
     for number, call in enumerate(process.call_args_list):
         args = call.args[0]
         assert args[:2] == ["curl", "-q"]
-        assert "-I" in args and "--location" not in args
-        if number == 4:
+        assert ("-I" in args) == (not opened or number != 1)
+        assert "--location" not in args
+        if number == 4 and not opened:
             assert args[args.index("@-") - 1] == "-H"
             assert call.kwargs["input"] == (
                 "CF-Access-Client-Id: private-client-id\nCF-Access-Client-Secret: private-secret\n"
@@ -156,16 +180,21 @@ def test_hosting_good_replies_keep_credentials_off_arguments_and_output(setup_ch
         assert value not in output.out
 
 
-@pytest.mark.parametrize("missing", ["DEMO_SITE_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"])
-def test_hosting_missing_setting_refuses_before_requests(setup_check, monkeypatch, capsys, missing):
+@pytest.mark.parametrize("missing, option", [
+    ("DEMO_SITE_URL", ""), ("DEMO_SITE_URL", " OPEN=1"),
+    ("CF_ACCESS_CLIENT_ID", ""), ("CF_ACCESS_CLIENT_SECRET", ""),
+])
+def test_hosting_missing_setting_refuses_before_requests(setup_check, monkeypatch, capsys, missing, option):
     """A missing setting gives one repair line and runs no process."""
-    _, process, _ = setup_check
+    _, process, replies = setup_check
+    if option:
+        _open_site(monkeypatch, replies)
     monkeypatch.delenv(missing)
     monkeypatch.setenv("DEMO_PREVIEW_URL", URL)
     assert hosting.main() == 1
     output = capsys.readouterr()
     assert output.out == ""
-    assert missing in output.err and len(output.err.splitlines()) == 1
+    assert output.err == f"{missing} is missing; set it in .env and run make demo-hosting-check{option} again.\n"
     assert DOMAIN not in output.err
     process.assert_not_called()
 
@@ -355,11 +384,14 @@ def test_hosting_sample_links_assets_and_preserves_font_and_licence():
         assert (SAMPLE / "fonts" / name).read_bytes() == (ROOT / "dev/demo-design/fonts/overpass" / name).read_bytes()
 
 
-def test_hosting_checks_every_file_in_real_folder(setup_check, monkeypatch, capsys):
+@pytest.mark.parametrize("opened", [False, True])
+def test_hosting_checks_every_file_in_real_folder(setup_check, monkeypatch, capsys, opened):
     """Replies for every site asset pass, including both licences with their explicit type."""
     _, process, replies = setup_check
     monkeypatch.setattr(hosting, "ROOT", ROOT)
     files = sorted(file for file in SITE.rglob("*") if file.is_file() and file != SITE / "_headers")
+    if opened:
+        _open_site(monkeypatch, replies)
     replies.pop()
     first_file = files[0].relative_to(SITE).as_posix()
     replies[3] = f"HTTP/2 308\r\nlocation: {URL}/{first_file}\r\n\r\n"
@@ -487,3 +519,127 @@ def test_hosting_proxy_and_informational_headers_use_final_response():
     status, headers = hosting.parse_response(raw)
     assert status == 200 and headers["content-type"] == "text/html; charset=utf-8"
     assert "link" not in headers
+
+
+@pytest.mark.parametrize("bad", ["0", "true", "2", " ", "1 ", "private-choice\n"])
+def test_hosting_invalid_open_stops_before_requests(setup_check, monkeypatch, capsys, bad):
+    """Only 1 selects the open site."""
+    _, process, _ = setup_check
+    monkeypatch.setenv("OPEN", bad)
+    assert hosting.main() == 1
+    assert capsys.readouterr() == ("", "Use OPEN=1 for the open site or omit OPEN for the login check.\n")
+    process.assert_not_called()
+
+
+@pytest.mark.parametrize("bad", [
+    None, "", WORKERS.replace("https:", "http:"), WORKERS.replace("sample-worker", "other"),
+    "https://sample-worker.private-account.example.com",
+    *(WORKERS.replace("private-account", label) for label in (
+        "", "a.b", "-a", "a-", "a_b", "a" * 64, "a@b", "é",
+    )),
+    *(WORKERS + suffix for suffix in ("/", "/path", ":443", "?", "#", ".example", "\n")),
+    WORKERS.replace("workers.dev", "workersXdev"), WORKERS.replace("sample-worker.", ""),
+])
+def test_open_bad_workers_address_stops_before_requests(setup_check, monkeypatch, capsys, bad):
+    """Reject any address outside the Worker's own name and one account label."""
+    _, process, _ = setup_check
+    monkeypatch.setenv("OPEN", "1")
+    if bad is not None:
+        monkeypatch.setenv("DEMO_WORKERS_DEV_URL", bad)
+    assert hosting.main() == 1
+    assert capsys.readouterr() == (
+        "", "Set DEMO_WORKERS_DEV_URL in .env to https://<worker>.<account>.workers.dev as shown in test option 14.\n",
+    )
+    process.assert_not_called()
+
+
+@pytest.mark.parametrize("with_token", [True, False])
+def test_open_never_uses_access_credentials(setup_check, monkeypatch, capsys, with_token):
+    """Even a GET after a HEAD without compression details goes out without credentials."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    if not with_token:
+        monkeypatch.delenv("CF_ACCESS_CLIENT_ID")
+        monkeypatch.delenv("CF_ACCESS_CLIENT_SECRET")
+    replies[4] = GOOD.replace("content-encoding: zstd\r\n", "")
+    replies.append(GOOD.replace("zstd", "private-encoding"))
+    assert hosting.main() == 0
+    assert [call.args[0][-1] for call in process.call_args_list] == [
+        f"http://{DOMAIN}/", WORKERS + "/", WWW + "/", WWW + "/index.html", URL + "/", URL + "/",
+    ]
+    for call in process.call_args_list:
+        assert call.kwargs["input"] == "" and "@-" not in call.args[0]
+        assert "--location" not in call.args[0]
+        assert "CF_ACCESS_CLIENT_ID" not in call.kwargs["env"]
+        assert "CF_ACCESS_CLIENT_SECRET" not in call.kwargs["env"]
+        assert "private-secret" not in str(call.args) and "private-client-id" not in str(call.args)
+    output = capsys.readouterr()
+    assert "Check: <workers.dev>/.\nStatus 404: passed." in output.out
+    assert "Checks failed: 0." in output.out and output.err == ""
+    for value in (DOMAIN, "private-account", "private-secret", "private-client-id", "private-encoding"):
+        assert value not in output.out
+
+
+def test_open_loads_only_addresses_from_file(setup_check, monkeypatch, tmp_path):
+    """The check leaves token settings in the file even when the shell supplies neither."""
+    from deploydesk.config import load_local_env
+
+    _, _, replies = setup_check
+    replies[1] = OFF
+    settings = tmp_path / "settings"
+    settings.write_text(f"DEMO_SITE_URL={URL}\nexport DEMO_WORKERS_DEV_URL='{WORKERS}'\n"
+                        "CF_ACCESS_CLIENT_SECRET=private-secret\nCF_ACCESS_CLIENT_ID=private-id\n")
+    monkeypatch.setattr(hosting, "load_local_env", partial(load_local_env, settings))
+    monkeypatch.setenv("OPEN", "1")
+    monkeypatch.delenv("DEMO_SITE_URL")
+    monkeypatch.delenv("CF_ACCESS_CLIENT_ID")
+    monkeypatch.delenv("CF_ACCESS_CLIENT_SECRET")
+    # why: the loader adds this address to the process. Setting and deleting it here makes
+    # monkeypatch remove it after the test.
+    monkeypatch.setenv("DEMO_WORKERS_DEV_URL", "")
+    monkeypatch.delenv("DEMO_WORKERS_DEV_URL")
+    assert hosting.main() == 0
+    assert "CF_ACCESS_CLIENT_SECRET" not in hosting.os.environ
+    assert "CF_ACCESS_CLIENT_ID" not in hosting.os.environ
+
+
+@pytest.mark.parametrize("index,reply,code", [
+    (4, f"HTTP/2 302\nlocation: {LOGIN}\n\n", 0),
+    (1, f"HTTP/2 302\nlocation: {LOGIN}\n\n", 0),
+    (1, f"HTTP/2 301\nlocation: {URL}/\n\n", 0),
+    (1, "HTTP/2 503\n\n", 0),
+    (1, OFF, 7),
+])
+def test_open_bad_reply_fails_then_restoration_passes(setup_check, monkeypatch, capsys, index, reply, code):
+    """A login, another redirect, a server error or a lost connection proves nothing."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    original = process.side_effect
+    process.side_effect = [
+        subprocess.CompletedProcess([], code, reply, "private-error") if i == index
+        else subprocess.CompletedProcess([], 0, good, "") for i, good in enumerate(replies)
+    ]
+    assert hosting.main() == 1
+    output = capsys.readouterr()
+    label = "workers.dev request" if code else "Status 404" if index == 1 else "Status 200"
+    assert f"{label}: FAILED." in output.out and "Checks failed: 1." in output.out
+    assert "private" not in str(output)
+    process.side_effect = original
+    assert hosting.main() == 0
+    assert "Checks failed: 0." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", ["", "index"])
+def test_open_requires_noindex_even_when_reply_matches_rules(setup_check, monkeypatch, capsys, value):
+    """A change to both the rules and the reply cannot drop noindex."""
+    folder, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    rule = f"  X-Robots-Tag: {value}\n" if value else ""
+    (folder / "_headers").write_text(HEADERS.replace("  X-Robots-Tag: noindex\n", rule))
+    replies[4] = GOOD.replace("x-robots-tag: noindex\r\n", f"x-robots-tag: {value}\r\n" if value else "")
+    assert hosting.main() == 1
+    assert "noindex" in capsys.readouterr().err
+    process.assert_not_called()
+    (folder / "_headers").write_text(HEADERS)
+    replies[4] = GOOD
+    assert hosting.main() == 0

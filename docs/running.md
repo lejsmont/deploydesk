@@ -2826,7 +2826,7 @@ their address.
 This option uploads the files in `site/` and checks how Cloudflare sends them back.
 `site/_headers` tells Cloudflare which headers to send with each file.
 
-`make demo-hosting-check` checks four things:
+While Access stands in front of the site, `make demo-hosting-check` checks four things:
 
 - that Cloudflare redirects plain HTTP to HTTPS;
 - that Access sends a request without a login to its login page;
@@ -2837,7 +2837,17 @@ This option uploads the files in `site/` and checks how Cloudflare sends them ba
   `X-Content-Type-Options` headers that `site/_headers` sets. It also checks the file type and
   prints how Cloudflare compressed the file.
 
-It prints no address and no secret, so its output can go in a record.
+Once Access is off, `make demo-hosting-check OPEN=1` checks the open site. It uses no service token,
+and differs in three ways:
+
+- no file may ask for a login;
+- `site/_headers` must set `X-Robots-Tag: noindex` for every file. This header asks search engines
+  to leave the file out of their results;
+- the Worker's other address, `https://deploydesk-demo.<account>.workers.dev`, must not serve the
+  site. `<account>` is the name your account uses in such addresses. With Access off, this address
+  would be a second copy of the site.
+
+Neither check prints an address or a secret, so the output can go in a record.
 
 **What costs money:** the domain, yearly. Cloudflare's registrar shows its price before you buy.
 Everything else is on Cloudflare's free plans. Zero Trust's
@@ -2959,7 +2969,12 @@ To deploy, run make demo-upload CONFIRM=1.
 ```
 
 **Step 7.** Upload the folder. The first upload creates the Worker and attaches the domain to it.
-A later upload replaces its files:
+A later upload replaces its files.
+
+Every upload also switches off the Worker's `workers.dev` address and its preview addresses,
+because `wrangler.json` sets `workers_dev` and `preview_urls` to `false`. Keep `workers_dev` there.
+With `true`, the next upload switches that address back on, even if you disabled it in Cloudflare's
+dashboard.
 
 ```bash
 # Upload site/ and attach the domain to the Worker
@@ -3001,12 +3016,43 @@ needs a DNS record and a redirect rule that send it to `https://deploydesk.dev`.
 an email address, and send a one-time code to an address that the people's rule lists. After the
 code, the demo site's home page loads.
 
-**Step 10.** Check the hosting:
+**Step 10.** While Access stands in front of the site, check the hosting:
 
 ```bash
 # Check the redirects, the login, the www redirect, and each file's headers
 make demo-hosting-check
 ```
+
+**Step 11.** When the pages are ready for everyone, open the site. Upload them with step 7 first. After
+this step, every upload is public at once.
+
+1. On the **Workers & Pages** page, under **Account details**, find your account's `workers.dev`
+   subdomain, `<account>.workers.dev`. Copy only `<account>`, the name before `.workers.dev`.
+2. Add `DEMO_WORKERS_DEV_URL=https://deploydesk-demo.<account>.workers.dev` to `.env`, with that name
+   in place of `<account>` and nothing after `.dev`. `deploydesk-demo` is the Worker's `name` in
+   `wrangler.json`.
+3. Open **Workers & Pages › deploydesk-demo › Access**. Choose the option that makes this Worker
+   public, and confirm. The account's other Workers stay behind Access.
+4. Open `https://deploydesk.dev` in a private browser window. The home page should load without a
+   login.
+5. Check the open site:
+
+```bash
+# Check the redirects, the workers.dev address, and each file without a login
+make demo-hosting-check OPEN=1
+```
+
+In place of the login's block, it prints this one:
+
+```text
+Check: <workers.dev>/.
+Status 404: passed.
+```
+
+**To put the login back,** open the same **Access** tab, and remove the setting from step 11.3. The
+account's own Access setting, from step 5, then covers this Worker again. Do step 10 to check it.
+
+The checks in steps 10 and 11 report their results the same way:
 
 - **Success:** one block for each check, then `Checks failed: 0.` In each block, `<site>` stands
   for the domain. A `www` block, and a file's block, look like this:
@@ -3040,9 +3086,19 @@ make demo-hosting-check
   - `Redirect to https://<site>/css/base.css: FAILED.`, under `Check: https://www.<site>/css/base.css.`:
     `www.` sent no redirect to the same path on `https://<site>`. The same goes for `/`. The check
     needs status 301 or 308. Check step 8.
-  - `Status 200: FAILED.`: the file didn't come back with status 200. Check that the upload passed,
-    and step 4: the check's rule uses **Service Auth**, it is on the application, and `.env` holds
-    that rule's token.
+  - `Status 200: FAILED.`: the file didn't come back with status 200. Check that the upload passed.
+    - In step 10, also check step 4: the check's rule uses **Service Auth**, it is on the
+      application, and `.env` holds that rule's token.
+    - In step 11, also check that Access is off. A login page in front of a file fails.
+  - `Status 404: FAILED.`: the `workers.dev` address answered with another status, so it may serve
+    the site.
+    - Check that Access is off. Its login page fails this check too.
+    - Check that `workers_dev` is `false` in `wrangler.json`, and do step 7 again.
+    - Cloudflare's docs don't say what a switched-off address returns. The check needs 404, which
+      Cloudflare returns for a Worker that doesn't exist.
+  - `workers.dev request: FAILED.`: curl failed, or the check couldn't read the reply. So the check
+    can't tell whether that address serves the site. A wrong name in `DEMO_WORKERS_DEV_URL` can cause
+    this. Check step 11, and your connection.
   - `Cache-Control: FAILED.`, `X-Robots-Tag: FAILED.`, `Content-Security-Policy: FAILED.` or
     `X-Content-Type-Options: FAILED.`: Cloudflare didn't send what `site/_headers` sets for that
     file.
@@ -3053,6 +3109,12 @@ make demo-hosting-check
     Check the address in `.env`, and your connection.
 - **If it stops before any check:** one line says why.
   - `... is missing; set it in .env`: do step 3 or step 4.
+  - `Use OPEN=1 for the open site`: `OPEN` was set to something other than 1. Leave `OPEN` out to
+    check a site behind Access.
+  - `Set DEMO_WORKERS_DEV_URL in .env`: the address is missing, or its form differs from the one in
+    step 11.
+  - `Set X-Robots-Tag: noindex for <path>`: with `OPEN=1`, `site/_headers` must set exactly this
+    value for every file. Correct the rule for that path.
   - `Set DEMO_SITE_URL in .env to https:// followed by the site hostname`: the address must be
     `https://` and the domain, with nothing after it.
   - `Set DEMO_SITE_URL in .env to the HTTPS origin for the Custom Domain in wrangler.json`: the

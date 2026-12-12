@@ -263,11 +263,13 @@ def safe_evidence_path(path: Path, *, project_root: Path = PROJECT_ROOT) -> str:
         return path.name
 
 
-def load_local_env(env_file: Path = DEFAULT_ENV_FILE) -> set[str]:
+def load_local_env(env_file: Path = DEFAULT_ENV_FILE, *, only: set[str] | None = None) -> set[str]:
     """Load local ``.env`` variables without overriding the process environment.
 
     Args:
         env_file: Path to a dotenv-style file containing ``KEY=VALUE`` lines.
+        only: The names to load. The others stay in the file, so a command can leave out the
+            secrets it doesn't need. ``None`` loads every name.
 
     Returns:
         Names loaded into ``os.environ``.
@@ -285,7 +287,7 @@ def load_local_env(env_file: Path = DEFAULT_ENV_FILE) -> set[str]:
 
     loaded: set[str] = set()
     for line in env_file.read_text(encoding="utf-8").splitlines():
-        parsed = _parse_env_line(line)
+        parsed = _parse_env_line(line, only)
         if parsed is None:
             continue
         key, value = parsed
@@ -856,7 +858,7 @@ def _configured_positive_float(variable_name: str) -> float:
     return value
 
 
-def _parse_env_line(line: str) -> tuple[str, str] | None:
+def _parse_env_line(line: str, only: set[str] | None) -> tuple[str, str] | None:
     stripped = line.strip()
     if not stripped or stripped.startswith("#"):
         return None
@@ -868,7 +870,7 @@ def _parse_env_line(line: str) -> tuple[str, str] | None:
         return None
 
     key = key.strip()
-    if not ENV_NAME_PATTERN.fullmatch(key):
+    if (only is not None and key not in only) or not ENV_NAME_PATTERN.fullmatch(key):
         return None
 
     value = value.strip()

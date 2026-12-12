@@ -4327,3 +4327,25 @@ handoff, not an invented fact.
 The README, the discovery brief and "How DeployDesk is tested" still cite the November run, each
 with its date and its 12 documents. From now on `make eval-live` compares with the runs of
 2026-12-12, because the November runs record no data version.
+
+## 2026-12-12 — The hosting check can check the demo site without its login
+
+**An upload would have undone a dashboard setting.** `wrangler.json` set `workers_dev` to `true`, and
+every upload sends that value to Cloudflare. The plan was to switch the Worker's `workers.dev`
+address off in the dashboard. The next upload would have brought it back, as a second copy of the
+open site. The value is now `false`, and a test reads the real file. A setting that an upload sends
+belongs in the file.
+
+**Cloudflare's docs don't say what a switched-off `workers.dev` address returns.** The check needs
+404. On 2026-12-12 a made-up Worker name on an account that exists returned 404. A made-up account
+didn't resolve, so that request fails. But a typo that names another real account could return 404 and
+pass. The first run on the open site will show whether a switched-off address returns 404 too.
+
+**Comparing a reply with `site/_headers` misses a mistake in `site/_headers`.** The check
+already failed when the file set no `X-Robots-Tag`. But if it said `index`, the replies would say it
+too, and the check would pass. So with `OPEN=1`, `site/_headers` must set `noindex` for every file
+before the check sends a request.
+
+**Leaving a token out of a request isn't enough.** curl inherits the command's environment, which
+held the service token. With `OPEN=1` the check doesn't load the token, and curl never gets it in
+its environment.

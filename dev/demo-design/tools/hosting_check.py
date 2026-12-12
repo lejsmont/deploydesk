@@ -1,8 +1,11 @@
 """Check the site's redirects and static-file headers without printing private details.
 
-The command loads the site's origin and Access service token from .env. It matches the origin
-to the Custom Domain in the Wrangler config before making requests. Curl reports redirects
-without following them, so the service token goes only to the site's files.
+By default it checks a site behind Cloudflare Access: a request without a login must be redirected to
+the login page, and the Access service token goes only to the site's files. OPEN=1 checks a site without the
+login: every file must load without a token, and the Worker's workers.dev address must return 404.
+
+Either way, the site's address must match the Custom Domain in the Wrangler config before any
+request, and curl reports redirects without following them.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ CONTENT_TYPES = {
     ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml",
     ".woff2": "font/woff2", "": "text/plain",
 }
+TOKEN_NAMES = ("CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET")
 REQUIRED_HEADERS = (
     "Cache-Control", "X-Robots-Tag", "Content-Security-Policy", "X-Content-Type-Options",
 )
@@ -123,9 +127,11 @@ def request(url: str, token: str = "", *, get: bool = False) -> tuple[int, dict[
     if token:
         args += ["-H", "@-"]
     args += ["--url", url]
+    # why: curl would inherit the token from this process. Only its stdin may carry the token.
+    environment = {key: os.environ[key] for key in os.environ if key not in TOKEN_NAMES}
     try:
         result = subprocess.run(
-            args, input=token, capture_output=True, text=True, check=False, timeout=35,
+            args, input=token, env=environment, capture_output=True, text=True, check=False, timeout=35,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ValueError("Request failed. Check curl and the site's Access settings.") from exc
@@ -134,32 +140,52 @@ def request(url: str, token: str = "", *, get: bool = False) -> tuple[int, dict[
     return parse_response(result.stdout)
 
 
-def site_settings() -> tuple[str, str]:
-    """Return the site's hostname and service-token headers from the environment.
+def _workers_origin(worker: object) -> str:
+    origin = os.environ.get("DEMO_WORKERS_DEV_URL", "")
+    host = origin.removeprefix("https://")
+    parts = host.split(".")
+    # why: another Worker's address could return 404 too, and the check would pass.
+    if (
+        not origin.startswith("https://") or not DOMAIN_NAME.fullmatch(host)
+        or parts[0] != worker or parts[2:] != ["workers", "dev"]
+    ):
+        raise ValueError(
+            "Set DEMO_WORKERS_DEV_URL in .env to https://<worker>.<account>.workers.dev as shown in test option 14."
+        )
+    return origin
 
-    Raises ValueError if settings are missing, the HTTPS origin differs from the Wrangler config,
-    or a token value contains a line break.
+
+def site_settings(open_site: bool) -> tuple[str, str, str]:
+    """Return the site's hostname, the service-token headers and the workers.dev address.
+
+    With `open_site`, the token is empty. Without it, the workers.dev address is empty.
+    Raises ValueError if a setting is missing, the HTTPS origin differs from the Wrangler config,
+    the workers.dev address has the wrong form, or a token value contains a line break.
     """
-    names = ("DEMO_SITE_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET")
+    names = ("DEMO_SITE_URL",) if open_site else ("DEMO_SITE_URL", *TOKEN_NAMES)
     for name in names:
         if not os.environ.get(name, "").strip():
-            raise ValueError(f"{name} is missing; set it in .env and run make demo-hosting-check again.")
+            option = " OPEN=1" if open_site else ""
+            raise ValueError(f"{name} is missing; set it in .env and run make demo-hosting-check{option} again.")
     origin = os.environ["DEMO_SITE_URL"].strip()
     site_host = origin.removeprefix("https://")
     if not origin.startswith("https://") or not DOMAIN_NAME.fullmatch(site_host):
         raise ValueError("Set DEMO_SITE_URL in .env to https:// followed by the site hostname.")
     try:
-        domain = custom_domain(json.loads(CONFIG.read_text(encoding="utf-8")))
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        domain = custom_domain(config)
     except (OSError, ValueError) as exc:
         raise ValueError("Check the Custom Domain in dev/demo-design/hosting/wrangler.json.") from exc
     site_host = site_host.lower()
     # why: A mistyped site address must never receive the Access service token.
     if site_host != domain.lower():
         raise ValueError("Set DEMO_SITE_URL in .env to the HTTPS origin for the Custom Domain in wrangler.json.")
-    values = [os.environ[name].strip() for name in names[1:]]
+    if open_site:
+        return site_host, "", _workers_origin(config.get("name"))
+    values = [os.environ[name].strip() for name in TOKEN_NAMES]
     if any("\n" in value or "\r" in value for value in values):
         raise ValueError("The Access service token contains a line break; copy it again into .env.")
-    return site_host, f"CF-Access-Client-Id: {values[0]}\nCF-Access-Client-Secret: {values[1]}\n"
+    return site_host, f"CF-Access-Client-Id: {values[0]}\nCF-Access-Client-Secret: {values[1]}\n", ""
 
 
 def _login_redirect(status: int, headers: dict[str, str]) -> bool:
@@ -191,21 +217,32 @@ def _print_result(label: str, passed: bool) -> None:
 def main() -> int:
     """Check the site's redirects, then its files. Return 1 if any check fails.
 
+    OPEN=1 checks a site without the login; unset or empty, a site behind it.
     Setup errors print one repair instruction and return 1 before requesting anything.
     The output uses placeholders for hostnames. Each file except _headers must have
     a known type and all required headers.
     """
     try:
-        load_local_env()
+        mode = os.environ.get("OPEN", "")
+        if mode not in {"", "1"}:
+            raise ValueError("Use OPEN=1 for the open site or omit OPEN for the login check.")
+        open_site = mode == "1"
+        if open_site:
+            load_local_env(only={"DEMO_SITE_URL", "DEMO_WORKERS_DEV_URL"})
+        else:
+            load_local_env()
         folder = ROOT / "site"
         files = sorted(path for path in folder.rglob("*") if path.is_file() and path != folder / "_headers")
         if not files:
             raise ValueError("site/ holds no files to check. Restore the site's files.")
-        site_host, token = site_settings()
+        site_host, token, workers = site_settings(open_site)
         rules = read_rules(folder / "_headers")
         for file in files:
             path = asset_path(file.relative_to(folder))
             expected = expected_headers(rules, path)
+            # why: the replies are compared with _headers, so a rule that says index would pass.
+            if open_site and expected.get("x-robots-tag") != "noindex":
+                raise ValueError(f"Set X-Robots-Tag: noindex for {path} in site/_headers.")
             for label in REQUIRED_HEADERS:
                 if label.lower() not in expected:
                     raise ValueError(f"site/_headers leaves {path} without {label}. Add a matching rule.")
@@ -228,14 +265,24 @@ def main() -> int:
         passed = False
         _print_result("HTTP request", False)
     failed += not passed
-    print("\nCheck: https://<site>/ without service token.")
-    try:
-        status, headers = request(site_origin + "/")
-        passed = _login_redirect(status, headers)
-        _print_result("Redirect to <access login>", passed)
-    except ValueError:
-        passed = False
-        _print_result("Login request", False)
+    if open_site:
+        print("\nCheck: <workers.dev>/.")
+        try:
+            status, _ = request(workers + "/", get=True)
+            passed = status == 404
+            _print_result("Status 404", passed)
+        except ValueError:
+            passed = False
+            _print_result("workers.dev request", False)
+    else:
+        print("\nCheck: https://<site>/ without service token.")
+        try:
+            status, headers = request(site_origin + "/")
+            passed = _login_redirect(status, headers)
+            _print_result("Redirect to <access login>", passed)
+        except ValueError:
+            passed = False
+            _print_result("Login request", False)
     failed += not passed
     # why: The www redirect keeps the path it was asked for, so use the file's own path, not the
     # shorter path the Worker serves it at.

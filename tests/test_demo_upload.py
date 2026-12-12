@@ -285,13 +285,20 @@ def test_upload_start_error_is_safe(setup_upload, monkeypatch, capsys):
     assert "npm ci --prefix dev/demo-design/hosting" in capsys.readouterr().err
 
 
+def test_upload_keeps_workers_dev_and_preview_urls_off():
+    """An upload must keep both extra ways to reach the site switched off."""
+    config = json.loads(upload.CONFIG.read_text())
+    assert config["workers_dev"] is False
+    assert config["preview_urls"] is False
+
+
 def test_wrangler_config_and_lock_use_one_exact_version():
     """The static-only config exposes no version preview URLs or account details."""
     hosting = ROOT / "dev/demo-design/hosting"
     config = json.loads((hosting / "wrangler.json").read_text())
     assert config == {
         "name": "deploydesk-demo", "compatibility_date": "2026-10-23",
-        "workers_dev": True, "preview_urls": False, "send_metrics": False,
+        "workers_dev": False, "preview_urls": False, "send_metrics": False,
         "routes": [{"pattern": "deploydesk.dev", "custom_domain": True}],
         "assets": {"directory": "../../../site"},
     }

@@ -329,8 +329,8 @@ suggested value below, with these values and changes:
 > **T2 before T3, and T3 before T4.** **T4 before T5,** so every recording shows the loop as it
 > then is. **T5 before T6.** **T7 after T6, and before any page.** **T8 and T9 after T7.**
 > **T10 before T11.** **T11 to T13 in order, each after you accept the one before.** **T14 and
-> T15 after T9.** **T15a after T15, and before T16.** **T16 last of the pages.** **T17 after T15.** **T18 after T17.** **T19 before
-> T20. T20 last.** A task that adds a command adds its `docs/running.md` entry and its
+> T15 after T9.** **T15a after T15, and before T16.** **T16 last of the pages.** **T17 after T15.**
+> **T18 doesn't wait for T17.** **T19 before T20. T20 last.** A task that adds a command adds its `docs/running.md` entry and its
 > `.env.example` lines in the same change, as `AGENTS.md` requires.
 
 ---
@@ -1936,19 +1936,28 @@ the entries move here.
       2. two models, each asked one narrow question at a time: is a statement true, is a number
          current, does a page claim more than was measured, does a file hold anything that
          shouldn't go out;
-      3. your read of the site, from T17.
+      3. your read of the site, from T17, which goes on after the site opens.
     - `dev/reviews/<date>-site.md` gives each finding one line, with its severity and your
       decision. Every blocker and should-fix is fixed, or declined by you with a reason.
     - Then, in this order:
-      1. you upload the reviewed commit with `make demo-upload`;
-      2. you take Cloudflare Access off the Worker, and switch off its `workers.dev` address;
-      3. you run `make demo-hosting-check`, which now expects the pages without a login.
+      1. you upload the reviewed commit with `make demo-upload CONFIRM=1`, which also switches off
+         the Worker's `workers.dev` address;
+      2. you take Cloudflare Access off this Worker;
+      3. you run `make demo-hosting-check OPEN=1`, which expects the pages without a login.
     - The hosting check gains a mode for the open site. It fails if a page needs a login, if any
-      file lacks `X-Robots-Tag: noindex`, or if the `workers.dev` address still answers.
+      file lacks `X-Robots-Tag: noindex`, or if the `workers.dev` address returns anything but 404.
     - `docs/running.md` says how to put the login back, in one step.
+  - Decided by you on 2026-12-12: the login comes off in this milestone, before your read of the site
+    (T17) is done. Your later edits go up as further uploads, each from a commit.
+  - Changed on 2026-12-12: the upload switches off the `workers.dev` address, not you in the
+    dashboard. `wrangler.json` set `workers_dev` to true, so each upload would have switched the
+    address back on. It is now false.
   - Done when (each asserted):
     - [ ] the review record committed, with no open blocker or should-fix
-    - [ ] the hosting check's two modes each fail on a planted response, then pass
+    - [x] the hosting check's two modes each fail on a planted response, then pass —
+      `test_hosting_each_plant_fails_then_restoration_passes` plants 10 wrong replies in each mode,
+      and `test_open_bad_reply_fails_then_restoration_passes` plants 5 more for the open site.
+      `make check`, exit 0, 2026-12-12
     - [ ] you ran the hosting check on the open site: exit 0, with its output in the record
     - [ ] you opened the domain in a browser where you aren't logged in to Cloudflare, and the
       home page played a question
