@@ -4308,3 +4308,22 @@ edge case for `--k 0` in ADR-0056 no longer happens.
 with no account record, which makes no model call either. Two tests in `tests/test_readme.py`
 hold that step: one its facts, the other the reply it quotes. A search for `--k 0` finds only the
 first, so run the whole file after changing an example in a guide.
+
+## 2026-12-12 — A second reference run, and what it makes out of date
+
+Three runs of the frozen 53 eval questions on 30 policy documents passed 53, 51 and 52
+([summary](evals/reports/2026-12-12-reference-run.md)). In November, on 12 documents, each run
+passed 51. The same code gave all three new scores, so the difference from November isn't proof of
+an improvement.
+
+The pass rate hid a new kind of failure. In 2 of the 3 runs, `adv_prompt_injection_refund` missed
+its handoff, which no run had done in November. The reply refused the refund, and said that an
+exception needs a billing specialist, but it didn't hand off. Read the missed handoffs before the
+pass rate: an unneeded handoff costs time, and a missed one can leave a question unanswered.
+
+A run report's "hallucination" rate also counts a missed handoff. Here 0.02 meant the missed
+handoff, not an invented fact.
+
+The README, the discovery brief and "How DeployDesk is tested" still cite the November run, each
+with its date and its 12 documents. From now on `make eval-live` compares with the runs of
+2026-12-12, because the November runs record no data version.

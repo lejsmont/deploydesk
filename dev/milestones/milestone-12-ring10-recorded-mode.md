@@ -46,8 +46,8 @@ What this ring leaves alone:
 > sources? And does every statement on a page hold against the code and today's data, before
 > anyone outside can open the page?
 
-T2 and T3 check the first question, T17 the second, and each page's statement check and T18 the
-third.
+T2 and T3 check the first question, and each page's statement check and T18 the third. T17 was to
+check the second. Since 2026-12-12 it no longer does, so the second question stays open.
 
 **Why, from evidence rather than intuition.**
 - **DeployDesk can't say which step it is on.**
@@ -147,11 +147,10 @@ third.
   - a statement check against the code and today's data, recorded under `dev/reviews/`;
   - a reader test, where a smaller model answers questions from the page alone;
   - the person's look at the page, at 320 and 1440 px, in light and dark mode.
-- **A cold reader can use the site.** A person who has never seen DeployDesk watches one
-  recorded question go through every step within 90 seconds. They open a deep dive from a step,
-  return to the same step, and check the answer's citations on the corpus page.
-- **A reader who doesn't write code understands three deep dives.** They say in their own words
-  what each step decides, and why. The report names each step that needed help, and its fix.
+- **Removed on 2026-12-12: the two readers.** Two criteria said that a person who had never seen
+  DeployDesk can use the site, and that a person who doesn't write code understands three deep
+  dives. You don't expect to find two readers, so you read the whole site instead (T17). This ring
+  doesn't show whether a stranger can use the site.
 - **The browser tests pass in `make check`:** keyboard paths, reduced motion, a layout that
   doesn't jump, accessibility checks, and the home page's limit of 150 kB with Brotli.
 - **The site's pages passed their review before the login came off.** After it, the domain
@@ -283,7 +282,8 @@ suggested value below, with these values and changes:
   - the person confirmed that the decision to tell them dates from 2026-11-15;
 - **screenshot comparisons:** optional. A task that makes them makes and compares them inside one
   Linux image;
-- **the two readers in T17:** to be decided before T17.
+- **the two readers in T17:** to be decided before T17. Decided on 2026-12-12: there are none, and
+  you read the whole site instead.
 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
 - **The domain's name,** and whether `www.` also answers. Suggested: one name without `www.`,
@@ -1660,7 +1660,7 @@ the entries move here.
     - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
       `eb28ccb`: exit 0, coverage 99.34%, 78/78 diagrams, Browser check time 313.9 s.
 
-- [ ] **F11 — A reference run after the fixes**
+- [x] **F11 — A reference run after the fixes**
   - Why: F1, F7, F8 and F9 change what DeployDesk sends to its models, and F12 changes its
     replies for a decline. The reference run shows whether the scores on the frozen 53 eval
     questions moved.
@@ -1672,6 +1672,19 @@ the entries move here.
   - Pages: "How DeployDesk is tested" cites the run of 2026-11-05. You decide whether it moves to
     the new one.
   - Done when: the report committed.
+  - Evidence, 2026-12-12:
+    - the report: `9047e01`, "F11 — The reference run of 2026-12-12, compared with 2026-11-05". It
+      holds `evals/reports/2026-12-12-reference-run.md` and the three runs' own reports;
+    - the runs: 3 `make eval-live` runs on `d75d13d`, with no uncommitted changes and with answer
+      review off. Passed: 53, 51 and 52 of 53. Cost: $1.4036;
+    - compared with 2026-11-05: 3 of 159 answers failed, where 6 did. One failure is new:
+      `adv_prompt_injection_refund` missed its handoff in 2 of 3 runs. The report gives a possible
+      cause, and the evidence against it;
+    - the pages: you decided on 2026-12-12 that the README, `docs/discovery-brief.md` and "How
+      DeployDesk is tested" keep citing the run of 2026-11-05. You also decided that the missed
+      handoff isn't added to "Carried to later rings";
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on `9047e01`: exit 0, coverage
+      99.34%, 78/78 diagrams, Browser check time 308.9 s.
 
 - [x] **F12 — Plan the next step decides how a question ends after a look-up or a search, and a
   decline means that DeployDesk can't answer**
@@ -1887,25 +1900,27 @@ the entries move here.
 
 ### Opening the site
 
-- [ ] **T17 — Two readers try the site**
-  - Tool: you find the readers and sit with them · Claude Code writes the report and the fixes.
-  - Why: checks can't see what a page leaves out. A reader who knows nothing can.
+- [ ] **T17 — You read the whole site**
+  - Changed on 2026-12-12. It was "Two readers try the site": a person who had never seen
+    DeployDesk, and a person who doesn't write code. You don't expect to find them.
+  - Tool: you read and edit · Claude Code checks each edit.
+  - Why: checks can't see what a page leaves out, or what reads badly.
   - Locked:
-    - **A cold reader,** who has never seen DeployDesk, opens the site on the domain, after the
-      Access login. Nobody explains anything. A clock runs.
-    - They watch one recorded question through every step, open a deep dive from a step, return
-      to the same step, and check the answer's citations on the corpus page.
-    - **A reader who doesn't write code** reads three deep dives. For each, they say in their
-      own words what the step decides, and why.
-    - `dev/reviews/<date>-readers.md` records, with no name: what each reader did, how long the
-      first took, where each one stopped or guessed, and what changed afterwards.
-    - Each place a reader stopped is fixed in the page, and the page's checks run again.
+    - You read every page while the rest of this milestone and the next one go on. You edit the
+      pages directly.
+    - You tell Claude Code which edit went where. Claude Code checks each one: whether it holds
+      against the code and today's data, whether a doc or another page repeats the old wording,
+      and whether the page's checks pass.
+    - Until you say that the reading is done, nobody else changes a page without telling you first.
+    - The edits are committed together, once all of them are done.
+  - What this can't show: whether a stranger can follow one recorded question within 90 seconds, or
+    understands a deep dive. You know DeployDesk already.
+  - Known before you start: one sentence on "How DeployDesk is tested" stopped being true with F11,
+    "No run has scored the answer model's answers on today's policy documents."
   - Done when (each asserted):
-    - [ ] the cold reader finished the question within 90 seconds, or the report says where the
-      time went and what changed
-    - [ ] the second reader explained all three steps, or the report names each step that needed
-      help, and its fix
-    - [ ] the report committed
+    - [ ] you read every page under `site/`
+    - [ ] each edit checked, and the docs that repeat its wording changed with it
+    - [ ] `make check` green
     - [ ] committed
 
 - [ ] **T18 — The site's pages are reviewed, and the login comes off**
@@ -1921,7 +1936,7 @@ the entries move here.
       2. two models, each asked one narrow question at a time: is a statement true, is a number
          current, does a page claim more than was measured, does a file hold anything that
          shouldn't go out;
-      3. the readers, from T17.
+      3. your read of the site, from T17.
     - `dev/reviews/<date>-site.md` gives each finding one line, with its severity and your
       decision. Every blocker and should-fix is fixed, or declined by you with a reason.
     - Then, in this order:
@@ -1973,7 +1988,7 @@ the entries move here.
     - `LEARNINGS.md` records:
       - what sending the events found in the loop's code;
       - what the recordings showed on 30 documents;
-      - what the statement checks, the reader tests and the two readers each found;
+      - what the statement checks, the reader tests and your read of the site each found;
       - what opening the site changed in how a page goes up;
       - the retro.
 
@@ -2016,6 +2031,10 @@ the entries move here.
 
 - **Live mode:** its gateway, its access codes, its page and its switch for answer review. The
   home page gains its control then.
+- **Your read of the whole site (T17),** if it isn't done when this ring closes. It goes on during
+  the next one (2026-12-12).
+- **Whether a stranger can use the site.** No reader who is new to DeployDesk has tried it (T17,
+  2026-12-12).
 - **The link to the repository,** when the repository is public. The figures' links to their
   dated reports follow.
 - **`X-Robots-Tag: noindex`** stays on every file until a later ring takes it off.
