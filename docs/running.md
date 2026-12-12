@@ -1125,7 +1125,7 @@ question set, and new questions that have no answer key.
 | [21. Check the demo site's deep dive against its recording](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) | That the deep dive "Search the policies" shows the chunks' places, the chunks handed over and the answer's marks as its recorded question holds them | No |
 | [22. Check three more deep dives against their recordings](#test-option-22--check-three-more-deep-dives-against-their-recordings) | That the deep dives "Read the question", "Plan the next step" and "Look up the account" show each recorded question's arrows, ticket request, look-up and account record as its recording holds them | No |
 | [23. Check the deep dives about a draft against their recordings](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings) | That the deep dives "Write a draft", "Check the result" and "Review, if switched on" show each recorded question's chunks, draft, verdicts and answer review as its recording holds them | No |
-| [24. Check the deep dives about a question's end against their recordings](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings) | That the deep dives "Answer, or a handoff that the draft wrote", "Decline" and "Hand off" show each recorded question's last arrow, drafts, readings, ticket request and reply as its recording holds them | No |
+| [24. Check the deep dives about a question's end against their recordings](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings) | That the deep dives "Answer, or a handoff that the draft wrote", "Decline" and "Hand off" show each recorded question's last arrow, draft, decline reason, ticket request and reply as its recording holds them | No |
 | [25. Check the prompt loop's deep dive against the history file](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file) | That the prompt loop's deep dive shows the figures that the history file holds. In Chrome: the page fits the screen with every table open; the links in its main region lead to places that exist and show; its loop's controls change which station is on show, and no word; and every explanation shows when JavaScript is off | No |
 | [26. Check the page "How DeployDesk is tested" against its reports](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports) | That each figure on the page "How DeployDesk is tested" is on the line of the dated record it names. In Chrome: the page fits the screen with every table open; its links lead to places that exist and show; and its script writes only today's count of policy documents | No |
 | [27. Check the page "Limits and cost" against the limits and the recordings](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings) | That the page "Limits and cost" shows each limit that `site/data/limits.json` holds, or the number worked out from it. And that each recorded question's model calls and prices are those its recording holds, and its time and cost those worked out from it | No |
@@ -3863,8 +3863,8 @@ Three more deep dives are built, for the steps where a language model writes and
 
 Each explains its step on worked examples, as the pages of
 [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) do. A
-worked example is one recorded question, shown with what the step did with it. The example on
-"Review, if switched on" is a recording made with answer review on. Answer review is the
+worked example is one recorded question, shown with what the step did with it. The two examples
+on "Review, if switched on" are recordings made with answer review on. Answer review is the
 optional step where a second language model, the answer-review model, reads a draft before it
 goes out.
 
@@ -4002,8 +4002,7 @@ The last three deep dives are built, for the steps that end a question:
 Each explains its step on worked examples, as the pages of
 [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) do. A
 worked example is one recorded question, shown with what the step did with it. The example on
-"Decline" is a recording made with answer review on. Answer review is the optional step where a
-second language model, the answer-review model, reads a draft before it goes out. A decline means
+"Decline" is a recording of a question whose only look-up found no record. A decline means
 DeployDesk says it can't answer.
 
 The pages are in `site/steps/`, and a script fills each from the data files in `site/data/`.
@@ -4052,8 +4051,11 @@ the site's data files:
 - the first two chunks found change places;
 - a draft gains or loses a citation, and makes the other choice about a handoff;
 - the check's verdict, each reading's verdict and its reason change, and the answer-review model
-  gets another name. A reading is one time the answer-review model reads a draft;
+  gets another name. Answer review is the optional step where a second language model, the
+  answer-review model, reads a draft before it goes out. A reading is one time that model reads a
+  draft;
 - the ticket request gets another change, more words and a customer id;
+- a decline's reason becomes another sentence, in the trace and inside the reply;
 - the reply gains words.
 
 Each of those lines says `failed as expected`, then lists what the check found.
@@ -4071,9 +4073,10 @@ three pages. Each line starts with the page's name:
     citations and handoff choice. The chunks found, the check's verdict and the draft's time and
     tokens are the recording's too. The page says that the reply is the draft only when it is.
     It says that answer review was off only when it was;
-  - on "Decline", each draft and each check's verdict are the recording's. So are each reading's
-    verdict, reason, time and tokens. The chunks found are the recording's. The cost is each
-    model call's tokens times the recording's prices;
+  - on "Decline", the step that the question came from and the decline's reason are the
+    recording's. The reply shows as three parts: its fixed start, that reason and its fixed end.
+    Joined, they are the recording's reply. The model calls are the recording's, and the cost is
+    each model call's tokens times the recording's prices;
   - on "Hand off", the ticket request's change, words, customer id and id are the recording's.
 - `Links to the Account records page`: the check followed each link that the page makes to that
   page. "Hand off" links the ticket template, which landed in view. The other two pages make no
@@ -4584,7 +4587,8 @@ made for:
 - a script changes the page's entries. It takes one out, and gives another the id of no
   recording. It takes one link to the home page away, and gives two links to an entry that must
   have none. It renames a role in a line of prices, and puts the last entry first;
-- a script hides three right figures, each in another way, and shows a wrong figure beside each;
+- on the page served with other prices for its answer-review model, a script hides three right
+  figures, each in another way, and shows a wrong figure beside each;
 - it serves the page's file with a figure in a heading, in a template and in an attribute;
 - a script takes the link to the measured result out;
 - on each of the three pages that link here, a script moves the link from its place, or puts
@@ -4593,7 +4597,7 @@ made for:
 Each of those lines says `failed as expected`, then lists what the check found. For a page that
 stopped, the line also holds the error that the page threw.
 
-Five more lines show a page that must pass, and each ends with `as expected`:
+Six more lines show a page that must pass, and each ends with `as expected`:
 
 - the page served the `limits.json` with no setting for the look-ups, the repairs and the
   revisions, once the check is told of that change. With no edit to the page's file, their rows
@@ -4605,7 +4609,10 @@ Five more lines show a page that must pass, and each ends with `as expected`:
 - the page served the recording whose steps' times add up to 0, once the check is told of it.
   Its entry must read "under 1 ms each";
 - the page served a recording whose two roles use one model. The page must keep one line of
-  prices for each role.
+  prices for each role;
+- the page served a recording with other prices for its answer-review model, once the check is
+  told of it. The page must show the prices that the recordings differ on, each with its date.
+  The recordings on disk may all agree on their prices, so this keeps the block checked.
 
 The command opens the page with every other page of the site, as
 [test option 1](#test-option-1--the-standard-check) describes. Those lines start with
@@ -4658,7 +4665,7 @@ Each starts with `Limits and cost —`:
   words for one. When the home page offers an entry's question, the entry links to it there,
   and each of its links shows and leads there. Any other entry holds no link. The entries stand
   from the cheapest to the most expensive. The block on differing prices shows the prices that
-  the recordings hold. No other figure shows in part 2. The line ends with the counts:
+  the recordings hold, and takes no room when they all agree. No other figure shows in part 2. The line ends with the counts:
   `Entries: <n>. Entries that link to the home page: <n>. Lines of prices: <n>. Models priced differently: <n>`.
 - `No figure in the page as served`: the words of the page's file hold no digit. That covers
   its main region, and the templates that its script copies. No attribute that a reader meets

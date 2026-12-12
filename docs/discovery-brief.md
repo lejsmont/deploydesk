@@ -71,7 +71,7 @@ flowchart LR
   check -- "Checked answer" --> review
   check -- "Needs a person" --> handoff
   review -- "Asks for an<br>answer review" --> provider
-  review -- "Accepted, or<br>answer review off" --> reply
+  review -- "Draft goes out" --> reply
   handoff -- "Question<br>and reason" --> specialist
   propose -- "Ticket request" --> specialist
   specialist -- "Approves" --> ticket
@@ -166,10 +166,11 @@ first prompt improvement edit that was approved and kept. I have added more poli
    draft's claims and its handoff choice follow from the evidence. It can do one of three things:
    - accept the draft, which then goes out;
    - ask for a revision, which the answer model writes: at most one, by default;
-   - say that the evidence isn't enough, and DeployDesk declines.
+   - say that the evidence isn't enough. DeployDesk then declines, unless the draft hands off:
+     then the draft goes out.
 
-   By default, the answer-review model reads at most two drafts for each question. If it doesn't
-   accept the second, DeployDesk declines instead of revising again. If DeployDesk can't reach the
+   By default, the answer-review model reads at most two drafts for each question. If it asks to
+   revise the second, DeployDesk declines instead of revising again. If DeployDesk can't reach the
    answer-review model, or can't use its reply, the draft goes out without answer review.
 6. **Hand off.** DeployDesk says that a billing specialist must answer, and why.
    - Code hands off a question with hostile wording at once, before any search. That is a

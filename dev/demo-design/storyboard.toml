@@ -111,7 +111,7 @@ name = "Review, if switched on"
 kind = "check"
 optional = true
 states = ["waiting", "running", "done", "skipped"]
-does = "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines. When it is off, the draft goes straight out."
+does = "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines, unless the draft hands off: then the draft goes out. When it is off, the draft goes straight out."
 
 [[step]]
 id = "answer"
@@ -236,8 +236,8 @@ carries = "The checked draft."
 id = "review-answer"
 from = "review"
 to = "answer"
-label = "Accepted, or review off"
-taken_when = "Answer review accepts the draft, or answer review is off."
+label = "Draft goes out"
+taken_when = "Answer review accepts the draft, or says the evidence isn't enough for a draft that hands off. Or answer review is off."
 carries = "The answer with its citations, or the handoff that the draft wrote."
 
 [[arrow]]
@@ -245,7 +245,7 @@ id = "review-decline"
 from = "review"
 to = "decline"
 label = "Not enough evidence, or no try left"
-taken_when = "Answer review says the evidence isn't enough, or asks for a revision when none is left."
+taken_when = "Answer review says the evidence isn't enough for a draft that doesn't hand off, or asks for a revision when none is left."
 carries = "Why answer review didn't accept the draft."
 
 [[arrow]]
@@ -322,7 +322,7 @@ carries = "The reason for the decline: no time left."
 
 [[path]]
 id = "review-fails"
-readme = "a checked draft that goes out without answer review, because review failed or couldn't start, which takes the arrow \"Accepted, or review off\""
+readme = "a checked draft that goes out without answer review, because review failed or couldn't start, which takes the arrow \"Draft goes out\""
 from = "review"
 to = "answer"
 shown_as = "arrow review-answer"

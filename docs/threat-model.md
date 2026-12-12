@@ -182,7 +182,8 @@ Controls:
   - the question's length, and the first 16 characters of its SHA-256 hash;
   - the names of look-up arguments, not their values;
   - chunk ids, call counts, answer review verdicts and the final decision;
-  - after answer review fails with `LLMResponseError`, that error's message.
+  - after answer review fails with `LLMResponseError`, that error's message;
+  - after code rejects the answer-review model's reply, each error's kind and field.
 
   Code never copies answer review's drafts or reasons, or a key, into the line:
   [`test_log_request_trace_adds_only_opted_in_evidence`](../tests/test_obs.py).
@@ -200,6 +201,11 @@ Controls:
   the label has at most 64 ASCII letters, digits, `_` or `-`. Tests:
   [`test_failed_review_keeps_checked_answer_and_names_skip`](../tests/test_answer_review.py),
   [`test_anthropic_client_rejects_an_unreadable_reply_after_recording_usage`](../tests/test_llm.py).
+  When code rejects the answer-review model's reply, it also keeps each error's kind and field.
+  The kind is a name from code, such as `missing`, and the field is one of the reply's three, or
+  none. A field the reply shouldn't have is saved with no field, because the model wrote its
+  name. Test:
+  [`test_rejected_review_keeps_model_text_out_of_errors_trace_and_logs`](../tests/test_answer_review.py).
 - **History events keep no request text.** The creation event keeps the action, and `source: mcp`
   for a request from MCP. Each later event keeps the name that the billing specialist gave, and
   the result: [`audit.py`](../src/deploydesk/audit.py),

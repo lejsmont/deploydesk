@@ -40,7 +40,7 @@
       "id": "review",
       "name": "Review, if switched on",
       "kind": "check",
-      "does": "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines. When it is off, the draft goes straight out."
+      "does": "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines, unless the draft hands off: then the draft goes out. When it is off, the draft goes straight out."
     },
     {
       "id": "answer",
@@ -138,7 +138,7 @@
       "id": "review-answer",
       "from": "review",
       "to": "answer",
-      "label": "Accepted, or review off"
+      "label": "Draft goes out"
     },
     {
       "id": "review-decline",

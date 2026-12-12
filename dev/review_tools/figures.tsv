@@ -98,3 +98,4 @@ docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	139	40 day
 docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	147	40 days	Decision: synthetic renewal question used in the worked example
 docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	157	40 days	Decision: synthetic renewal question used in the worked example
 docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	202	24 hours	Decision: quoted from Anthropic's structured outputs documentation, which says that a compiled schema is kept for 24 hours; not measured here
+docs/adr/0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md	158	$0.028774	Source: dev/demo-site/recording-runs.jsonl

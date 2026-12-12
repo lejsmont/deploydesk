@@ -29,9 +29,8 @@
  * - on "Answer, or a handoff that the draft wrote": the draft with its citations and its
  *   handoff choice, the chunks found, the check's verdict, whether answer review was on,
  *   whether the reply is the draft, and the draft's time and tokens;
- * - on "Decline": the chunks found; each draft and its check's verdict; each reading's
- *   verdict, reason, time and tokens; the answer-review model; the times in the row of
- *   bars; and what the question's model calls cost;
+ * - on "Decline": the step that the question came from, the decline's reason, the reply's
+ *   three parts, and what the question's model calls cost;
  * - on "Hand off": the ticket request's change, its words, its customer id and its id, the
  *   first step's time, the look-ups and searches made, and the cost.
  * A chunk must show as a link to its place on the Policies page, named by its document's
@@ -172,7 +171,7 @@ function read(page) {
   return page.evaluate((facts, pageSelector) => {
     const text = (root, selector) => root.querySelector(selector)?.textContent ?? null;
     const keyed = (root, mark) => Object.fromEntries([...root.querySelectorAll(`[${mark}]`)].map(cell => [cell.getAttribute(mark), cell.textContent]));
-    const way = element => element ? {arrow: element.dataset.arrow ?? null, step: element.dataset.step ?? null} : null;
+    const way = element => element ? {arrow: element.dataset.arrow ?? null, step: element.dataset.step ?? null, from: element.dataset.from ?? null} : null;
     // Each chunk of a list: the id it is marked with, its tags, and its link's words and address.
     const chunkList = list => [...list?.children ?? []].map(item => ({
       chunk: item.dataset.chunk ?? null, tags: item.dataset.tags ?? null,
@@ -242,13 +241,8 @@ function read(page) {
         reply: reply(example.querySelector("[data-reply]")),
         wentOut: example.querySelector("[data-went-out]")?.dataset.same ?? null,
         reviewOn: example.querySelector("[data-review-state]")?.dataset.reviewOn ?? null,
-        reviewModel: text(example, "[data-run-review-model]"),
-        drafted: [...example.querySelectorAll("[data-drafted]")].map(place => ({draft: draft(place.querySelector("[data-draft]")), verdict: text(place, "[data-check-verdict]")})),
-        readings: [...example.querySelectorAll("[data-reading]")].map(place => ({
-          verdict: place.querySelector("[data-review-verdict]")?.dataset.verdict ?? null, reason: text(place, "[data-review-reason]"),
-          links: [...place.querySelectorAll("[data-review-reason] a")].map(link => link.getAttribute("href")),
-          took: text(place, "[data-step-took]"), calls: text(place, "[data-step-calls]"), tokens: text(place, "[data-step-tokens]"),
-        })),
+        declineReason: text(example, "[data-decline-reason]"),
+        replyParts: keyed(example, "data-reply-part"),
         runCost: text(example, "[data-run-cost]"),
         runFetches: text(example, "[data-run-fetches]"),
         ticketChange: example.querySelector("[data-ticket-change]")?.dataset.change ?? null,
@@ -380,31 +374,12 @@ function compare(on, recording, step, data) {
     }
 
     if (step === "decline") {
-      const reviews = recording.trace.reviews;
-      const checks = visits.filter(visit => visit.step === "check"), readings = visits.filter(visit => visit.step === "review");
-      holdChunks("The chunks found", on.chunksFound, found);
-      hold("Chunks found, as a count", on.found, String(found.length));
-      if (on.drafted.length !== checks.length) problems.push(`Drafts on the page, for ${id}: ${on.drafted.length}. In the recording: ${checks.length}`);
-      on.drafted.forEach((drafted, index) => {
-        const checked = checks[index]?.result.checked_replies?.at(-1);
-        holdDraft(checked?.reply, drafted.draft, `Draft ${index + 1}`);
-        hold(`The verdict of check ${index + 1}`, drafted.verdict, checked?.verdict);
-      });
-      if (on.readings.length !== reviews.length) problems.push(`Readings on the page, for ${id}: ${on.readings.length}. In the recording: ${reviews.length}`);
-      on.readings.forEach((reading, index) => {
-        const review = reviews[index], visit = readings[index], name = `reading ${index + 1}`;
-        if (!review || !visit) return;
-        hold(`The verdict of ${name}`, reading.verdict, review.verdict);
-        // The reason, with each chunk's id replaced by the chunk's name, and one link for each.
-        hold(`The reason of ${name}`, reading.reason, review.reason.replace(CHUNK_ID, named => names.get(named) ?? named));
-        hold(`The links in the reason of ${name}`, reading.links.join(", ") || "none",
-          [...review.reason.matchAll(CHUNK_ID)].map(([named]) => `${POLICIES}#${encodeURI(named)}`).join(", ") || "none");
-        hold(`The time of ${name}`, reading.took, timeText(visit.took));
-        hold(`The model calls of ${name}`, reading.calls, String(visit.calls));
-        hold(`The tokens of ${name}`, reading.tokens, tokensText(visit));
-      });
-      hold("The answer-review model", on.reviewModel, recording.header.review_model);
-      holdBars();
+      const reason = recording.trace.deficiency?.detail, parts = on.replyParts;
+      hold("The step that the question came from", on.way?.from ?? "not shown", visits.at(-2).step);
+      hold("The decline's reason", on.declineReason, reason);
+      // The reply's three parts: the reason stands in the middle, and the three make up the reply.
+      hold("The reason inside the reply", parts.reason ?? "not shown", reason);
+      hold("The reply's three parts, joined", [parts.start, parts.reason, parts.end].join(" "), recording.answer.text);
       hold("Model calls in every step together", on.runCalls, runCalls);
       hold("What every step cost together", on.runCost, costText(recording, visits));
     }
@@ -701,6 +676,7 @@ export async function backLink(page) {
  * - a checked reply gets another verdict;
  * - an answer review gets another verdict, another reason and one chunk fewer, and the
  *   answer-review model another name;
+ * - a decline's reason becomes another sentence, in the trace and inside the reply;
  * - the answer gains words, so it is no longer the draft.
  *
  * `others` lists, for an arrow, the arrows it may become. A page that has words for the
@@ -713,6 +689,7 @@ function plantData() {
     "read-plan": ["read-ticket"], "read-ticket": ["read-plan", "read-handoff"], "read-handoff": ["blank-question"],
     "plan-account": ["plan-search"], "plan-search": ["plan-draft"], "plan-draft": ["plan-account"],
     "check-review": ["check-decline"], "review-answer": ["review-decline", "review-fails"], "review-decline": ["check-decline"],
+    "plan-decline": ["check-decline"],
   };
   const worded = arrow => Boolean(document.querySelector('template[data-template="ways"]')?.content.querySelector(`[data-arrow="${arrow}"]`));
   const other = arrow => {
@@ -763,6 +740,12 @@ function plantData() {
       review.cited_chunk_ids.pop();
     }
     if (held.header.review_model) held.header.review_model = "planted-model";
+    // why: "Decline" stops when a reply doesn't hold its recorded reason. So the reason changes in both places.
+    const reason = held.trace.deficiency?.detail;
+    if (reason && held.answer.text.includes(reason)) {
+      held.trace.deficiency.detail = "Planted reason.";
+      held.answer.text = held.answer.text.replace(reason, "Planted reason.");
+    }
     held.answer.text += " Planted words.";
     return new Response(JSON.stringify(held), {status: 200, headers: {"content-type": "application/json"}});
   };
@@ -938,9 +921,8 @@ const PLANTED = {
     "The answer-review model", "Whether the answer is the draft", "The step's tokens", "The arrow out of this step"],
   answer: ["The arrow into this step", "The chunks found", "The draft's citations", "The draft's handoff choice", "The check's verdict",
     "The reply's words", "Whether the reply is the draft", "The draft's tokens"],
-  decline: ["The arrow into this step", "The chunks found", "Draft 1's citations", "Draft 1's handoff choice", "The verdict of check 1",
-    "The verdict of reading 1", "The reason of reading 1", "The tokens of reading 1", "The answer-review model", "The reply's words",
-    "What every step cost together"],
+  decline: ["The arrow into this step", "The decline's reason", "The reason inside the reply", "The reply's three parts, joined",
+    "The reply's words"],
   handoff: ["The arrow into this step", "The ticket request's change", "The ticket request's words", "The ticket request's customer id",
     "The reply's words"],
 };

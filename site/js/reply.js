@@ -1,8 +1,8 @@
 /**
  * What the deep dives that show a draft share: "Write a draft", "Check the result",
- * "Review, if switched on", "Answer, or a handoff that the draft wrote" and "Decline". Each
- * shows a draft that the answer model wrote, beside the chunks that DeployDesk found for
- * the question. This module loads the policy documents, so that a chunk shows as its
+ * "Review, if switched on" and "Answer, or a handoff that the draft wrote". Each shows a
+ * draft that the answer model wrote, beside the chunks that DeployDesk found for the
+ * question. This module loads the policy documents, so that a chunk shows as its
  * document's title and its number, and draws:
  * - a list of chunks, each a link to its place on the Policies page, with the page's tags;
  * - a draft: its words, the chunks it cites, and whether it hands the question off;

@@ -127,7 +127,7 @@
                 <li class="step" data-step="review" data-kind="check">
                   <a class="step-link" href="/steps/review/"><span class="step-name">Review, if switched on</span></a>
                   <span class="step-off needs-script">off</span>
-                  <p class="step-does">When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines. When it is off, the draft goes straight out.</p>
+                  <p class="step-does">When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines, unless the draft hands off: then the draft goes out. When it is off, the draft goes straight out.</p>
                 </li>
                 <li class="step" data-step="answer" data-kind="end">
                   <a class="step-link" href="/steps/answer/"><span class="step-name">Answer, or a handoff that the draft wrote</span></a>
@@ -173,10 +173,10 @@
                    data-taken-when="The answer model replies, even with a reply that was cut off."></g>
                 <g class="arrow" data-arrow="check-review" data-from="check" data-to="review" data-label="Checked draft"
                    data-taken-when="The draft passes the check. A draft that hands off goes this way too."></g>
-                <g class="arrow" data-arrow="review-answer" data-from="review" data-to="answer" data-label="Accepted, or review off"
-                   data-taken-when="Answer review accepts the draft, or answer review is off."></g>
+                <g class="arrow" data-arrow="review-answer" data-from="review" data-to="answer" data-label="Draft goes out"
+                   data-taken-when="Answer review accepts the draft, or says the evidence isn't enough for a draft that hands off. Or answer review is off."></g>
                 <g class="arrow" data-arrow="review-decline" data-from="review" data-to="decline" data-label="Not enough evidence, or no try left"
-                   data-taken-when="Answer review says the evidence isn't enough, or asks for a revision when none is left."></g>
+                   data-taken-when="Answer review says the evidence isn't enough for a draft that doesn't hand off, or asks for a revision when none is left."></g>
                 <g class="arrow" data-arrow="check-decline" data-from="check" data-to="decline" data-label="Draft still fails"
                    data-taken-when="No repair is left, and the reply cites a chunk that DeployDesk didn't find, cites none without handing off, can't be read, or states an account fact that no returned record holds. Or a reply is cut off with no larger reply or repair left, or a repair call fails."></g>
                 <g class="arrow" data-arrow="review-asks-revision" data-from="review" data-to="draft" data-left-out data-shown-as="arrow"

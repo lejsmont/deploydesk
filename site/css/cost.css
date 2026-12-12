@@ -629,3 +629,8 @@
   display: block;
   color: var(--text);
 }
+
+/* The place for the prices that two recordings differ on takes no room while it is empty.
+ * why: when every recording priced a model the same, the script adds no block there, and
+ * the empty place would still put a gap under the sentence above it. */
+.cost [data-price-differences]:empty { display: none; }

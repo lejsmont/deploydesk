@@ -80,7 +80,7 @@
                     <li>the look-ups or the search found nothing to answer from;</li>
                     <li>the answer model, the language model that drafts each answer, gave no reply that can be used;</li>
                     <li>no time is left for a model call;</li>
-                    <li>answer review didn't accept a draft.</li>
+                    <li>answer review's verdict kept a draft from going out.</li>
                   </ul>
                   <p>Answer review is the optional step where a second language model reads a draft before it goes out.</p>
                 </div>
@@ -130,8 +130,8 @@
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
-              <h3>Seven ways into the step</h3>
-              <p>Each card is one step that can decline. The words in quotation marks are the reason that the reply gives.</p>
+              <h3>Five steps that can decline</h3>
+              <p>Each card is one step. The arrows at the foot of a card are its ways into this step, seven in all. The words in quotation marks are the reason that DeployDesk puts in its reply to the support agent.</p>
             </figcaption>
             <div class="grid grid-wide">
               <div class="box card stack gap-s-1">
@@ -202,14 +202,20 @@
                 <h4>Answer review didn't accept the draft</h4>
                 <p>The second language model, which reads the draft, is the answer-review model. It gives each draft a verdict, unless answer review fails. DeployDesk declines after two of them:</p>
                 <ul>
-                  <li>The verdict is “not enough evidence”: “The policies I found don't cover it.”</li>
+                  <li>The verdict is “not enough evidence”, and the draft doesn't hand off: “The policies I found don't cover it.”</li>
                   <li>The verdict is “revise”, and no revision is left: “Answer review didn't accept my draft.”</li>
                 </ul>
                 <p class="way"><span class="visually-hidden">From</span><span class="station" data-kind="check">Review, if switched on</span><span class="way-label">Not enough evidence, or no try left</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
                 <p><a href="/steps/review/">The deep dive “Review, if switched on” shows its verdicts and its tries</a></p>
               </div>
             </div>
-            <p class="note">One case looks like these and isn't a decline. When no time is left for answer review's own model call, the checked draft goes out unreviewed.</p>
+            <div class="stack gap-s-3 note">
+              <p>Two cases look like these and aren't declines:</p>
+              <ul>
+                <li>When no time is left for answer review's own model call, the checked draft goes out unreviewed.</li>
+                <li>When the verdict is “not enough evidence” and the draft hands off, the draft goes out as a handoff.</li>
+              </ul>
+            </div>
           </figure>
 
           <figure class="picture stack gap-s0">
@@ -223,83 +229,66 @@
             <p>DeployDesk records the same reason with the question. After answer review, it also records what answer review said about the draft.</p>
           </figure>
 
-          <!-- The worked example: one question recorded with answer review on, which
-               DeployDesk declined after one reading. The example has one place for each
-               draft, marked data-drafted with the draft's number, and one for each reading,
-               marked data-reading. The script stops when the recording holds more of
-               either, or fewer.
-               What a test can read in a worked example is listed in decline.js, end.js,
-               reply.js and example.js. -->
+          <!-- The worked example: one question that Plan the next step declined, after its
+               only look-up found no record. The example has no place for a search's chunks,
+               a draft or a reading of answer review. The script stops when the recording
+               holds one of them, and when its reply doesn't hold the recorded reason with
+               words before it and after it.
+               What a test can read in a worked example is listed in decline.js, end.js
+               and example.js. -->
           <section class="step stack gap-s2" id="recorded" aria-labelledby="recorded-title">
-            <h3 class="step-title" id="recorded-title"><span class="letter">Recorded</span> One question, declined after one reading</h3>
-            <figure class="picture stack gap-s0" data-example data-recording="oos_soc2" data-words-for="2026-11-29T16:09:39.652865Z">
+            <h3 class="step-title" id="recorded-title"><span class="letter">Recorded</span> One question, declined after its look-up found no record</h3>
+            <figure class="picture stack gap-s0" data-example data-recording="page_unknown_customer_plan" data-words-for="2026-12-07T11:08:50.029638Z">
               <figcaption class="stack gap-s-3">
                 <p class="tag real">Recorded · Real data</p>
-                <h4>The draft handed off, and answer review gave “not enough evidence”</h4>
-                <p>This recording was made with answer review switched on. A reading is one time the answer-review model reads a draft.</p>
+                <h4>Plan the next step declined, and code wrote the reply</h4>
+                <p>The question names a customer id that no record has.</p>
               </figcaption>
-              <p class="fallback">This picture needs the page's script. It shows a recorded question about an auditor, which no policy chunk covers. It shows the draft that hands the question off, answer review's verdict and reason, and the reply of the decline.</p>
+              <p class="fallback">This picture needs the page's script. It shows a recorded question that names a customer id no record has. It shows the way into the decline, the reason that DeployDesk recorded, and the reply with that reason in the middle.</p>
               <div class="stack gap-s-1 needs-script">
                 <blockquote class="box question" data-question></blockquote>
               </div>
               <ol class="route down needs-script" role="list">
                 <li class="stop">
                   <div class="stop-text">
-                    <h5>The search found chunks, but none about the question</h5>
-                    <p>No chunk says anything about an auditor.</p>
+                    <h5>The way in</h5>
+                    <p>The question's only look-up found no record. So Plan the next step sent the question here, before any search or model call.</p>
+                    <p><a href="/steps/account/#wrong">The deep dive “Look up the account” shows this look-up</a></p>
                   </div>
                   <div class="stop-draw stack gap-s-1">
-                    <p class="meter">Chunks that the search found: <b data-field="found"></b></p>
-                    <ol class="chunk-list" role="list" data-chunks-found></ol>
-                  </div>
-                </li>
-                <li class="stop" data-drafted="1">
-                  <div class="stop-text">
-                    <h5>The draft handed the question off</h5>
-                    <p>It cites no chunk. A draft that hands off may cite none, so the check passed it.</p>
-                  </div>
-                  <div class="stop-draw stack gap-s-1">
-                    <div class="flow"><div class="box card stack gap-s-1 held" data-draft></div></div>
-                    <p class="meter">The check's verdict: <span class="recorded-word" data-check-verdict></span></p>
-                  </div>
-                </li>
-                <li class="stop" data-reading="1">
-                  <div class="stop-text">
-                    <h5>The reading gave “not enough evidence”</h5>
-                    <p>Its reason says the draft is right not to name an auditor. It adds that no policy among the chunks requires the handoff.</p>
-                  </div>
-                  <div class="stop-draw stack gap-s-1">
-                    <p class="meter">Answer review's verdict: <span class="chip hit" data-review-verdict></span></p>
-                    <div class="flow">
-                      <div class="box card stack gap-s-1 held">
-                        <h5>Its reason</h5>
-                        <blockquote class="reason" data-review-reason></blockquote>
-                      </div>
-                    </div>
-                    <p class="step-facts">This reading took: <b data-step-took></b>. Model calls: <b data-step-calls></b>. Tokens: <b data-step-tokens></b>.</p>
+                    <p class="way" data-way></p>
                   </div>
                 </li>
                 <li class="stop">
                   <div class="stop-text">
-                    <h5>DeployDesk declined</h5>
-                    <p>The draft didn't go out. This recording was made before the decline's reply changed, so it shows the reply of that time.</p>
-                    <p>For this decline, DeployDesk now replies: “I can't answer this question. The policies I found don't cover it. A billing specialist must answer it.”</p>
+                    <h5>The reason</h5>
+                    <p>DeployDesk recorded why it declined, as one sentence. The sentence names the id that the look-up asked for.</p>
                   </div>
                   <div class="stop-draw stack gap-s-1">
-                    <p class="way" data-way></p>
+                    <div class="flow">
+                      <div class="box card stack gap-s-1 held">
+                        <h5>The recorded reason</h5>
+                        <blockquote class="reason" data-decline-reason></blockquote>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The reply</h5>
+                    <p>Code wrote the reply from three parts: the fixed start, the recorded reason, and the fixed end. The reply cites no chunk, and sets the handoff flag.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1">
+                    <p class="chips" data-reply-parts></p>
                     <div class="flow"><div class="box card stack gap-s-1 held" data-reply></div></div>
                   </div>
                 </li>
                 <li class="stop">
                   <div class="stop-text">
                     <h5>What the question took</h5>
-                    <p>The reading took longer than the draft it read.</p>
+                    <p>DeployDesk declined before any model call.</p>
                   </div>
                   <div class="stop-draw stack gap-s-1">
-                    <ul class="bare bar-rows" role="list" data-bars>
-                      <li data-bar-step="draft"><span>The draft</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="bar" data-bar x="0" y="0" width="0" height="16"/></svg><b data-field="took"></b></li>
-                      <li data-bar-step="review"><span>The reading</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="gold-bar" data-bar x="0" y="0" width="0" height="16"/></svg><b data-field="took"></b></li>
-                    </ul>
                     <p class="step-facts">Model calls, in every step together: <b data-run-calls></b>. All steps cost: <b data-run-cost></b>.</p>
                   </div>
                 </li>
@@ -311,35 +300,21 @@
           <p class="hint" data-load-error hidden>The page's data could not load, so the pictures that need it are described in words.</p>
 
           <!-- What the script copies into the worked example.
-               "draft" is a draft: its words, the chunks it cites, and one line for each
-               choice it can make about a handoff. The script keeps the line that fits.
                "reply" is the reply that the support agent got, with one line for a reply
-               that sets the handoff flag and one for a reply that doesn't. "verdicts" holds
-               the page's words for each verdict of answer review, by the verdict as a
-               recording words it. "ways" holds the page's words for each arrow into this
-               step, by the arrow's id in a recording. "path" is the path a question took,
-               the same path as a table, and the facts of its recording. -->
-          <template data-template="draft">
-            <h5>The draft</h5>
-            <blockquote class="reason" data-draft-text></blockquote>
-            <p class="meter">Chunks it cites: <b data-field="cites"></b></p>
-            <ul class="chunk-list" role="list" data-draft-cites></ul>
-            <p data-when-hands-off="true">The draft says that a billing specialist must answer.</p>
-            <p data-when-hands-off="false">The draft doesn't hand the question off.</p>
-          </template>
+               that sets the handoff flag and one for a reply that doesn't. "reply-parts"
+               is the same reply as three parts: its start, the recorded reason and its end.
+               "ways" holds the page's words for each arrow into this step, by the arrow's
+               id in a recording. "way" is the way into this step: the step that the
+               question came from, the arrow's words, and this step. "path" is the path a
+               question took, the same path as a table, and the facts of its recording. -->
           <template data-template="reply">
             <h5>The reply</h5>
             <blockquote class="reason" data-reply-text></blockquote>
             <p class="meter">Chunks it cites: <b data-field="cites"></b></p>
-            <ul class="chunk-list" role="list" data-reply-cites></ul>
             <p data-when-hands-off="true">The reply sets the handoff flag, so a billing specialist must answer.</p>
             <p data-when-hands-off="false">The reply doesn't set the handoff flag.</p>
           </template>
-          <template data-template="verdicts">
-            <span data-verdict="accept">Accept</span>
-            <span data-verdict="revise">Revise</span>
-            <span data-verdict="insufficient_evidence">Not enough evidence</span>
-          </template>
+          <template data-template="reply-parts"><span class="chip" data-reply-part="start"></span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip hit" data-reply-part="reason"></span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip" data-reply-part="end"></span></template>
           <template data-template="ways">
             <span class="way-label" data-arrow="blank-question">The question is blank</span>
             <span class="way-label" data-arrow="plan-decline">Every look-up failed, or no chunks</span>
@@ -349,7 +324,7 @@
             <span class="way-label" data-arrow="no-time-left">No time left to start a repair</span>
             <span class="way-label" data-arrow="review-decline">Not enough evidence, or no try left</span>
           </template>
-          <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
+          <template data-template="way"><span class="visually-hidden">From</span><span data-slot="from"></span><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
           <template data-template="path">
             <p class="path-label">The path this question took. The filled step is this page's.</p>
             <ol class="path" role="list" data-path></ol>
@@ -369,19 +344,25 @@
           <h2 id="wrong-title">What can go wrong, and what DeployDesk does then</h2>
           <div class="stack gap-s3">
             <article class="stack gap-s0 case">
-              <h3>Answer review turns a draft that rightly hands off into a decline</h3>
-              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A page joined to a billing specialist, a magnifying glass with a question mark in it, an arrow, and a stop sign.">
-                <rect class="page" x="4" y="26" width="30" height="44"/><path class="soft" d="M9 34h20v3H9zM9 42h20v3H9zM9 50h12v3H9z"/>
-                <path class="ink" d="M34 48h6"/>
-                <circle class="page" cx="52" cy="38" r="7"/><path class="page" d="M41 66c0-11 5-17 11-17s11 6 11 17z"/>
-                <circle class="ink" cx="88" cy="42" r="13"/><path class="thick" d="M97 52l9 11"/><text class="mid" x="88" y="48">?</text>
-                <path class="thick" d="M112 48h8"/><path class="solid" d="M118 41l10 7-10 7z"/>
-                <path class="stop-sign" d="M138 34h10l7 7v14l-7 7h-10l-7-7V41z"/>
-              </svg>
-              <p>The recorded question shows it. The draft handed off, and the reason says it is right not to name an auditor. The verdict “not enough evidence” still led to a decline.</p>
+              <h3>The search misses the chunk that covers the question, and answer review is on</h3>
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">Illustration</p>
+                  <h4>A question searches the policies at most once</h4>
+                  <p>A second search would use the same words, and find the same chunks. So the draft is written from the chunks of the one search, even when the chunk that covers the question isn't among them.</p>
+                </figcaption>
+                <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A magnifying glass over three pieces of policy. A fourth piece, with a dashed outline and a question mark, lies outside it. An arrow leads to a stop sign.">
+                  <rect class="tile" x="6" y="6" width="34" height="12"/><rect class="tile" x="6" y="24" width="34" height="12"/><rect class="tile" x="6" y="42" width="34" height="12"/>
+                  <circle class="ink" cx="36" cy="30" r="22"/><path class="thick" d="M52 46l10 11"/>
+                  <rect class="faint" x="78" y="20" width="30" height="20"/><text class="mid" x="93" y="36">?</text>
+                  <path class="thick" d="M116 30h8"/><path class="solid" d="M122 23l10 7-10 7z"/>
+                  <path class="stop-sign" d="M143 18h8l6 6v12l-6 6h-8l-6-6V24z"/>
+                </svg>
+              </figure>
+              <p>With answer review on, the answer-review model can then give “not enough evidence” for a draft that doesn't hand off.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>It declines. The support agent gets the decline's reply, and not the draft's own words about why. A support agent is the person who asks DeployDesk a customer's question.</p>
+                <p>It declines, and doesn't search again. The reply gives the reason: “The policies I found don't cover it.”</p>
               </div>
             </article>
           </div>

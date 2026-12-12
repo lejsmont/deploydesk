@@ -1149,6 +1149,8 @@ export async function leadsHere(page, way) {
  *   so its steps' times add up to 0;
  * - "one model": the recording of `plant.priced` names its answer model as its
  *   answer-review model too;
+ * - "priced apart": the recording of `plant.priced` holds other prices for the
+ *   answer-review model, and nothing else changes;
  * - "recording left out": manifest.json doesn't list the recording of `plant.left`;
  * - "recording not there": manifest.json lists a recording that no file holds.
  */
@@ -1199,6 +1201,10 @@ function plantData(plant) {
     }},
     "no time": {[recording(plant.changed)]: held => { for (const event of held.events) event.at = 0; }},
     "one model": {[recording(plant.priced)]: held => { held.header.review_model = held.header.answer_model.name; }},
+    "priced apart": {[recording(plant.priced)]: held => {
+      held.header.review_prices.input += 1;
+      held.header.review_prices.output += 1;
+    }},
     "recording left out": {"/data/manifest.json": held => { held.recordings = held.recordings.filter(id => id !== plant.left); }},
     "recording not there": {"/data/manifest.json": held => { held.recordings.push("planted_question"); }},
   }[plant.name];
@@ -1588,6 +1594,22 @@ export async function proveCost(browser, base, withPage) {
     throw new Error(`The page "Limits and cost", served a recording whose two roles use one model, didn't keep one line of prices for each role: ${said(twinned)}`);
   }
   console.log("Page \"Limits and cost\", served a recording whose two roles use one model, kept one line of prices for each role, as expected.");
+  // Two recordings that priced one answer-review model differently: the page must say so,
+  // with each price and its date, so the check passes when it is told of the same change.
+  // why: the recordings on disk may all agree on a model's prices, and the page then shows
+  // no such block. This serves one recording with other prices, so the block is still checked.
+  const apart = structuredClone(recordings.get(priced));
+  apart.header.review_prices.input += 1;
+  apart.header.review_prices.output += 1;
+  const pricedApart = new Map([...recordings, [priced, apart]]);
+  if (!wantedDifferences(pricedApart).length) {
+    throw new Error("The plants of the page \"Limits and cost\" need two recordings made with answer review on that name one answer-review model");
+  }
+  const parted = await served({name: "priced apart", priced}, page => entriesShown(page, pricedApart, offered));
+  if (parted.length) {
+    throw new Error(`The page "Limits and cost", served a recording with other prices for its answer-review model, didn't show the prices that the recordings differ on: ${said(parted)}`);
+  }
+  console.log("Page \"Limits and cost\", served a recording with other prices for its answer-review model, showed the prices that the recordings differ on, as expected.");
 
   // After the page has filled itself, a script takes one entry out, gives another the id
   // of no recording, takes one entry's link to the home page away, gives two links to an
@@ -1620,17 +1642,23 @@ export async function proveCost(browser, base, withPage) {
   // A right figure hidden, with a wrong one that shows beside it. Each of the three is
   // hidden in another way: with display: none, with the class visually-hidden, and with an
   // opacity of 0.
-  insist("with three right figures hidden, and a wrong one that shows beside each", await edited(ADDRESS, plant => {
-    const value = document.querySelector("[data-limit=\"llm_max_retries\"] [data-limit-value]");
-    value.style.setProperty("display", "none");
-    value.after(Object.assign(document.createElement("b"), {textContent: "999"}));
-    const cost = document.querySelector(`[data-recording="${plant.changed}"] [data-run-cost]`);
-    cost.replaceChildren(Object.assign(document.createElement("span"), {className: "visually-hidden", textContent: cost.textContent}), "$9.99");
-    const price = document.querySelector("[data-difference-prices] > li"), wrong = price.cloneNode(true);
-    price.style.setProperty("opacity", "0");
-    wrong.querySelector("[data-field=\"input\"]").textContent = "999";
-    price.after(wrong);
-  }, {changed}, page => both(page, shown => limitsShown(shown, limits), entries)), [
+  // why: the third figure is a price that two recordings differ on. So the page is served
+  // the recording with other prices again, and the check is told of the same change.
+  insist("with three right figures hidden, and a wrong one that shows beside each", await served({name: "priced apart", priced}, async page => {
+    await ready(page);
+    await page.evaluate(plant => {
+      const value = document.querySelector("[data-limit=\"llm_max_retries\"] [data-limit-value]");
+      value.style.setProperty("display", "none");
+      value.after(Object.assign(document.createElement("b"), {textContent: "999"}));
+      const cost = document.querySelector(`[data-recording="${plant.changed}"] [data-run-cost]`);
+      cost.replaceChildren(Object.assign(document.createElement("span"), {className: "visually-hidden", textContent: cost.textContent}), "$9.99");
+      const price = document.querySelector("[data-difference-prices] > li"), wrong = price.cloneNode(true);
+      price.style.setProperty("opacity", "0");
+      wrong.querySelector("[data-field=\"input\"]").textContent = "999";
+      price.after(wrong);
+    }, {changed});
+    return both(page, shown => limitsShown(shown, limits), shown => entriesShown(shown, pricedApart, offered));
+  }), [
     "llm_max_retries: its value in a box shows nothing. In limits.json: \"1\"",
     "Figures that show in part 1 outside the places for a limit: 1. The first: 999",
     `${changed}: the cost of all steps on the page: "$9.99". From the recording:`,

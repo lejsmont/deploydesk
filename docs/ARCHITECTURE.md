@@ -33,7 +33,8 @@ For each question, DeployDesk works through the six steps that the README names:
    why.
 5. **Answer review (optional).** It is off by default. When it is on, a second language model,
    the **answer-review model**, reads the checked draft. It can accept the draft or ask for a
-   revision: by default, at most one. If it finds the evidence isn't enough, DeployDesk declines. An accepted draft goes
+   revision: by default, at most one. If it finds the evidence isn't enough, DeployDesk declines,
+   unless the draft hands off: then the draft goes out ([ADR-0065](adr/0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md)). An accepted draft goes
    to the support agent. With answer review off, every checked draft goes to the support agent.
 6. **Hand off.** The answer model can hand off in its draft. Code hands off only at the first
    step: a ticket request, or a question with hostile wording. Every decline also sets the
@@ -161,7 +162,7 @@ chooses which tool to call next. The sections below explain everything else it d
 | **Predictable cost and time** | Each question gets at most one search, and by default at most three account look-ups. DeployDesk writes at most one draft, plus by default at most one revision if answer review is on. By default, each draft gets up to two repairs, and answer review reads at most two drafts. The limits on look-ups, repairs and revisions are each a setting with a ceiling. At the ceilings' defaults, a question makes at most 15 model calls ([ADR-0060](adr/0060-limits-on-one-question-are-settings.md)). Each request has a time budget, 120 seconds by default. Before each draft or repair call, DeployDesk declines if the call might not finish within it. A recognized request for a change costs no model call at all. The HTTP API also allows its key 30 requests a minute by default. | [Steps](#what-each-step-decides) |
 | **Hostile text stays data** | DeployDesk marks questions, documents and look-up results as data, and escapes them, before they reach the model. Some hostile wording stops before any model call: a request to run an unknown tool, or a request for a change hidden in Base64 text. DeployDesk has three tools, two account reads and the ticket action, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
 | **Search that knows which policy is current** | Search ranks the candidate chunks twice, then merges the two rankings by position. One ranking comes from the search model. With the bge-small search model, a chunk can match by meaning, even when it uses different words from the question. The other ranking counts the words a chunk shares with the question, and gives more weight to words that few chunks contain. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced chunk moves behind all the others. The model sees the top eight by default, so a moved chunk drops out whenever at least eight chunks come before it. With the bge-small search model, each chunk also starts with a one-line summary of what it covers. The summary keeps a short chunk tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. `data/chunk-summaries.jsonl` holds them, and loading checks that they still match the current chunks. *Limit:* the Docker image and Cloud Run use the bge-small search model, but the code's default is the hash search model, for tests. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
-| **A second opinion, measured before use** | An optional answer-review model can read each checked draft. It can accept the draft or ask for a revision. When it finds the evidence isn't enough, DeployDesk declines. A paid comparison measured it against a rule agreed before those runs. The pass rate may not fall, and answer review must correct at least half the defects that it sees, removing no needed handoff. Median time may at most double, and cost per question may rise at most 2.5 times, with every call's usage known. [The full rule](../evals/reports/2026-09-20-t12-reviewer-comparison.md#acceptance-decision) also requires that every source report ran on a clean worktree. The one setup measured so far met only one condition: it removed no needed handoff. So answer review stays off by default. | [Answer review](#review-optional-answer-review) |
+| **A second opinion, measured before use** | An optional answer-review model can read each checked draft. It can accept the draft or ask for a revision. When it finds the evidence isn't enough, DeployDesk declines, unless the draft hands off. A paid comparison measured it against a rule agreed before those runs. The pass rate may not fall, and answer review must correct at least half the defects that it sees, removing no needed handoff. Median time may at most double, and cost per question may rise at most 2.5 times, with every call's usage known. [The full rule](../evals/reports/2026-09-20-t12-reviewer-comparison.md#acceptance-decision) also requires that every source report ran on a clean worktree. The one setup measured so far met only one condition: it removed no needed handoff. So answer review stays off by default. | [Answer review](#review-optional-answer-review) |
 | **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the answer model. With `--report`, a run saves every answer with the exact chunks, look-ups, token counts and timings, and writes a report. This repository holds the reports behind the published numbers. | [Evaluations](#running-evaluations) |
 | **Prompt edits that a person decides** | The prompt loop improves DeployDesk by editing only its four prompt files. The judge model finds failures in saved answers, and the proposer model suggests a prompt edit for them. A person decides three times, on review pages that only their own machine can reach. A retest measures each approved prompt edit on questions the proposer model never saw. It also answers the frozen 53 eval questions, which code checks score with no model. The history file records every change, and `make check` fails if a prompt file differs from it. *Limit:* on 2026-11-15, the person kept a prompt edit for the first time, against its retest's verdict. It fixed the question it aimed to fix. But one frozen 53 eval question failed twice with it, and that question had failed in 2 of 3 earlier runs too. [The pass's report](../evals/reports/2026-11-15-prompt-loop-pass.md) gives the person's reason. | [Prompt loop](#improving-the-prompt-files) |
 | **An audit trail, private by default** | Each answered HTTP question writes one log line. It records a request id, the prompt version, the answer model, the ids of the chunks found, and each look-up with its outcome. It also records why each search or look-up ran, the checks' verdicts, the final decision and the time taken. The question, the answer, the chunk text and the account records stay out of the log unless the `LOG_ANSWER_TEXT` setting is on. Answer review's drafts and reasons never appear. | [Logs](#returned-data-and-logs) |
@@ -801,17 +802,23 @@ review than its limit on revisions: two by default.
 - `answer returned`:
   - Answer review is off.
   - The verdict is "accept".
+  - The verdict is "insufficient evidence", and the draft hands off
+    ([ADR-0065](adr/0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md)). The trace keeps the verdict and the draft's own reason, `model_chosen`.
+    The log line `answer_review_handoff_kept` counts it.
   - The review failed. The call failed or was cut off, or the time check refused it. Or the
     reply was unreadable, had a verdict outside the three, cited a chunk the search didn't
     return, or came without token counts. The checked draft goes out, and the trace marks the
-    review as skipped, with the cause. If an earlier review asked for a
+    review as skipped, with the cause. When code rejects the reply, the trace and the logs also
+    keep each error's kind and field, in `review_failure_errors`, and never the reply's words.
+    If an earlier review asked for a
     revision, the trace also marks the draft `unreviewed_after_revision`, so that it can't read as
     approved.
 - `generate`:
   - The verdict is "revise", and the question has had fewer revisions than `MAX_REVISIONS`
     allows. The critique goes to the answer model as data.
 - `abstain`:
-  - The verdict is "insufficient evidence", on any review ([ADR-0057](adr/0057-each-question-searches-once.md)).
+  - The verdict is "insufficient evidence", on any review, and the draft doesn't hand off
+    ([ADR-0057](adr/0057-each-question-searches-once.md), [ADR-0065](adr/0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md)).
   - The verdict is "revise", and no revision is left. With `MAX_REVISIONS=0`, that is the first
     verdict.
 
@@ -821,7 +828,8 @@ review than its limit on revisions: two by default.
 [ADR-0033](adr/0033-standalone-reviewer-and-critique-cap.md) explains what answer review returns.
 [ADR-0034](adr/0034-review-after-code-checks.md) explains its routes and call limits.
 [ADR-0035](adr/0035-deliver-checked-drafts-when-review-fails.md) explains why a checked draft
-still goes out when review fails.
+still goes out when review fails. [ADR-0065](adr/0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md) explains why a draft that hands off goes
+out after "insufficient evidence".
 
 #### `abstain`: decline
 
@@ -842,8 +850,8 @@ box that decided is in brackets:
 - `parse_budget_exhausted`: a reply failed a check, and no repair was left (`validate`).
 - `answer_truncated`: the reply was cut off at its output limit, and no larger reply was left
   (`validate`).
-- `review_rejected`: answer review found the evidence isn't enough, or didn't accept a draft
-  and no try remained (`review`).
+- `review_rejected`: answer review found the evidence isn't enough for a draft that doesn't hand
+  off, or asked for a revision when none remained (`review`).
 
 The trace's `final_decision` is `abstained`. Its `deficiency` holds the kind of decline and the
 same reason sentence. After answer review, the deficiency keeps the answer-review model's
@@ -2108,7 +2116,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings, and the limits on look-ups, repairs and revisions, with their ceilings, into `AnswerLimits`. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and the commands call it first. |
 | [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limits on look-ups, repairs and revisions, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to a revision or to a decline with a handoff. It also holds the offline fallback, which copies sentences from chunks without a model. With a listener, it reports each step through `step_events.py`. |
 | [`step_events.py`](../src/deploydesk/step_events.py) | Sends the demo site's step events while the answer graph runs, with what the steps found. Its table maps each graph node and route to a step, arrow or left-out path of the storyboard. `answer.py` calls it only when the caller passes a listener. See [step events](#step-events-for-the-demo-site). |
-| [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every chunk and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It checks the reply's verdict, cited chunk ids and token counts, and returns the critique, cut to a set length, with those counts. See [answer review](#review-optional-answer-review). |
+| [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every chunk and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It checks the reply's verdict, cited chunk ids and token counts, and returns the critique, cut to a set length, with those counts. When the reply fails a check, its error names each fault's kind and field, never the reply's words. See [answer review](#review-optional-answer-review). |
 | [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes DeployDesk's prompt files into the value that saved answers carry. |
 | [`data_version.py`](../src/deploydesk/data_version.py) | `data_version()` hashes the policy documents, their summary file and the files in `data/fixtures/` into the data version. Load records, saved answers, scored rows and request log lines carry it. `verified_data_version()` keeps it only when the index's load record names the same one, and gives `""` otherwise. |
 | [`prompts/`](../src/deploydesk/prompts/) | The prompt text files, such as the answer draft, revision, repair and review prompts, and the summary prompt. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the files and the escaping. |
@@ -2228,8 +2236,9 @@ design.
   The second changes how the trace counts model calls: it keeps six counts each for drafts,
   repairs and reviews.
 - **Answer review:** [its own module, and its critique limit](adr/0033-standalone-reviewer-and-critique-cap.md),
-  [its routes and call limits](adr/0034-review-after-code-checks.md), and
-  [what happens when it fails](adr/0035-deliver-checked-drafts-when-review-fails.md).
+  [its routes and call limits](adr/0034-review-after-code-checks.md),
+  [what happens when it fails](adr/0035-deliver-checked-drafts-when-review-fails.md), and
+  [a draft's handoff standing when it finds too little evidence](adr/0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md).
 - **Request logs:** [optional question and answer text](adr/0029-optional-request-text-logging.md),
   and [the evidence in the log line](adr/0046-request-log-carries-the-evidence.md).
 - **Ticket requests:** [ticket request and approval flow](adr/0010-write-path-governance.md),

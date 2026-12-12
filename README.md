@@ -52,7 +52,7 @@ flowchart LR
   check -- "Checked answer" --> review
   check -- "Needs a person" --> handoff
   review -- "Asks for an<br>answer review" --> provider
-  review -- "Accepted, or<br>answer review off" --> reply
+  review -- "Draft goes out" --> reply
   handoff -- "Question<br>and reason" --> specialist
   propose -- "Ticket request" --> specialist
   specialist -- "Approves" --> ticket
@@ -96,9 +96,9 @@ flowchart LR
 5. **Answer review (optional).** If **answer review** is on, a second language model, the
    **answer-review model**, reads the checked answer before it goes out. That model can accept
    the answer or ask for a revision, at most one by default. If it finds the evidence isn't
-   enough, DeployDesk declines.
+   enough, DeployDesk declines, unless the draft hands off: then the draft goes out.
    - The answer-review model reads each draft that passes the check. When no revision is left,
-     DeployDesk declines a draft that it doesn't accept. By default, that is the second draft.
+     DeployDesk declines a draft that it asks to revise. By default, that is the second draft.
    - If DeployDesk can't reach the answer-review model, or can't use its reply, the checked answer
      goes out without answer review.
    - Answer review is off by default.
@@ -349,7 +349,7 @@ title: How DeployDesk decides, step by step
 ---
 %%{init: {"flowchart": {"curve": "basis", "nodeSpacing": 60, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: DeployDesk reads the question. A request for a change is saved as a ticket request and handed off at once. A question with hostile wording is handed off at once too. Otherwise it plans, looks up the account or searches the policies up to three times, writes a draft and checks it. Each look-up and search goes back to planning. If every look-up failed, or the search found nothing, DeployDesk declines. If answer review is switched on, a second model then reads the checked draft. An accepted draft goes out: an answer, or a handoff that the draft wrote. A draft that still fails its check, or that answer review still doesn't accept, is declined.
+  accDescr: DeployDesk reads the question. A request for a change is saved as a ticket request and handed off at once. A question with hostile wording is handed off at once too. Otherwise it plans, looks up the account up to three times by default, searches the policies at most once, writes a draft and checks it. Each look-up and search goes back to planning. If every look-up failed, or the search found nothing, DeployDesk declines. If answer review is switched on, a second model then reads the checked draft. An accepted draft goes out: an answer, or a handoff that the draft wrote. So does a draft that hands off when answer review finds the evidence isn't enough. A draft that still fails its check, or that answer review still doesn't accept, is declined.
 
   read["Read the question"]
   plan["Plan the next step"]
@@ -376,7 +376,7 @@ flowchart LR
   check -. "Checked draft" .-> review
   check -. "Draft still fails" .-> decline
   review -. "Not enough evidence,<br>or no try left" .-> decline
-  review -. "Accepted, or<br>review off" .-> answer
+  review -. "Draft goes out" .-> answer
 
   classDef planning fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
   classDef doing    fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
@@ -427,7 +427,8 @@ flowchart LR
 - **Review, if switched on.** A second model reads every checked draft, including one that hands
   off. It can accept the draft or ask for a revision, which goes back to drafting. By default, a
   question gets at most one revision. If it finds
-  the evidence isn't enough, DeployDesk declines. With review off, a
+  the evidence isn't enough, DeployDesk declines, unless the draft hands off: then the draft goes
+  out. With review off, a
   checked draft goes straight out. If answer review fails or can't start, the checked draft goes
   out without it.
 - **Answer, decline or hand off.**
@@ -439,7 +440,8 @@ flowchart LR
     - every look-up failed, or the search found no chunks;
     - a question would need more look-ups than its limit allows;
     - the draft still fails its check with no repair left, or a call to the answer model fails;
-    - answer review finds the evidence isn't enough, or asks for a revision when none is left;
+    - answer review finds the evidence isn't enough for a draft that doesn't hand off, or asks for
+      a revision when none is left;
     - no time is left to start a draft or a repair.
   - Code hands off at once, with no answer review, only at the first step: a request for a change,
     or a question with hostile wording.
@@ -452,7 +454,7 @@ To stay readable, the picture leaves out:
 - the decline when the answer model's call for a draft fails, or no time is left to start it;
 - the decline when no time is left for a repair, which takes the arrow "Draft still fails";
 - a checked draft that goes out without answer review, because review failed or couldn't start,
-  which takes the arrow "Accepted, or review off";
+  which takes the arrow "Draft goes out";
 - blank questions, which the first step declines.
 
 ## What I'd improve next

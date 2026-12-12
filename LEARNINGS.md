@@ -4259,3 +4259,39 @@ A new setting's line in `.env.example` belongs in the same commit as the code th
 `test_env_example_documents_runtime_env_without_real_secrets` ties the two. Codex's first round
 excused the setting from that test until the docs round, and the review put the line in the code
 commit instead.
+
+## 2026-12-11 — A draft's handoff stands after "not enough evidence", and a failed review saves why
+
+When the checked draft hands off and answer review gives `insufficient_evidence`, the draft now
+goes out as it is, on either reading. A draft that doesn't hand off still declines. The rule is
+in `_review_node`, not in `reviewer.txt`, so it doesn't depend on the answer-review model
+following a prompt. See
+[ADR-0065](docs/adr/0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md).
+The recording of `oos_soc2`, made again on `39286fe`, got the same verdict as before. Its reason
+again said the handoff was right, and this time the handoff went out.
+
+When code rejects the answer-review model's reply, the trace, the skip log line and the request
+log line now save each error's kind and field. The trap was the field: for a field the reply shouldn't have, Pydantic's
+`loc` holds the name that the model wrote. So only the reply's three field names are saved, and
+any other place is saved as none. Pydantic's errors are read without their input, as before.
+
+Recording `oos_soc2` again took three tries. `make demo-record` stops on any untracked file
+outside the recordings and the run log, and `.claude/settings.json` had been untracked since
+2026-12-05. It is now in `.git/info/exclude`, on this machine only. The next run had answer
+review off, because `.env` leaves `REVIEWER_MODEL` blank for the prompt loop. That run cost
+$0.007618 and its row stays in the run log. The estimate prints "Answer review: on" or "off", so
+read that line before adding `CONFIRM=1`. The third run set `REVIEWER_MODEL` and its prices on
+the command line.
+
+The recording of 2026-11-29 priced `claude-opus-5-5` at $5 and $25 per million tokens, Opus 5's
+prices. `ans_proration_calendar` priced it at $4 and $20. "Limits and cost" showed the two as a
+price difference, so the wrong price looked like a choice. Both recordings now agree.
+
+The arrow from answer review to the answer is now "Draft goes out", which also covers a review
+that fails. Its label sits in `storyboard.toml`, `prototypes/storyboard.json`, `site/index.html`,
+and in the README's diagram and its list of paths left out. Tests tie them, so all of them
+change in the same edit.
+
+`docs/reference.md`'s row for `make demo-site-check` repeats `docs/running.md`'s list of checks.
+The new Decline check was updated in `running.md` only, and the statement check found the other.
+A change to a check updates both.

@@ -221,7 +221,7 @@
         </section>
 
         <section class="part stack gap-s3" id="works" data-part="how" aria-labelledby="works-title">
-          <h2 id="works-title">How the answer-review model reviews a draft, on one recorded question</h2>
+          <h2 id="works-title">How the answer-review model reviews a draft, on two recorded questions</h2>
           <p class="lead">The answer-review model reads one draft and gives a verdict. Code checks the reply, then decides what the verdict does.</p>
 
           <figure class="picture stack gap-s0">
@@ -316,7 +316,7 @@
                 </svg>
                 <h4>Accept</h4>
                 <p>The draft goes out.</p>
-                <p class="way"><span class="way-label">Accepted</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
+                <p class="way"><span class="way-label">Draft goes out</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
               </div>
               <div class="box card stack gap-s-1">
                 <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with one line marked as changed, and a pencil.">
@@ -328,47 +328,54 @@
                 <p class="way"><span class="way-label">Asks for a revision</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="work">Write a draft</span></p>
                 <p>The answer model gets the draft that answer review has just read, and the reason, as data. The revision prompt calls the reason an observation, not an instruction.</p>
                 <p>It tells the answer model to follow the evidence, even when the reason or that draft is wrong. The new draft is checked, and answer review reads it if it passes.</p>
+                <p>With no revision left, DeployDesk declines. That holds for a draft that hands off too.</p>
+                <p class="way"><span class="way-label">Not enough evidence, or no try left</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
               </div>
               <div class="box card stack gap-s-1">
-                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A stop sign.">
-                  <path class="stop-sign" d="M24 6h16l10 10v16L40 42H24L14 32V16z"/>
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with a question mark inside a dashed rectangle.">
+                  <path class="page" d="M14 4h36v40H14z"/><rect class="faint" x="21" y="11" width="22" height="26"/><text class="mid" x="32" y="30">?</text>
                 </svg>
-                <h4>Not enough evidence, or no try left</h4>
-                <p>The verdict “not enough evidence”, on any reading. Or the verdict “revise”, with no revision left.</p>
+                <h4>Not enough evidence</h4>
+                <p>On any reading, what code does depends on the draft.</p>
+                <p>A draft that hands off goes out as it is. Too little evidence is a reason to hand off, so the verdict agrees with the draft.</p>
+                <p class="way"><span class="way-label">Draft goes out</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
+                <p>A draft that doesn't hand off can't go out, even with a revision left. A revision would read the same chunks, so it couldn't add the missing evidence.</p>
                 <p class="way"><span class="way-label">Not enough evidence, or no try left</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
-                <p class="note">A decline means DeployDesk says that it can't answer, and why. Its reply also says that a billing specialist must answer.</p>
               </div>
             </div>
+            <p class="note">A decline means DeployDesk says that it can't answer, and why. Its reply also says that a billing specialist must answer.</p>
           </figure>
 
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
               <h3>A question's revisions have a limit</h3>
-              <p>By default, a question gets at most <span data-limit="revisions">1</span> revision. Answer review reads the first draft, and each revision. So by default it reads at most two drafts for each question. Once no revision is left, anything but accept declines.</p>
+              <p>By default, a question gets at most <span data-limit="revisions">1</span> revision. Answer review reads the first draft, and each revision. So by default it reads at most two drafts for each question. Once no revision is left, the verdict “revise” declines.</p>
               <p><a href="/cost/#limits">“Limits and cost” shows the setting for this limit</a></p>
             </figcaption>
             <div class="grid grid-half">
               <div class="box card stack gap-s-1">
                 <h4>A reading while a revision is left</h4>
                 <p>By default, that is the first reading.</p>
-                <p class="chips"><span class="chip hit">Accept</span><span class="chip">Revise</span><span class="chip skipped">Not enough evidence</span></p>
-                <p>Accept and revise each have a way on, as drawn above. “Not enough evidence” declines.</p>
+                <p class="chips"><span class="chip hit">Accept</span><span class="chip">Revise</span><span class="chip hit">Not enough evidence, and the draft hands off</span><span class="chip skipped">Not enough evidence, and the draft doesn't hand off</span></p>
+                <p>Accept and revise each have a way on, as drawn above. After “not enough evidence”, a draft that hands off goes out, and DeployDesk declines any other draft.</p>
               </div>
               <div class="box card stack gap-s-1">
                 <h4>A reading when no revision is left</h4>
                 <p>By default, that is the second reading.</p>
-                <p class="chips"><span class="chip hit">Accept</span><span class="chip skipped">Revise</span><span class="chip skipped">Not enough evidence</span></p>
-                <p>The draft goes out if it is accepted. Otherwise DeployDesk declines.</p>
+                <p class="chips"><span class="chip hit">Accept</span><span class="chip skipped">Revise</span><span class="chip hit">Not enough evidence, and the draft hands off</span><span class="chip skipped">Not enough evidence, and the draft doesn't hand off</span></p>
+                <p>The draft goes out if it is accepted, or if it hands off and the verdict is “not enough evidence”. Otherwise DeployDesk declines.</p>
               </div>
             </div>
           </figure>
 
-          <!-- The worked example: one question recorded with answer review on.
+          <!-- The worked examples: two questions recorded with answer review on. The first
+               draft answers, and answer review accepted it. The second draft hands off, and
+               went out after the verdict "not enough evidence".
                What a test can read in a worked example is listed in review.js, reply.js
                and example.js. -->
           <section class="step stack gap-s2" id="recorded" aria-labelledby="recorded-title">
-            <h3 class="step-title" id="recorded-title"><span class="letter">Recorded</span> One question, with answer review on</h3>
+            <h3 class="step-title" id="recorded-title"><span class="letter">Recorded</span> Two questions, with answer review on</h3>
             <figure class="picture stack gap-s0" data-example data-recording="ans_proration_calendar" data-words-for="2026-11-24T12:18:07.058497Z">
               <figcaption class="stack gap-s-3">
                 <p class="tag real">Recorded · Real data</p>
@@ -441,6 +448,79 @@
               </ol>
               <div class="stack gap-s-1 needs-script" data-path-part></div>
             </figure>
+
+            <figure class="picture stack gap-s0" data-example data-recording="oos_soc2" data-words-for="2026-12-11T14:03:54.965316Z">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Recorded · Real data</p>
+                <h4>A draft that handed off, and went out after “not enough evidence”</h4>
+                <p>This recording was made with answer review switched on.</p>
+              </figcaption>
+              <p class="fallback">This picture needs the page's script. It shows a recorded question about an auditor, which no policy chunk covers. It shows the draft that hands the question off, the verdict and the reason of the answer-review model, and the time each step took.</p>
+              <div class="stack gap-s-1 needs-script">
+                <blockquote class="box question" data-question></blockquote>
+              </div>
+              <ol class="route down needs-script" role="list">
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The answer model wrote one draft</h5>
+                    <p>The draft hands the question off, and cites no chunk.</p>
+                  </div>
+                  <div class="stop-draw">
+                    <div class="box card stack gap-s-1 held" data-draft></div>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The check passed it</h5>
+                    <p>A draft that hands off may cite no chunk. None of the chunks that DeployDesk found says anything about an auditor.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1">
+                    <p class="meter">The check's verdict: <span class="recorded-word" data-check-verdict></span></p>
+                    <p class="meter">Chunks that DeployDesk found for this question: <b data-field="found"></b></p>
+                    <ol class="chunk-list" role="list" data-chunks-found></ol>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The answer-review model read it, and gave “not enough evidence”</h5>
+                    <p>The answer-review model was given the question, every chunk above, and the draft. Its reason says that no chunk mentions an auditor. It also says that the draft is right not to name one, and that handing off is reasonable.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1">
+                    <p class="meter">Answer review's verdict: <span class="recorded-word" data-review-verdict></span></p>
+                    <div class="box card stack gap-s-1 held">
+                      <h5>The answer-review model's reason</h5>
+                      <blockquote class="reason" data-review-reason></blockquote>
+                      <p class="meter">Chunks the reason relies on: <b data-field="names"></b></p>
+                      <ul class="chunk-list" role="list" data-review-names></ul>
+                    </div>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The draft went out, as a handoff</h5>
+                    <p>The draft hands off, so the verdict didn't stop it. DeployDesk recorded the verdict and its reason. The handoff's reason stayed the answer model's own choice.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1">
+                    <p class="way" data-way></p>
+                    <p data-went-out></p>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The reading took longer than the draft</h5>
+                    <p>Answer review added one model call to this question.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1">
+                    <ul class="bare bar-rows" role="list" data-bars>
+                      <li data-bar-step="draft"><span>Write a draft</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="bar" data-bar x="0" y="0" width="0" height="16"/></svg><b data-field="took"></b></li>
+                      <li data-bar-step="review"><span>Review, if switched on</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="gold-bar" data-bar x="0" y="0" width="0" height="16"/></svg><b data-field="took"></b></li>
+                    </ul>
+                    <p class="step-facts">This step took: <b data-step-took></b>. Model calls: <b data-step-calls></b>. Tokens: <b data-step-tokens></b>.</p>
+                  </div>
+                </li>
+              </ol>
+              <div class="stack gap-s-1 needs-script" data-path-part></div>
+            </figure>
           </section>
 
           <p class="hint" data-load-error hidden>The page's data could not load, so the pictures that need it are described in words.</p>
@@ -470,7 +550,7 @@
             <span data-when-same="false">The answer is not this draft.</span>
           </template>
           <template data-template="ways">
-            <span class="way-label" data-arrow="review-answer">Accepted</span>
+            <span class="way-label" data-arrow="review-answer">Draft goes out</span>
             <span class="way-label" data-arrow="review-decline">Not enough evidence, or no try left</span>
             <span class="way-label" data-arrow="review-asks-revision">Asks for a revision</span>
           </template>
@@ -540,6 +620,49 @@
                 <p class="way"><span class="way-label">The checked draft goes out without answer review</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
                 <p class="note">DeployDesk records that the draft wasn't reviewed, and why.</p>
               </div>
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">Illustration</p>
+                  <h4>What DeployDesk records when the reply can't be used</h4>
+                  <p>For each error in the reply, DeployDesk records which part was wrong, and how. It never records the reply's words.</p>
+                </figcaption>
+                <div class="grid grid-half">
+                  <div class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page divided into three fields. One field is marked.">
+                      <path class="page" d="M12 4h40v40H12z"/>
+                      <rect class="soft" x="17" y="10" width="30" height="7"/><rect class="changed" x="17" y="21" width="30" height="7"/><rect class="soft" x="17" y="32" width="30" height="7"/>
+                    </svg>
+                    <h5>Which part was wrong</h5>
+                    <p>One of the reply's three parts:</p>
+                    <ul>
+                      <li>the verdict;</li>
+                      <li>the reason;</li>
+                      <li>the chunks the reason relies on.</li>
+                    </ul>
+                    <p>Some errors are recorded with no part:</p>
+                    <ul>
+                      <li>a part that the reply shouldn't have, because the answer-review model wrote its name;</li>
+                      <li>a reply that isn't valid JSON.</li>
+                    </ul>
+                  </div>
+                  <div class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A label tied to a page with a cross on it.">
+                      <rect class="page" x="6" y="6" width="26" height="36"/><path class="tick" d="M12 17l14 14M26 17L12 31"/>
+                      <path class="ink" d="M32 24h8"/><path class="gold" d="M40 16h14l6 8-6 8H40z"/>
+                    </svg>
+                    <h5>How it was wrong</h5>
+                    <p>A name that code gives. For example:</p>
+                    <ul>
+                      <li>the reply isn't valid JSON, the format that the three parts come in;</li>
+                      <li>a part is missing;</li>
+                      <li>a part holds the wrong kind of value, such as a number where words belong;</li>
+                      <li>the reason is blank;</li>
+                      <li>the reply names a chunk that DeployDesk didn't find.</li>
+                    </ul>
+                  </div>
+                </div>
+                <p class="note">A failed call, a reply that is cut off, or no time left has no part to record.</p>
+              </figure>
             </article>
 
             <article class="stack gap-s0 case">
@@ -550,7 +673,7 @@
                 <path class="thick" d="M96 48h12"/><path class="solid" d="M106 40l12 8-12 8z"/>
                 <path class="stop-sign" d="M132 32h12l8 8v16l-8 8h-12l-8-8V40z"/>
               </svg>
-              <p>That is a reading that asks for a revision when none is left: by default, the second reading. It is also any reading that gives “not enough evidence”.</p>
+              <p>That is a reading that asks for a revision when none is left: by default, the second reading. It is also any reading that gives “not enough evidence” for a draft that doesn't hand off.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
                 <p class="way"><span class="way-label">Not enough evidence, or no try left</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>

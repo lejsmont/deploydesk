@@ -1,13 +1,13 @@
 /**
- * Fills the deep dive "Review, if switched on" from the site's data files: the worked
+ * Fills the deep dive "Review, if switched on" from the site's data files: each worked
  * example's question, the draft that answer review read, the chunks DeployDesk found, the
  * verdict of the answer-review model with its reason and the chunks the reason relies on,
  * whether the draft went out unchanged, the time of the draft and of the review, and the
  * path the question took. It also has manifest.js write how many policy documents DeployDesk
  * has today.
  *
- * The worked example is one question recorded with answer review on, which the page's HTML
- * names in data-recording. This script reads from the recording:
+ * Each worked example is one question recorded with answer review on, which the page's HTML
+ * names in data-recording. For each, this script reads from the recording:
  * - the question's words;
  * - the chunks found for the question, in order;
  * - the draft that the step before checked, and that check's verdict;
@@ -40,7 +40,7 @@ const page = document.querySelector("[data-source-page]");
 const marked = (root, mark) => root.querySelector(`[${mark}]`);
 
 /**
- * Draws the worked example: a recorded question, the draft that answer review read, and
+ * Draws one worked example: a recorded question, the draft that answer review read, and
  * what answer review made of it.
  *
  * Throws an Error when the recording never reached this page's step, ended at it, or holds
