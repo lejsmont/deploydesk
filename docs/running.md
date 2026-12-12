@@ -3031,11 +3031,13 @@ this step, every upload is public at once.
 2. Add `DEMO_WORKERS_DEV_URL=https://deploydesk-demo.<account>.workers.dev` to `.env`, with that name
    in place of `<account>` and nothing after `.dev`. `deploydesk-demo` is the Worker's `name` in
    `wrangler.json`.
-3. Open **Workers & Pages › deploydesk-demo › Access**. Choose the option that makes this Worker
+3. Open the domain, then **SSL/TLS › Edge Certificates**, and turn on **Always Use HTTPS**. Until
+   now, the redirect from plain HTTP worked only because Access stood in front of the site.
+4. Open **Workers & Pages › deploydesk-demo › Access**. Choose the option that makes this Worker
    public, and confirm. The account's other Workers stay behind Access.
-4. Open `https://deploydesk.dev` in a private browser window. The home page should load without a
+5. Open `https://deploydesk.dev` in a private browser window. The home page should load without a
    login.
-5. Check the open site:
+6. Check the open site:
 
 ```bash
 # Check the redirects, the workers.dev address, and each file without a login
@@ -3049,7 +3051,7 @@ Check: <workers.dev>/.
 Status 404: passed.
 ```
 
-**To put the login back,** open the same **Access** tab, and remove the setting from step 11.3. The
+**To put the login back,** open the same **Access** tab, and remove the setting from step 11.4. The
 account's own Access setting, from step 5, then covers this Worker again. Do step 10 to check it.
 
 The checks in steps 10 and 11 report their results the same way:
@@ -3080,7 +3082,7 @@ The checks in steps 10 and 11 report their results the same way:
 - **A failed check** shows `FAILED` on its line. The command runs every check, then fails:
   - `Redirect to https://<site>/: FAILED.`, under `Check: http://<site>/.`: the plain HTTP request
     got no redirect to the same address over HTTPS. Cloudflare's setting for this is **Always Use
-    HTTPS**.
+    HTTPS**, in step 11.3.
   - `Redirect to <access login>: FAILED.`: the request without a login got no redirect to the
     Access login page. Check step 5.
   - `Redirect to https://<site>/css/base.css: FAILED.`, under `Check: https://www.<site>/css/base.css.`:
@@ -3106,7 +3108,9 @@ The checks in steps 10 and 11 report their results the same way:
     it or, where it sets none, than its extension needs.
   - A line that ends `request: FAILED.`, such as `File request: FAILED.`: curl failed, took too
     long, or got headers the check couldn't read.
-    Check the address in `.env`, and your connection.
+    - If other files passed, run the check again. When the same line fails on another file each time,
+      your own connection is dropping requests.
+    - If every request fails, check the address in `.env`, and your connection.
 - **If it stops before any check:** one line says why.
   - `... is missing; set it in .env`: do step 3 or step 4.
   - `Use OPEN=1 for the open site`: `OPEN` was set to something other than 1. Leave `OPEN` out to

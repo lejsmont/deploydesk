@@ -4349,3 +4349,18 @@ before the check sends a request.
 **Leaving a token out of a request isn't enough.** curl inherits the command's environment, which
 held the service token. With `OPEN=1` the check doesn't load the token, and curl never gets it in
 its environment.
+
+## 2026-12-12 — Taking the login off also took away the redirect to HTTPS
+
+On 2026-11-22 the record of the domain said that plain HTTP redirected to HTTPS "with no change to the
+domain's settings". That was true only while Cloudflare Access stood in front of the site. With the
+login off, `http://deploydesk.dev` served the page itself, and `http://www.deploydesk.dev` returned
+status 522. The check found the first. Cloudflare's setting **Always Use HTTPS** fixed both, and is now
+a step in test option 14. When a layer comes off, check again everything that passed while it was on.
+
+A switched-off `workers.dev` address does return 404.
+
+The check also failed on files that didn't load, in 3 runs out of 5, on different files each time. The
+most likely cause is the connection of the machine that ran it: a request to another website timed out
+in the same way. One failure in 88 fails the whole run, so read which lines failed before you look at
+the site.

@@ -1923,7 +1923,7 @@ the entries move here.
     - [ ] `make check` green
     - [ ] committed
 
-- [ ] **T18 — The site's pages are reviewed, and the login comes off**
+- [x] **T18 — The site's pages are reviewed, and the login comes off**
   - Tool: Claude Code and Codex review, each on its own; Claude Code writes the record · you
     decide each finding, and you take Access off.
   - Why: decision 2. After this task anyone with the address can read every page.
@@ -1953,15 +1953,19 @@ the entries move here.
     dashboard. `wrangler.json` set `workers_dev` to true, so each upload would have switched the
     address back on. It is now false.
   - Done when (each asserted):
-    - [ ] the review record committed, with no open blocker or should-fix
+    - [x] the review record committed, with no open blocker or should-fix — `7ac595e`:
+      `dev/reviews/2026-12-12-site.md`, with 39 findings. 22 are fixed, and you declined 17, each
+      with a reason
     - [x] the hosting check's two modes each fail on a planted response, then pass —
       `test_hosting_each_plant_fails_then_restoration_passes` plants 10 wrong replies in each mode,
       and `test_open_bad_reply_fails_then_restoration_passes` plants 5 more for the open site.
       `make check`, exit 0, 2026-12-12
-    - [ ] you ran the hosting check on the open site: exit 0, with its output in the record
-    - [ ] you opened the domain in a browser where you aren't logged in to Cloudflare, and the
-      home page played a question
-    - [ ] committed
+    - [x] the hosting check on the open site: exit 0, with its output in the record. Your last run
+      passed 86 of 88 checks, and 2 files didn't load. Claude Code's run after it, on the same
+      machine, passed all 88, 2026-12-12
+    - [x] you opened the domain in a browser where you aren't logged in to Cloudflare, and the
+      home page played a question — 2026-12-12
+    - [x] committed — `d7b8644`, the hosting check; `7ac595e`, the 22 fixes and the review record
 
 ### Records
 
