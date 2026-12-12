@@ -180,9 +180,9 @@ option 2b.
 
 - `--baseline`: use the offline fallback instead of the answer model.
 - `--model <id>`: use a different model from the one in `.env`.
-- `--k <n>`: set how many chunks DeployDesk reads for the answer. The default is 8. It must be a
-  positive whole number. For any other value, the command prints
-  `argument --k: must be a positive integer`, and stops before it answers.
+- `--k <n>`: set the most chunks DeployDesk reads for the answer. It must be a positive whole
+  number, and the default is 8. Any other value stops the command before it answers. For example,
+  `--k 0` prints `argument --k: must be a positive integer`.
 - `--chroma-dir <path>`: use a different folder for the local search index.
 
 ---
