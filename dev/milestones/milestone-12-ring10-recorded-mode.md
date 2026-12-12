@@ -1616,9 +1616,10 @@ the entries move here.
     its handoff; the new recording committed.
   - Evidence, 2026-12-12:
     - the tests: `test_review_rejected_reply_names_cause_after_recording_paid_usage` in
-      `tests/test_reviewer.py` has a case for each saved kind: `json_invalid`, `extra_forbidden`,
-      `literal_error`, `missing`, `string_type`, `blank` and `unknown_chunk_id`, each with its
-      field. `test_rejected_review_keeps_model_text_out_of_errors_trace_and_logs` in
+      `tests/test_reviewer.py` covers eight saved kinds: `json_invalid`, `extra_forbidden`,
+      `literal_error`, `missing`, `string_type`, `list_type`, `blank` and `unknown_chunk_id`. It
+      checks the field saved with each, which is none for the first two.
+      `test_rejected_review_keeps_model_text_out_of_errors_trace_and_logs` in
       `tests/test_answer_review.py` checks that the model's text stays out of the saved errors,
       the trace and the log lines;
     - a draft that hands off keeps its handoff: `test_first_review_with_insufficient_evidence_keeps_handoff`
@@ -1633,7 +1634,8 @@ the entries move here.
       enough evidence'". The decision record is ADR-0065. The home page doesn't offer `oos_soc2`.
       Limits and cost shows the new run's calls and cost;
     - the statement check: `dev/reviews/2026-12-11-f9-statements.md`. Rows: 501. Rows that don't
-      hold: 10. Its "Decisions" section gives each one's outcome, and `945c3c7` holds the fixes;
+      hold: 10. Its "Decisions" section gives each one's outcome. `945c3c7` holds the page and doc
+      fixes, and `e214075` the heading;
     - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
       `945c3c7`: exit 0, coverage 99.34%, 78/78 diagrams, Browser check time 314.0 s.
 
