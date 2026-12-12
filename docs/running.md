@@ -180,7 +180,9 @@ option 2b.
 
 - `--baseline`: use the offline fallback instead of the answer model.
 - `--model <id>`: use a different model from the one in `.env`.
-- `--k <n>`: set how many chunks DeployDesk reads for the answer. The default is 8.
+- `--k <n>`: set how many chunks DeployDesk reads for the answer. The default is 8. It must be a
+  positive whole number. For any other value, the command prints
+  `argument --k: must be a positive integer`, and stops before it answers.
 - `--chroma-dir <path>`: use a different folder for the local search index.
 
 ---
@@ -1997,24 +1999,26 @@ curl --fail --request POST http://localhost:8000/query \
   --data '{"question":"Please issue a refund for the last invoice on cus_acme."}'
 ```
 
-**Step 5.** See DeployDesk decline because it has no evidence. `--k 0` makes the search return
-no policy chunks. The search goes back to the planning step, which declines before any draft.
+**Step 5.** See DeployDesk decline because it has nothing to answer from. The question names a
+customer id that no account record has. The look-up finds no record, so the planning step
+declines before any search or model call.
 
 ```bash
 # Switch to the project's Python environment in this terminal
 source .venv/bin/activate
-# Ask a question with no documents allowed, to see DeployDesk decline
-python3 -m src.cli "Does DeployDesk sign HIPAA business associate agreements?" --k 0
+# Ask about a customer that has no account record, to see DeployDesk decline
+python3 -m src.cli "What plan is customer cus_unknown on?"
 ```
 
-The first line is the reply: "I can't answer this question. The policy search found nothing for
-it. A billing specialist must answer it." The last line, the trace, holds
-`decision=abstained deficiency=missing_evidence`. It also shows `retrieved=[none]`, and
-`iterations=1`: the search counts, even though it found nothing.
+The first line is the reply: "I can't answer this question. I found no record for cus_unknown. A
+billing specialist must answer it." The last line, the trace, holds
+`decision=abstained deficiency=account_record_unreadable`. It also shows `retrieved=[none]`,
+`tools=[get_subscription(customer_id=cus_unknown)]` and `iterations=1`: the look-up counts, even
+though it found no record.
 
-Every decline is also a handoff. An ordinary handoff has no missing evidence, though. If you ask
-step 3's question in the terminal, its trace can say `decision=escalated`, without
-`deficiency=missing_evidence`.
+Every decline is also a handoff. An ordinary handoff records no reason for a decline, though. If
+you ask step 3's question in the terminal, its trace can say
+`decision=escalated deficiency=none`.
 
 ---
 

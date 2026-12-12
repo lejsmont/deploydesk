@@ -4295,3 +4295,16 @@ change in the same edit.
 `docs/reference.md`'s row for `make demo-site-check` repeats `docs/running.md`'s list of checks.
 The new Decline check was updated in `running.md` only, and the statement check found the other.
 A change to a check updates both.
+
+## 2026-12-12 — The command line refuses a `--k` that isn't positive
+
+With `--k 0`, the search returned no chunks without reading the index. DeployDesk then declined,
+as if the policies held nothing. The command line now refuses 0, a negative number, and text that
+isn't a whole number, before it answers. `POST /query` already did that for `RETRIEVE_K`. So from
+the command line and the web service, only an index with no chunks can empty a search now. The
+edge case for `--k 0` in ADR-0056 no longer happens.
+
+`docs/running.md` used `--k 0` on purpose, to show a decline. It now asks about a customer id
+with no account record, which makes no model call either. Two tests in `tests/test_readme.py`
+hold that step: one its facts, the other the reply it quotes. A search for `--k 0` finds only the
+first, so run the whole file after changing an example in a guide.

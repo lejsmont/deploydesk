@@ -58,6 +58,24 @@ def test_cli_incompatible_arguments_refuse_before_work(
     work.reject.assert_not_called()
 
 
+@pytest.mark.parametrize("value", ["0", "-1", "eight"])
+def test_cli_refuses_a_k_that_is_not_a_positive_integer(
+    value: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Refuse 0, a negative number or a word after `--k`, before DeployDesk starts answering."""
+
+    answer = Mock()
+    monkeypatch.setattr(cli, "answer_with_trace", answer)
+    client, retriever = Mock(), Mock()
+    with pytest.raises(SystemExit) as raised:
+        main(["question", "--k", value], client=client, retriever=retriever)
+    assert raised.value.code == 2
+    assert "argument --k: must be a positive integer" in capsys.readouterr().err
+    answer.assert_not_called()
+    retriever.assert_not_called()
+    client.generate.assert_not_called()
+
+
 def test_cli_default_governance_store_approves_and_prints_status(monkeypatch: pytest.MonkeyPatch) -> None:
     """Use the default store factory for an approval command without opening a connection."""
 
@@ -110,13 +128,14 @@ def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
 
         Args:
             question: Ignored query argument matching the retriever contract.
-            k: Ignored result count matching the retriever contract.
+            k: Checked to be 1, the smallest `--k` that the command line accepts.
             chroma_dir: Ignored Chroma path matching the retriever contract.
 
         Returns:
             A single source chunk available for model citation validation.
         """
 
+        assert k == 1
         return [
             Chunk(
                 doc_id="refunds-policy.md",
@@ -146,6 +165,8 @@ def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
     exit_code = main(
         [
             "Can I get a refund after 40 days?",
+            "--k",
+            "1",
             "--chroma-dir",
             str(tmp_path / "unused-chroma"),
         ],
@@ -172,8 +193,30 @@ def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
     ]
 
 
-def test_cli_with_zero_retrieval_limit_counts_search_and_declines(tmp_path: Path) -> None:
-    """Assert the documented no-evidence walkthrough names the missing evidence.
+def test_cli_unknown_customer_declines_before_search_or_model() -> None:
+    """Check that the decline names the missing customer record and the trace shows the look-up."""
+
+    client, retriever = Mock(), Mock()
+    output = StringIO()
+    code = main(
+        ["What plan is customer cus_unknown on?"], client=client, retriever=retriever, output=output,
+    )
+
+    assert code == 0
+    lines = output.getvalue().splitlines()
+    assert lines[0] == (
+        "I can't answer this question. I found no record for cus_unknown. A billing specialist must answer it."
+    )
+    assert (
+        "Trace: retrieved=[none] tools=[get_subscription(customer_id=cus_unknown)] "
+        "iterations=1 decision=abstained deficiency=account_record_unreadable"
+    ) in lines
+    retriever.assert_not_called()
+    client.generate.assert_not_called()
+
+
+def test_cli_with_empty_search_counts_search_and_declines(tmp_path: Path) -> None:
+    """Check that DeployDesk counts an empty search and declines without calling the answer model.
 
     Args:
         tmp_path: Pytest-managed directory passed through the CLI's retriever.
@@ -193,8 +236,6 @@ def test_cli_with_zero_retrieval_limit_counts_search_and_declines(tmp_path: Path
     exit_code = main(
         [
             "Does DeployDesk sign HIPAA business associate agreements?",
-            "--k",
-            "0",
             "--chroma-dir",
             str(tmp_path / "unused-chroma"),
         ],
@@ -213,7 +254,7 @@ def test_cli_with_zero_retrieval_limit_counts_search_and_declines(tmp_path: Path
     assert "HIPAA" not in output.getvalue()
     client.generate.assert_not_called()
     retriever.assert_called_once_with(
-        "Does DeployDesk sign HIPAA business associate agreements?", 0, tmp_path / "unused-chroma",
+        "Does DeployDesk sign HIPAA business associate agreements?", 8, tmp_path / "unused-chroma",
     )
 
 

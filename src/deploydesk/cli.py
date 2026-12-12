@@ -16,7 +16,7 @@ from typing import TextIO
 from uuid import UUID
 
 from deploydesk.answer import Retriever, answer_with_trace, baseline_extract, terminates_at_gate
-from deploydesk.config import configured_answerer_llm_settings, load_local_env
+from deploydesk.config import DEFAULT_RETRIEVE_K, configured_answerer_llm_settings, load_local_env
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient, build_llm_client
 from deploydesk.proposals import ProposalGovernanceStore, ProposalNotFoundError, ProposalStore
@@ -114,6 +114,19 @@ def main(
     return 0
 
 
+def _positive_int(value: str) -> int:
+    """Return the text after `--k` as an integer. Raises ArgumentTypeError unless it is positive."""
+
+    message = "must be a positive integer"
+    try:
+        limit = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(message) from exc
+    if limit <= 0:
+        raise argparse.ArgumentTypeError(message)
+    return limit
+
+
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Answer a DeployDesk billing support question.")
     parser.add_argument("question", nargs="?", help="Support question to answer.")
@@ -125,9 +138,9 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--k",
-        type=int,
-        default=8,
-        help="Maximum number of retrieved chunks to include.",
+        type=_positive_int,
+        default=DEFAULT_RETRIEVE_K,
+        help="Maximum number of chunks to retrieve. Must be a positive integer (default: %(default)s).",
     )
     parser.add_argument(
         "--model",

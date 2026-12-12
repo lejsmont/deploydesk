@@ -589,15 +589,16 @@ def test_running_summary_load_has_local_postgres_route() -> None:
 
 
 def test_running_documents_runnable_decline_and_handoff() -> None:
-    """Keep manual examples for missing evidence and human handoff."""
+    """Keep the missing customer example and the handoff in the manual checks."""
 
     section = _section(RUNNING.read_text(encoding="utf-8"), "## Test option 5 — Try it by hand")
     for fact in (
-        "Does DeployDesk sign HIPAA business associate agreements?",
-        "python3 -m src.cli", "--k 0", "decision=abstained",
-        "deficiency=missing_evidence", "decision=escalated",
+        "What plan is customer cus_unknown on?",
+        "python3 -m src.cli", "decision=abstained",
+        "deficiency=account_record_unreadable", "decision=escalated deficiency=none",
     ):
         assert fact in section
+    assert "--k 0" not in section
 
 
 def test_running_documents_query_auth_and_rate_limit() -> None:
@@ -800,7 +801,7 @@ def test_documented_replies_match_deploydesk_reply_text() -> None:
         (architecture, r'The reply\'s reason is "([^"]+)"',
          LOOK_UP_FAILURE_REPLIES["timeout"].format(id="cus_acme")),
         (architecture, r'Its text is\s+`([^`]+)`', empty_search),
-        ("docs/running.md", r'The first line is the reply: "([^"]+)"', empty_search),
+        ("docs/running.md", r'The first line is the reply: "([^"]+)"', DECLINE_REPLY.format(reason=unknown_record)),
         ("docs/reference.md", r'Its reply gives the reason "([^"]+)"',
          REVIEW_DECLINE_REASONS["missing_evidence"]),
         (adr, r'The reply is "([^"]+)"', CODE_HANDOFF_REPLY),
