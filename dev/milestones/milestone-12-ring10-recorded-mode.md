@@ -1906,7 +1906,7 @@ the entries move here.
 
 ### Opening the site
 
-- [ ] **T17 — You read the whole site**
+- [ ] **T17 — You read the whole site** — carried: it goes on during the next ring
   - Changed on 2026-12-12. It was "Two readers try the site": a person who had never seen
     DeployDesk, and a person who doesn't write code. You don't expect to find them.
   - Tool: you read and edit · Claude Code checks each edit.
@@ -2017,7 +2017,7 @@ the entries move here.
       2 files didn't load. Claude Code's two runs after it, on the same machine, each passed all 88
       checks, 2026-12-12
 
-- [ ] **T20 — Close**
+- [x] **T20 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
     reviews the wording.
   - Steps:
@@ -2034,9 +2034,10 @@ the entries move here.
     git tag -a m12-ring10 -m "Ring 10: the demo site in recorded mode, on its own domain"
     ```
   - Done when (each asserted):
-    - [ ] the review scan's record committed before the tag
-    - [ ] tagged `m12-ring10` (by you)
-    - [ ] committed
+    - [x] the review scan's record committed before the tag — `dev/reviews/2026-12-12-code.md`, in
+      `5365f30`
+    - [x] tagged `m12-ring10` (by you) — the annotated tag on `5365f30`
+    - [x] committed — `5365f30`
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated
     tag.
 
@@ -2101,9 +2102,9 @@ the entries move here.
   cover the reply's fields and the schema too (ADR-0063, ADR-0064).
 
 ## Close checklist
-- [ ] All tasks checked, or marked carried with a reason — T17, your read of the whole site, goes on
+- [x] All tasks checked, or marked carried with a reason — T17, your read of the whole site, goes on
   during the next ring. "Carried to later rings" says so
-- [ ] Exit criteria met, each with its evidence beside it — in the order of the exit criteria:
+- [x] Exit criteria met, each with its evidence beside it — in the order of the exit criteria:
   - The domain: `make demo-hosting-check OPEN=1` passed all 88 checks on 2026-12-12, after the upload of
     `e75caa0`. T18's and T19's boxes.
   - The step events: each of the frozen 53 eval questions gave the same answer and trace with a step-event
@@ -2125,11 +2126,12 @@ the entries move here.
     agreed for that page (T15). The pages' review fixed each sentence
     that claimed more than its source, or you declined it with a reason.
   - The ADRs, `golden_53.jsonl`, the prompt files and `make check`: see the boxes below.
-- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/` — run on
-  2026-12-12, exit 0. Its record is `dev/reviews/2026-12-12-code.md`
-- [ ] `make check` green locally — command and result beside this box — and in CI — run URL
+- [x] `make review-scan` run before the tag, and its record committed in `dev/reviews/` — run on
+  2026-12-12, exit 0. Its record is `dev/reviews/2026-12-12-code.md`, committed in `5365f30`
+- [x] `make check` green locally — command and result beside this box — and in CI — run URL
   beside this box — locally on 2026-12-12: `make check` exited 0, with 99.41% of statements covered,
-  84 of 84 diagrams, and the browser checks in 308.4 s
+  84 of 84 diagrams, and the browser checks in 308.4 s. CI passed on `5365f30`:
+  https://github.com/lejsmont/deploydesk/actions/runs/49016369983
 - [x] `golden_53.jsonl` unchanged since `m11-ring9`, asserted by its SHA-256 test —
   `git diff m11-ring9 -- evals/datasets/golden_53.jsonl` prints nothing, and
   `test_golden_questions_sha256_is_fixed` passed in `make check` on 2026-12-12
@@ -2141,13 +2143,13 @@ the entries move here.
   unchanged — `git diff m11-ring9 -- data/corpus data/fixtures` prints nothing. `retrieve.py` changed
   only to give the caller each candidate's four places, in `bdae161`. The chunks it returns, and their
   order, stayed the same
-- [ ] The hosting check passes on the open site, on the tagged commit's upload — it passed on
-  2026-12-12, on the upload of `e75caa0`. The close changes no file under `site/`, so the tagged
-  commit needs no upload of its own
+- [x] The hosting check passes on the open site, on the tagged commit's upload — it passed all 88
+  checks on 2026-12-12, run from `5365f30` after the tag. The upload is `e75caa0`'s. The close
+  changed no file under `site/`, so the tagged commit needed no upload of its own
 - [x] ADR-0055, ADR-0056, ADR-0057, the fixes' ADRs and the domain's ADR committed and linked
   from `docs/adr/README.md` — ADR-0055 to ADR-0066, each with its row in that file
 - [x] Durable lessons in `LEARNINGS.md` — the entries dated 2026-12-12
 - [x] Process retro: classify this ring's reviewer misses, false positives and implementer
   misses; apply the cheapest durable prevention for each recurring one; prune any dead check —
   `LEARNINGS.md`, "2026-12-12 — Process retro for this ring"
-- [ ] Tagged `m12-ring10`
+- [x] Tagged `m12-ring10` — the annotated tag on `5365f30`
