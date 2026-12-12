@@ -4364,3 +4364,13 @@ The check also failed on files that didn't load, in 3 runs out of 5, on differen
 most likely cause is the connection of the machine that ran it: a request to another website timed out
 in the same way. One failure in 88 fails the whole run, so read which lines failed before you look at
 the site.
+
+## 2026-12-12 — Search engines may index the demo site
+
+This replaces one rule from the entry on the hosting check, above: that with `OPEN=1`, `site/_headers`
+must set `noindex` for every file. The site is there so that anyone can understand how DeployDesk works,
+so search engines may index it. `site/_headers` sets no `X-Robots-Tag`, and the hosting check fails if
+a file still comes with one.
+
+A search can bring a visitor to any page first. So a page can't count on the home page to explain
+something, such as that the company is fictional.

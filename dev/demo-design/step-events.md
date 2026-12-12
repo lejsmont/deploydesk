@@ -2,13 +2,13 @@
 
 The demo site's animation shows DeployDesk answering a question one step at a time. To do that,
 the player needs to know which step ran, in what order, and what each step found. **Step events**
-are the messages that carry this. One format serves both of the site's modes: recorded mode
-replays the events of a run that already happened, and live mode receives them while DeployDesk
-answers. So one player can show both.
+are the messages that carry this. One format serves both of the site's modes, so one player can show
+both. Recorded mode replays the events of a run that already happened. Live mode, which isn't built
+yet, will receive them while DeployDesk answers.
 
 DeployDesk sends the three events below while it answers, to a **listener**: a function the
 caller passes to `answer_with_trace`, with the question's id. Without a listener, DeployDesk
-builds no event, and no answer changes either way. The events name each step and arrow, in order,
+builds no event. A listener gets copies, so only the time it takes can change an answer. The events name each step and arrow, in order,
 with its time. A finished step also carries its model calls' tokens and anything the step found,
 and some arrows carry what travels along them.
 
@@ -52,14 +52,13 @@ made, in call order. Both are null when DeployDesk can't tell the call's usage. 
 called no model sends an empty list.
 
 It also carries `result`: what the step found, if anything. Each value comes from the question's
-own run, never from a file read after the answer. Plan shows the rule the check sent back, and the
-ticket step shows the request that Read saved.
+own run, never from a file read after the answer. The ticket step shows the request that Read
+saved.
 
 | Step | What `result` holds |
 | --- | --- |
 | Read the question; Hand off, with a saved ticket request | `ticket_request`: the action and details of the ticket request the store saved |
-| Plan the next step | `loop_again_rule`, when the check sent the loop back: which check failed |
-| Look up the account | `look_up_record`: the record the look-up returned. A failed look-up has none |
+| Look up the account | `look_up_record`: the record the look-up returned. After a failed look-up, `look_up_failure` says why instead |
 | Search the policies | `search_rankings`: every candidate the search ranked, in final order |
 | Write a draft | `draft`: the draft, or why there is no draft that can be read |
 | Check the result | `checked_replies`: each reply the check read, in order, with its verdict |
@@ -85,10 +84,11 @@ Otherwise, the event says only why, and never sends the reply's own text:
 
 **The check's verdicts.** Each reply the check read has one of these:
 
-- `repair`, with a `repair_reason`: `unreadable`, `cut_off`, `missing_citations`,
-  `unknown_citation`, which means a citation matches no chunk the search returned, or
-  `account_fact_mismatch`, which means the draft states an account fact that no returned record
-  holds. That draft can be read, so the event sends its text, as for any readable draft;
+- `repair`, with a `repair_reason`. Three reasons mean the same as above: `unreadable`, `cut_off` and
+  `missing_citations`. Two are the check's own:
+  - `unknown_citation`: a citation matches no chunk the search returned;
+  - `account_fact_mismatch`: the draft states an account fact that no returned record holds. That
+    draft can be read, so the event sends its text, as for any readable draft;
 - `passed`;
 - `rejected`: DeployDesk declines after this reply. Every decline also sets the handoff flag, so
   a `rejected` reply's `handoff_reason` names the decline's case:
@@ -105,10 +105,11 @@ declines there when the draft call failed or didn't run.
 
 **The arrows.** Five arrows carry a value:
 
-- `account-plan`: `look_up_record`, the record the look-up returned;
+- `account-plan`: `look_up_record`, the record the look-up returned, or `look_up_failure`, why it
+  returned none;
 - `draft-check`: `draft`, as the draft step sent it;
+- `draft-decline`: `draft`, which says why there is no draft;
 - `check-review`: `draft`, the draft that passed the check. After a repair, it's the repaired one;
-- `check-plan`: `loop_again_rule`;
 - `check-repair`: `repair_reason`. The arrow goes out as the check tries to ask for the repair. If
   too little time is left for that call, the check's verdict on the reply is `no_time_left`.
 

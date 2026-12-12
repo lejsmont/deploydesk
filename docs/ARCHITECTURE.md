@@ -64,7 +64,8 @@ Read from the outside in. Then go to the kind of work you are changing:
    other programs. An MCP client is an AI tool that uses DeployDesk this way.
 5. [Inside the web service](#inside-the-web-service--c4-level-3): the main parts of the code.
 6. [Answering a question](#answering-a-question): the answer graph, what each step decides, what
-   a request returns and logs, and four worked requests.
+   a request returns and logs, and four worked requests. It also covers how a recorded question
+   reaches the demo site.
 7. [Ticket requests and approval](#ticket-requests-and-approval): how a request for a change
    waits for a billing specialist, with a worked request.
 8. [Running evaluations](#running-evaluations): scoring DeployDesk on a question set with code
@@ -307,6 +308,10 @@ To stay readable, the picture leaves out these arrows:
   service's;
 - the developer commands' arrows to the database and the model provider;
 - the AI tool that starts the MCP server. The support agent's arrow names it as the MCP client.
+
+It also leaves out the demo site, at [deploydesk.dev](https://deploydesk.dev). The site is plain files
+on Cloudflare, and no program in the picture calls it or answers it.
+[The demo site](#the-demo-site-and-how-a-recording-reaches-a-page) explains it.
 
 | Command group | Programs it contains | Output used later |
 | --- | --- | --- |
@@ -963,6 +968,8 @@ receives each event.
 - **A slow listener costs time.** The listener runs inside the request, so its time counts toward
   the request's time limit. It must return at once, for example by appending each event to a list.
 - **Exact fields:** `StepEvent` in [schema.py](../src/deploydesk/schema.py).
+- **Why events, when the trace exists:**
+  [ADR-0055](adr/0055-step-events-for-recorded-and-live-runs.md) gives the reasons.
 
 ```mermaid
 ---
@@ -975,12 +982,13 @@ sequenceDiagram
   Caller->>Graph: answer_with_trace(question, listener=(id, on_event))
   loop each node the question reaches
     Graph->>Events: the node and the route that led to it
-    Events-->>Caller: arrow taken, then step started
+    Events-->>Caller: arrow taken and step started, where the table names them
     Graph->>Graph: run the node as before
+    Events-->>Caller: the repair arrow, if the check asks for a repair
     Graph->>Events: finish the step
     Events-->>Caller: step finished, with what it found and each call's tokens
   end
-  Graph-->>Caller: AnswerRun, the same as without a listener
+  Graph-->>Caller: AnswerRun, as without a listener
 ```
 
 ### Recording a question for the demo site
@@ -1035,6 +1043,45 @@ sequenceDiagram
 
 [The recording steps](running.md#test-option-17--record-a-question-for-the-demo-site) show how to
 run it and read the exit code.
+
+### The demo site, and how a recording reaches a page
+
+The demo site, at [deploydesk.dev](https://deploydesk.dev), shows anyone how DeployDesk works, without
+its code. Its home page plays recorded questions, one step at a time, and other pages explain each
+step. Nobody needs a login ([ADR-0066](adr/0066-the-demo-site-is-open-on-its-own-domain.md)).
+
+The site is the folder `site/`, as it stands in the repository. No build step changes it, and no
+code of DeployDesk's runs behind it. Its files come from three places:
+
+| Files in `site/` | Where they come from |
+| --- | --- |
+| The pages, `css/`, `js/`, `icon.svg` and `_headers` | Written by hand, in `site/` itself. `_headers` tells Cloudflare which headers to send with each file, and isn't served itself |
+| `data/recordings/` | `make demo-record` writes one file for each question. Nobody edits one |
+| The other files in `data/` | `make demo-data` writes them from the policy documents, `data/fixtures/`, the answer keys and the code's limits |
+
+`fonts/` holds two fonts with open licences, each with its licence file.
+
+A recording reaches a visitor like this:
+
+1. The person runs `make demo-upload CONFIRM=1`. It stops unless the checkout is clean and committed,
+   and the files that `make demo-data` writes match a fresh export. Then it sends `site/` to a **Worker**: a named program
+   on Cloudflare's network, which here only sends files.
+2. A visitor opens the home page. `home.js` fetches the policies, the answer keys and the first
+   question's recording, from `/data/recordings/`. When the visitor chooses another question, it fetches
+   only that recording. The page's address can name a
+   question too, but only one from the page's own list.
+3. `run.js` turns the recording's events into **visits**. A visit is one time the question reached a
+   step. It holds the arrow that led there, the step's real time, its tokens and what it found.
+4. `loop.js` lights each step and arrow in turn. `panels.js` fills the panel beside them, from the
+   visit, the trace and the answer. Each step before the last stays on screen for 1.5 seconds plus
+   the time it really took, both divided by the chosen speed.
+5. `text.js` puts every value that a page shows from a data file into it as text. So a browser never reads a
+   recorded answer, a policy or an account record as markup.
+
+The pages that explain one step read the same recordings for their examples. `make demo-site-check`
+opens every page in a real browser, plays the recorded questions, and compares what the pages show with
+the data files. [The threat model](threat-model.md#the-demo-site) says what the site never receives,
+and what stays open.
 
 ### Worked request 1: a policy answer over HTTP
 
@@ -2278,7 +2325,11 @@ design.
   which replaced [scoring a handoff against a person's judgment](adr/0048-score-handoffs-against-a-persons-judgment.md).
   [Growing the corpus without a new reference run](adr/0053-grow-the-corpus-without-a-new-reference-run.md)
   makes the retest, the grouping and the eval report require the same data version.
-- **The demo site, before it is built:**
-  [plain static files on a Cloudflare Worker, and live mode on Cloud Run](adr/0052-demo-site-static-pages-on-cloudflare-workers.md).
+- **The demo site:**
+  - [plain static files on a Cloudflare Worker, and live mode on Cloud Run](adr/0052-demo-site-static-pages-on-cloudflare-workers.md).
+    Live mode isn't built yet;
+  - [step events for recorded and live runs](adr/0055-step-events-for-recorded-and-live-runs.md);
+  - [the site open to anyone, on its own domain](adr/0066-the-demo-site-is-open-on-its-own-domain.md),
+    which replaced part of the first.
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).

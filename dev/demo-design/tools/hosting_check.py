@@ -30,10 +30,11 @@ CONTENT_TYPES = {
     ".woff2": "font/woff2", "": "text/plain",
 }
 TOKEN_NAMES = ("CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET")
-REQUIRED_HEADERS = (
+CHECKED_HEADERS = (
     "Cache-Control", "X-Robots-Tag", "Content-Security-Policy", "X-Content-Type-Options",
 )
-_KNOWN_HEADERS = {name.lower() for name in (*REQUIRED_HEADERS, "Content-Type")}
+REQUIRED_HEADERS = tuple(name for name in CHECKED_HEADERS if name != "X-Robots-Tag")
+_KNOWN_HEADERS = {name.lower() for name in (*CHECKED_HEADERS, "Content-Type")}
 Rule = tuple[str, list[tuple[str, str | None]]]
 
 
@@ -220,7 +221,8 @@ def main() -> int:
     OPEN=1 checks a site without the login; unset or empty, a site behind it.
     Setup errors print one repair instruction and return 1 before requesting anything.
     The output uses placeholders for hostnames. Each file except _headers must have
-    a known type and all required headers.
+    a known type. Its headers must match _headers, including the absence of X-Robots-Tag
+    when no rule sets it.
     """
     try:
         mode = os.environ.get("OPEN", "")
@@ -240,9 +242,6 @@ def main() -> int:
         for file in files:
             path = asset_path(file.relative_to(folder))
             expected = expected_headers(rules, path)
-            # why: the replies are compared with _headers, so a rule that says index would pass.
-            if open_site and expected.get("x-robots-tag") != "noindex":
-                raise ValueError(f"Set X-Robots-Tag: noindex for {path} in site/_headers.")
             for label in REQUIRED_HEADERS:
                 if label.lower() not in expected:
                     raise ValueError(f"site/_headers leaves {path} without {label}. Add a matching rule.")
@@ -309,7 +308,8 @@ def main() -> int:
             expected = expected_headers(rules, path)
             checks = {
                 "Status 200": status == 200,
-                **{label: headers.get(label.lower()) == expected[label.lower()] for label in REQUIRED_HEADERS},
+                # why: Without this comparison, nobody would notice noindex left over from an older upload.
+                **{label: headers.get(label.lower()) == expected.get(label.lower()) for label in CHECKED_HEADERS},
                 "Content-Type": headers.get("content-type", "").split(";", 1)[0].strip()
                 == expected.get("content-type", CONTENT_TYPES[file.suffix]),
             }

@@ -2816,12 +2816,13 @@ To stop the server, press Ctrl+C in its terminal.
 
 ## Test option 14 — Upload the demo site and check its hosting
 
-The demo site will be static files on Cloudflare Workers' free plan, at its own domain,
+The demo site is static files on Cloudflare Workers' free plan, at its own domain,
 `deploydesk.dev`. `dev/demo-design/hosting/wrangler.json` attaches the domain to the Worker as a
-**Custom Domain**, Cloudflare's name for a domain that a Worker answers at. Until the site's pages
-are reviewed, Cloudflare Access stands in front of it. Access lets in only the email addresses you
-list, and the check's **service token**: a key that lets a script past the login. Each visitor logs in with a one-time code sent to
-their address.
+**Custom Domain**, Cloudflare's name for a domain that a Worker answers at. Anyone can open the site.
+
+Steps 4, 5, 9 and 10 are for a site whose pages aren't reviewed yet. They put Cloudflare Access, a login,
+in front of it. Access lets in only the email addresses you list, and the check's **service token**: a
+key that lets a script past the login. Each visitor logs in with a one-time code sent to their address.
 
 This option uploads the files in `site/` and checks how Cloudflare sends them back.
 `site/_headers` tells Cloudflare which headers to send with each file.
@@ -2833,16 +2834,15 @@ While Access stands in front of the site, `make demo-hosting-check` checks four 
 - that HTTPS requests to `www.deploydesk.dev` redirect to `https://deploydesk.dev`, keeping the
   path;
 - that each file comes back with status 200 when the check sends its service token. Each file
-  must have the `Cache-Control`, `X-Robots-Tag`, `Content-Security-Policy` and
-  `X-Content-Type-Options` headers that `site/_headers` sets. It also checks the file type and
-  prints how Cloudflare compressed the file.
+  must have the `Cache-Control`, `Content-Security-Policy` and `X-Content-Type-Options` headers that
+  `site/_headers` sets. It must have no `X-Robots-Tag` header, which can ask search engines to leave
+  the file out of their results. The check also looks at the file type, and prints how Cloudflare
+  compressed the file.
 
 Once Access is off, `make demo-hosting-check OPEN=1` checks the open site. It uses no service token,
-and differs in three ways:
+and differs in two ways:
 
 - no file may ask for a login;
-- `site/_headers` must set `X-Robots-Tag: noindex` for every file. This header asks search engines
-  to leave the file out of their results;
 - the Worker's other address, `https://deploydesk-demo.<account>.workers.dev`, must not serve the
   site. `<account>` is the name your account uses in such addresses. With Access off, this address
   would be a second copy of the site.
@@ -2990,7 +2990,7 @@ make demo-upload CONFIRM=1
   - `Stale site data: site/data/<file>.`, one line for each file: that file differs from a fresh
     export. Run `make demo-data`, and commit what it writes.
   - `site/ holds an .env file`, `site/ holds a symbolic link` or `site/ holds a file Git doesn't
-    track`: the command uploads only files that Git tracks. Remove that file from `site/`.
+    track`: remove that file from `site/`. The command uploads only files that Git tracks.
   - `site/ isn't a folder` or `site/ is a symbolic link`: restore `site/` from Git.
   - `Set exactly one Custom Domain in dev/demo-design/hosting/wrangler.json. Use only its
     hostname as the pattern.`: `wrangler.json` must name one Custom Domain, whose `pattern` is
@@ -3101,9 +3101,11 @@ The checks in steps 10 and 11 report their results the same way:
   - `workers.dev request: FAILED.`: curl failed, or the check couldn't read the reply. So the check
     can't tell whether that address serves the site. A wrong name in `DEMO_WORKERS_DEV_URL` can cause
     this. Check step 11, and your connection.
-  - `Cache-Control: FAILED.`, `X-Robots-Tag: FAILED.`, `Content-Security-Policy: FAILED.` or
+  - `Cache-Control: FAILED.`, `Content-Security-Policy: FAILED.` or
     `X-Content-Type-Options: FAILED.`: Cloudflare didn't send what `site/_headers` sets for that
     file.
+  - `X-Robots-Tag: FAILED.`: the file came with this header, and `site/_headers` sets none. The site
+    may still hold an older upload, whose files sent `noindex`. Do step 7 again.
   - `Content-Type: FAILED.`: the file came back with another type than `site/_headers` sets for
     it or, where it sets none, than its extension needs.
   - A line that ends `request: FAILED.`, such as `File request: FAILED.`: curl failed, took too
@@ -3117,8 +3119,6 @@ The checks in steps 10 and 11 report their results the same way:
     check a site behind Access.
   - `Set DEMO_WORKERS_DEV_URL in .env`: the address is missing, or its form differs from the one in
     step 11.
-  - `Set X-Robots-Tag: noindex for <path>`: with `OPEN=1`, `site/_headers` must set exactly this
-    value for every file. Correct the rule for that path.
   - `Set DEMO_SITE_URL in .env to https:// followed by the site hostname`: the address must be
     `https://` and the domain, with nothing after it.
   - `Set DEMO_SITE_URL in .env to the HTTPS origin for the Custom Domain in wrangler.json`: the
@@ -3126,8 +3126,9 @@ The checks in steps 10 and 11 report their results the same way:
   - `Check the Custom Domain in dev/demo-design/hosting/wrangler.json.`: `wrangler.json` must be
     valid JSON, and name exactly one Custom Domain whose `pattern` is the hostname alone.
   - `The Access service token contains a line break`: copy the token into `.env` again.
-  - A line that starts `Unsupported _headers`, or `site/_headers leaves`: `site/_headers` uses a
-    form the check doesn't read, or leaves a file without one of the four headers.
+  - A line that starts `Unsupported _headers`: `site/_headers` uses a form the check doesn't read.
+  - A line that starts `site/_headers leaves`: a file there has no rule for one of the three headers
+    that each file must have.
   - `File type for <path> is missing from the hosting check`: the check knows HTML, CSS,
     JavaScript, JSON, SVG, `.woff2` fonts, and files with no extension. A file of any other type
     needs its type added to the check first.

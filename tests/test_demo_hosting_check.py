@@ -33,7 +33,6 @@ WWW = f"https://www.{DOMAIN}"
 LOGIN = "https://private-team.cloudflareaccess.com/cdn-cgi/access/login/private?token=private-cookie"
 CSP = "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
 HEADERS = f"""/*
-  X-Robots-Tag: noindex
   Cache-Control: public, max-age=0, must-revalidate
   Content-Security-Policy: {CSP}
   X-Content-Type-Options: nosniff
@@ -45,7 +44,6 @@ HEADERS = f"""/*
 GOOD = (
     "HTTP/2 200\r\n"
     "cache-control: public, max-age=0, must-revalidate\r\n"
-    "x-robots-tag: noindex\r\n"
     f"content-security-policy: {CSP}\r\n"
     "x-content-type-options: nosniff\r\n"
     "content-type: text/html; charset=utf-8\r\n"
@@ -92,7 +90,7 @@ def _open_site(monkeypatch, replies):
 @pytest.mark.parametrize("opened", [False, True])
 @pytest.mark.parametrize("plant, old, new", [
     ("cache", "public, max-age=0, must-revalidate", "public, max-age=99"),
-    ("robots", "x-robots-tag: noindex\r\n", ""),
+    ("robots", "HTTP/2 200\r\n", "HTTP/2 200\r\nx-robots-tag: noindex\r\n"),
     ("policy", CSP, "default-src 'self'"),
     ("nosniff", "x-content-type-options: nosniff\r\n", ""),
     ("type", "text/html", "application/octet-stream"),
@@ -116,6 +114,8 @@ def test_hosting_each_plant_fails_then_restoration_passes(setup_check, monkeypat
     assert process.call_count == 5
     planted = capsys.readouterr().out
     assert "FAILED" in planted and "Checks failed: 1." in planted
+    if plant == "robots":
+        assert "X-Robots-Tag: FAILED." in planted
     replies[:] = original
     process.reset_mock()
     assert hosting.main() == 0, f"Restored {plant} didn't pass"
@@ -316,7 +316,7 @@ def test_hosting_real_headers_give_every_file_one_agreed_cache_value():
         headers = hosting.expected_headers(rules, relative)
         expected = "public, max-age=31536000" if file.suffix == ".woff2" else "public, max-age=0, must-revalidate"
         assert headers["cache-control"] == expected, relative
-        assert headers["x-robots-tag"] == "noindex", relative
+        assert "x-robots-tag" not in headers, relative
         assert headers["content-security-policy"] == CSP, relative
         assert headers["x-content-type-options"] == "nosniff", relative
         if relative in {"/fonts/overpass/LICENSE", "/fonts/overpass-dot/LICENSE"}:
@@ -433,14 +433,11 @@ def test_hosting_folder_setup_errors_refuse_before_requests(setup_check, monkeyp
     process.assert_not_called()
 
 
-@pytest.mark.parametrize("reply", [
-    GOOD.replace("x-robots-tag: noindex", "x-robots-tag: noindex\r\nx-robots-tag: noindex"),
-    GOOD.replace("cache-control: public, max-age=0, must-revalidate", "cache-control: public, max-age=0, must-revalidate\r\ncache-control: public, max-age=0, must-revalidate"),
-])
-def test_hosting_duplicate_headers_fail(setup_check, reply):
+def test_hosting_duplicate_headers_fail(setup_check):
     """Duplicate headers cannot hide behind the last value a parser happens to keep."""
     _, _, replies = setup_check
-    replies[4] = reply
+    cache = "cache-control: public, max-age=0, must-revalidate\r\n"
+    replies[4] = GOOD.replace(cache, cache * 2)
     assert hosting.main() == 1
 
 
@@ -627,19 +624,3 @@ def test_open_bad_reply_fails_then_restoration_passes(setup_check, monkeypatch, 
     process.side_effect = original
     assert hosting.main() == 0
     assert "Checks failed: 0." in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("value", ["", "index"])
-def test_open_requires_noindex_even_when_reply_matches_rules(setup_check, monkeypatch, capsys, value):
-    """A change to both the rules and the reply cannot drop noindex."""
-    folder, process, replies = setup_check
-    _open_site(monkeypatch, replies)
-    rule = f"  X-Robots-Tag: {value}\n" if value else ""
-    (folder / "_headers").write_text(HEADERS.replace("  X-Robots-Tag: noindex\n", rule))
-    replies[4] = GOOD.replace("x-robots-tag: noindex\r\n", f"x-robots-tag: {value}\r\n" if value else "")
-    assert hosting.main() == 1
-    assert "noindex" in capsys.readouterr().err
-    process.assert_not_called()
-    (folder / "_headers").write_text(HEADERS)
-    replies[4] = GOOD
-    assert hosting.main() == 0

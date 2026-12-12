@@ -128,8 +128,9 @@ check the second. Since 2026-12-12 it no longer does, so the second question sta
     had only 32 chunks.
 
 **Exit criteria:**
-- **The domain serves the site.** It loads over HTTPS, plain HTTP redirects to HTTPS, and every
-  file sends `X-Robots-Tag: noindex`. The hosting check passes against the domain.
+- **The domain serves the site.** It loads over HTTPS, plain HTTP redirects to HTTPS, and no file
+  sends `X-Robots-Tag: noindex`. The hosting check passes against the domain. (Changed on 2026-12-12:
+  every file had to send it until then. See decision 2.)
 - **DeployDesk sends step events, and no answer changed.** With a listener and without one,
   every answer and trace in the comparison is the same. Every rendered prompt matches its
   recorded bytes. Each of the 10 values that the step-event draft lists has a field on an event.
@@ -171,7 +172,8 @@ check the second. Since 2026-12-12 it no longer does, so the second question sta
 2. **The login comes off once, after the review in T18.**
    - Until then, Cloudflare Access lets in only the email addresses you list, as today.
    - After T18 anyone with the address can open the site.
-   - Every file keeps `X-Robots-Tag: noindex`. This ring doesn't take it off.
+   - Search engines may index the site, so T19 takes `X-Robots-Tag: noindex` off every file. **Changed
+     by you on 2026-12-12:** until then, this ring was to keep the header on.
    - The Worker's `workers.dev` address is switched off in the same step. Why: with Access off
      it would serve a second copy of the site.
 
@@ -643,7 +645,8 @@ suggested value below, with these values and changes:
       licences, and `_headers`.
     - The layout follows *Every Layout*: sizes from one scale, the patterns the wireframes
       share, and no rule chosen by the screen's width.
-    - `_headers` keeps the caching and `noindex` rules from the check folder. It adds a content
+    - `_headers` keeps the caching and `noindex` rules from the check folder. (T19 takes `noindex` out.)
+      It adds a content
       security policy that allows files from the site only, and `X-Content-Type-Options`.
     - `make demo-site-check` runs in a browser, with no paid call:
       - the layout at 320, 768 and 1440 px, failing on sideways scrolling;
@@ -1946,6 +1949,7 @@ the entries move here.
       3. you run `make demo-hosting-check OPEN=1`, which expects the pages without a login.
     - The hosting check gains a mode for the open site. It fails if a page needs a login, if any
       file lacks `X-Robots-Tag: noindex`, or if the `workers.dev` address returns anything but 404.
+      (T19 turns the second rule round: the check fails if a file still has the header.)
     - `docs/running.md` says how to put the login back, in one step.
   - Decided by you on 2026-12-12: the login comes off in this milestone, before your read of the site
     (T17) is done. Your later edits go up as further uploads, each from a commit.
@@ -1979,7 +1983,7 @@ the entries move here.
       can't change an answer; why the events name storyboard steps; and what a recording holds.
       Worked example: one recorded question, from DeployDesk's first event to the player.
     - **The domain's ADR:** the site on its own domain; the login that stayed until the
-      review; why search engines are still asked not to index it; and what an upload now means.
+      review; why search engines may index it; and what an upload now means.
       It supersedes ADR-0052 in part: who can see the pages, and when the domain is bought.
       Worked example: you upload a reviewed commit, and a visitor opens it without a login. It
       takes the next free number, because ADR-0057 is "Each question searches at most once".
@@ -1987,11 +1991,26 @@ the entries move here.
     - `docs/threat-model.md` gains the open site: what it serves, what it never receives, and
       how a page treats data that holds a prompt injection.
     - The README says where the site is, and what recorded mode shows.
+  - Changed on 2026-12-12, by you: the site is for anyone who wants to understand how DeployDesk works,
+    and search engines may index it. So this task also changes code and two pages:
+    - `site/_headers` drops `X-Robots-Tag: noindex`, and the hosting check fails if a file still comes
+      with it. Codex writes this, and Claude Code reviews it.
+    - A search can bring a visitor straight to Policies or Account records. So each page now says, under
+      its heading, that the company is fictional.
   - Done when (each asserted):
-    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with both ADRs in place
-    - [ ] both ADRs linked from `docs/adr/README.md` and from ARCHITECTURE
-    - [ ] `make check` green
+    - [x] `site/_headers` sets no `X-Robots-Tag` for any file, and the hosting check fails on a reply
+      that has one, then passes without it —
+      `test_hosting_real_headers_give_every_file_one_agreed_cache_value` reads the real file. The
+      `robots` plant of `test_hosting_each_plant_fails_then_restoration_passes` adds the header to a
+      reply, in both modes. `make check`, exit 0, 2026-12-12
+    - [x] `make diagrams` and `tests/test_adr_structure.py` pass with both ADRs in place — both ran in
+      `make check`, exit 0: 84 of 84 diagrams, 2026-12-12
+    - [x] both ADRs linked from `docs/adr/README.md` and from ARCHITECTURE —
+      `test_architecture_doc_links_every_decision_record` checks ARCHITECTURE. In the ADR list, a
+      search found a row for each, 2026-12-12
+    - [x] `make check` green — exit 0, 2026-12-12, with the two pages' new sentences in place
     - [ ] committed
+    - [ ] uploaded by you, and `make demo-hosting-check OPEN=1` exits 0 on the open site
 
 - [ ] **T20 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
@@ -2050,7 +2069,6 @@ the entries move here.
   2026-12-12).
 - **The link to the repository,** when the repository is public. The figures' links to their
   dated reports follow.
-- **`X-Robots-Tag: noindex`** stays on every file until a later ring takes it off.
 - **How an unreviewed page is looked at,** now that every upload is open. The ring that builds
   live mode decides.
 - **The deployed service** still runs the prompt files from before `change-0003`, and its

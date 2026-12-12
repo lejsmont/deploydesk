@@ -89,7 +89,7 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `trace` | The record of what DeployDesk did for one question | |
 | `confidence`, in ADRs 0046 and 0063 | A number that the answer model wrote in each reply, which the check held between 0 and 1. ADR-0063 removed it. | |
 | `JSON schema`, in ADR-0064 | A description of a reply's fields and their types, sent with the request. The provider's API holds the reply to it. | |
-| `step event`, in ADRs 0056, 0057, 0059 and 0065 | A message saying that a step of the answer started or finished, or that the loop took an arrow. The demo site's player reads them. | |
+| `step event`, in ADRs 0055, 0056, 0057, 0059 and 0065 | A message saying that a step of the answer started or finished, or that the loop took an arrow. The demo site's player reads them. | |
 
 ### Search, and running the service
 
@@ -174,6 +174,19 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `groups file` | The file that sorts the judge model's failures by kind and topic, and lists the flags. `make loop-group` saves it beside the judge model's grades. | |
 | `flag` | A note for a person, which nothing ever applies. In ADR-0043: a prompt edit that code refused, or a suggestion to change a file outside DeployDesk's prompt files. In ADR-0047: a failed answer whose handoff code made, not the answer model. | |
 | `false alarm` | A failure the judge model found, which a person marks not real | |
+
+### The demo site
+
+| In the records | Meaning | Today's term |
+| --- | --- | --- |
+| `recorded mode` | The demo site replays a run that was saved earlier. It calls no model. | |
+| `live mode` | The demo site shows a question while DeployDesk answers it. It isn't built yet. | |
+| `recording`, for the demo site | The file of one real run of one question, which recorded mode replays | |
+| `player` | The part of the home page that shows a question moving through the steps | |
+| `listener`, in ADR-0055 | A question's id and a function that a caller gives DeployDesk, to receive each step event | |
+| `storyboard`, in ADR-0055 | The design file that names the player's 11 steps and the arrows between them | |
+| `Worker` | A named program on Cloudflare's network. The demo site's Worker only sends files. | |
+| `Cloudflare Access`, `Access` | Cloudflare's login for a site. It stood in front of the demo site until 2026-12-12. | |
 
 ### Words the rules now rule out
 
@@ -278,9 +291,10 @@ The lines at the top of some records use words of their own:
 | [ADR-0049](0049-measure-on-the-frozen-53-against-a-reference-run.md) | `Measure DeployDesk on the frozen 53 eval questions, against a reference run` | Score every run against `golden_53.jsonl`, which never changes, and compare later results with a reference run of 3 `make eval-live` runs on it. | ADR-0053, which run a report compares with: the report also needs the same data version. |
 | [ADR-0050](0050-draw-held-out-questions-from-each-pass.md) | `Draw the held-out questions from each pass's answers, after page 1` | Draw the 6 held-out questions from each pass's answers after page 1, from the questions whose every answer the judge model passed. |  |
 | [ADR-0051](0051-the-person-decides-on-page-3-against-the-verdict.md) | `The person decides on page 3, even against the retest's verdict` | Let the person accept against a failed or absent verdict, after a warning and with a reason, but not after a failed `make check`. Page 3 also sums up the retest. |  |
-| [ADR-0052](0052-demo-site-static-pages-on-cloudflare-workers.md) | `The demo site is plain static files on a Cloudflare Worker, and live mode calls Cloud Run` | Serve the demo site as plain HTML, CSS and JavaScript from a Cloudflare Worker, behind Cloudflare Access until it goes public. Live mode's page calls Cloud Run directly. |  |
+| [ADR-0052](0052-demo-site-static-pages-on-cloudflare-workers.md) | `The demo site is plain static files on a Cloudflare Worker, and live mode calls Cloud Run` | Serve the demo site as plain HTML, CSS and JavaScript from a Cloudflare Worker, behind Cloudflare Access until it goes public. Live mode's page calls Cloud Run directly. | ADR-0066, for who can see the pages, their address, and whether search engines may index them. Also for when the domain is bought, and which files an upload sends. |
 | [ADR-0053](0053-grow-the-corpus-without-a-new-reference-run.md) | `Grow the corpus without a new reference run, and compare only runs on the same data` | Add 18 policy documents and new account records without paying for a new reference run. The retest, the prompt loop's grouping and the eval report use a saved answer only when it names the same data version. |  |
 | [ADR-0054](0054-install-from-the-lock-file.md) | `Install from the lock file in CI, the Docker image and make install` | Install the versions that `uv.lock` names in CI, the Docker image and a new `make install`, and stop when the lock doesn't match `pyproject.toml`. |  |
+| [ADR-0055](0055-step-events-for-recorded-and-live-runs.md) | `DeployDesk sends step events, and one format serves recorded and live runs` | Send a message as each step starts and finishes, and as the question takes each arrow. A listener gets a copy of each, so changing one doesn't change the answer. The demo site replays the messages from a saved run. |  |
 | [ADR-0056](0056-an-empty-search-declines-at-once.md) | `A search that finds no chunks declines at once` | When a search returns no chunks, decline straight away, with missing evidence, and make no model call. | ADR-0057, for its edge case of a search after answer review asked for more evidence: that search no longer happens. ADR-0059, for its route and reply: the search goes back to Plan the next step, which declines and says why. No ADR, for its edge case of `--k 0`: since 2026-12-12, the command line refuses it. |
 | [ADR-0057](0057-each-question-searches-once.md) | `Each question searches at most once` | Draft again from the chunks already found when the check sends a draft back, and decline at once on answer review's "insufficient evidence". | ADR-0058, for a draft whose evidence is still missing after its repair: it gets a second repair with the check's reason, and no new draft. ADR-0060, for a revision on the first reading only: answer review may ask while a revision is left. ADR-0065, for a draft that hands off: "insufficient evidence" lets it go out as it is. |
 | [ADR-0058](0058-two-repairs-each-told-the-reason.md) | `A failed reply gets up to two repairs, each told the check's reason` | Give each draft up to two repairs, each with the check's reason, and stop asking for a new draft after a failed repair. | ADR-0059, for a reply still unreadable after the last repair: DeployDesk declines instead of handing off. ADR-0060, for the two repairs: the repairs are a setting, `MAX_REPAIRS`. ADR-0062, for the reason: it can also name account facts that no returned record holds, and quote the draft's value. |
@@ -291,6 +305,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0063](0063-a-reply-has-no-confidence-score.md) | `A reply has no confidence score` | Ask the answer model for three fields: the text, the citations and the handoff flag. No answer that DeployDesk returns, logs or saves holds a confidence. |  |
 | [ADR-0064](0064-the-answer-models-call-holds-the-reply-to-its-fields.md) | `The answer model's call holds the reply to its fields` | Send the reply's three fields as a JSON schema with each call to the answer model: always to the Anthropic API, and to an OpenAI-format provider when `LLM_JSON_SCHEMA=true`. The check and the repairs stay. |  |
 | [ADR-0065](0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md) | `A draft's handoff stands when answer review finds too little evidence` | When the checked draft hands off and answer review says "insufficient evidence", send the draft out as it is, on either reading. A draft that doesn't hand off still declines. |  |
+| [ADR-0066](0066-the-demo-site-is-open-on-its-own-domain.md) | `The demo site is open to anyone, on its own domain` | Serve the demo site at `deploydesk.dev` with no login, since its pages were reviewed. Let search engines index it. Each upload is public at once, and comes only from a clean commit. |  |
 
 ADR-0029 has no Status or Date line. A `LEARNINGS.md` entry dated 2026-09-06 records the same
 decision and links to it.

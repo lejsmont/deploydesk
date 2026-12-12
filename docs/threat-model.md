@@ -23,6 +23,8 @@ It covers these parts of DeployDesk:
   tool that saves a ticket request.
 - **The developer commands that read the same text:** the evaluation runner, the command that runs
   the judge model, the summary writer, the self-improvement loop and the prompt loop.
+- **The demo site,** at [deploydesk.dev](https://deploydesk.dev). It shows recorded answers, the
+  policy documents and the account records to anyone, with no login.
 
 The service has these HTTP routes. The API key is one secret that all callers share. A route that
 needs it reads it from the `X-API-Key` header.
@@ -90,6 +92,8 @@ needs it reads it from the `X-API-Key` header.
   the held-out questions after page 1, only from questions the judge model passed.
 - **History file:** `prompt_loop/data/history.jsonl`, with one row for each step of each change to
   DeployDesk's prompt files. Code only adds rows.
+- **Recording:** the file of one real run of one question, which the demo site replays. It holds the
+  question, the answer, the chunks, the account records it read, and what each step found.
 
 [ARCHITECTURE](ARCHITECTURE.md#words-and-code-names) explains more of the words.
 
@@ -288,7 +292,8 @@ What stays open:
 
 A model must never pick code to run. The answer model's reply becomes the HTTP response. Critiques,
 summary lines and the judge model's reasons go into later prompts, and the
-[review server](#the-prompt-loops-review-server) shows saved answers in a browser. The proposer
+[review server](#the-prompt-loops-review-server) shows saved answers in a browser. The
+[demo site](#the-demo-site) shows recorded answers in a visitor's browser. The proposer
 model's reply becomes prompt edits. The implementer returns code, which the self-improvement
 loop's `ingest` command runs with `make check` before a person reads the diff.
 
@@ -591,6 +596,90 @@ below in [`test_review.py`](../prompt_loop/tests/test_review.py) and
   - A reject reason from page 2 or page 3 reaches a later prompt to the proposer model, for the same
     target questions. Page 3 asks the person not to quote a held-out question in it; page 2
     doesn't. No code checks either reason.
+
+## The demo site
+
+The demo site replays recordings to anyone who opens it. It is plain files, which Cloudflare sends.
+No code of DeployDesk's runs behind it. Its pages make no request to the service, the database or a
+model, and the content security policy below would block one. So a visitor can't ask DeployDesk
+anything there. What remains is what the files say, and what a
+visitor's browser does with them. [ADR-0066](adr/0066-the-demo-site-is-open-on-its-own-domain.md)
+explains why the site is open.
+
+**What it serves.** Only the files in `site/`: the pages with their styles, scripts and fonts, the
+recordings, and other data files. `make demo-data` makes those from the policy documents, the account
+records, the answer keys and the code's limits. The company, its policies and its accounts are made up.
+
+- **A check for keys, machine paths and prompt lines in each recording.** The command that records a
+  question doesn't save a run with a match. A test checks every recording in `site/` again:
+  [`test_content_refusal_keeps_the_run_row_only`](../tests/offline/test_demo_record.py),
+  [`test_all_site_recordings_pass_the_content_check`](../tests/offline/test_demo_record.py).
+  The check looks for only these:
+  - the model keys and the service's own key, as set on the machine that records, and any text with
+    `sk-ant-`;
+  - the home and project folders of that machine, `/Users/`, `/home/` and `/app/`;
+  - each line of DeployDesk's prompt files with 7 words or more.
+- **Only committed files.** The upload refuses a checkout with any change, a file that Git doesn't
+  track, an `.env` file and a symbolic link:
+  [`test_upload_refuses_bad_folder`](../tests/test_demo_upload.py),
+  [`test_upload_dirty_checkout_refuses_before_checking_data`](../tests/test_demo_upload.py),
+  [`test_upload_ignored_site_file_refuses_even_with_clean_git_status`](../tests/test_demo_upload.py).
+- **One address.** The Worker, Cloudflare's program that sends the files, answers at the domain only.
+  Its `workers.dev` address and its preview addresses are off:
+  [`test_upload_keeps_workers_dev_and_preview_urls_off`](../tests/test_demo_upload.py).
+
+**What it never receives.** A visitor can only choose: a recorded question, a step and a speed. The site
+has no form, and no place to type a question or an account's details.
+
+- Its scripts set no cookie, and use neither the browser's local storage nor its session storage. They
+  fetch only the site's own files.
+- The home page keeps the question and the step on screen in its address. It accepts only a question
+  from its own list, so an address can't make it fetch another file.
+- The content security policy, described below, would also stop a page from sending a form.
+
+No test checks the first point. On 2026-12-12 a search of every file in `site/` found no form, and no
+script that sets a cookie or uses the browser's storage. Only the fonts' licence files name another
+website.
+
+**How a page treats hostile text.** The two made-up sources that carry instructions are on the site
+too. The Policies page shows the policy document `customer-escalation-note.md`, and the Account records
+page shows the record `cus_injection`. A page treats them like any other value.
+
+- **Data goes in as text.** The page scripts put each value that a page shows from a data file through
+  one module, [`text.js`](../site/js/text.js), which makes only text. So the browser shows markup letter
+  for letter, and never runs it. Ids also go into links, after a fixed start such as `/policies/#`, and
+  into elements' ids and data attributes, which the browser doesn't run. The browser checks in `make demo-site-check` prove it in two ways:
+  - they give the module a made-up account name that holds an image, a script and a tag. The page
+    must show every character, and make no element;
+  - they compare every policy chunk and every account record on those two pages with the data files,
+    and fail if a value made an element.
+- **The browser runs only the site's own files.** Each file goes out with a content security policy:
+  a header that tells the browser what a page may load and do. It allows scripts, styles, images and
+  requests from the site alone, and no script written into a page. It also stops other sites from
+  showing a page inside their own. The browser checks open every page under this policy, and first
+  prove that they notice a blocked script. `make demo-hosting-check` compares the policy that Cloudflare
+  sends with the one in `site/_headers`:
+  [`test_hosting_each_plant_fails_then_restoration_passes`](../tests/test_demo_hosting_check.py).
+- **No model reads the site.** An instruction in a recorded text has nothing there to obey it.
+
+**What stays open:**
+
+- No test checks that every page script uses `text.js`. A reviewer does. If one didn't, the content
+  security policy would still block a script in the data.
+- A visitor who gives one of those two pages to their own AI assistant also gives it the planted
+  instruction there.
+- Whoever holds the Cloudflare account, or the API token in the person's `.env` file, can replace the
+  site. The token can only edit Workers.
+- Cloudflare, as the host, sees each visitor's address on the network and the pages they open.
+- Search engines may index the site. So someone can land on one policy or account record, and take it
+  for a real company's. The Policies page and the Account records page each say, at the top, that the
+  company is fictional. A search result may not show that sentence.
+- A wrong sentence is public until the person uploads a fix. The
+  [review of 2026-12-12](../dev/reviews/2026-12-12-site.md) read every page. Later edits get no such
+  review by default.
+
+Live mode, where a visitor would ask DeployDesk a question, isn't built. It will need a section of its
+own.
 
 ## Injection checks and limits
 
