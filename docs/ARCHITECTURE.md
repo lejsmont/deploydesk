@@ -667,8 +667,8 @@ with their ids, so that the draft can cite them. If it found none, the planner d
 [How a request ranks those chunks](#how-a-request-ranks-those-chunks) explains the ranking.
 
 If the search itself fails, the graph stops, and the caller gets an error instead of an answer.
-Over HTTP, a search error that is a `ValueError` gets a 503 reply, such as an index that isn't
-loaded, or whose vectors don't fit the search model. Any other search error gets a 500 reply.
+Over HTTP, a search error that is a `ValueError` gets a 503 reply. Examples are an index that isn't
+loaded, and one whose vectors don't fit the search model. Any other search error gets a 500 reply.
 
 **Where it goes:**
 
@@ -729,10 +729,10 @@ call counts.
 #### `validate`: check the draft
 
 Code checks the reply; no model judges it here. The reply must hold a JSON object with the fields
-that the prompt asks for, and that the schema holds it to when the call carries one. Each citation must
-name a chunk that the search returned. An answer that isn't a handoff must cite at least one
-chunk. The schema can't say either of those, or that the text isn't empty, so the check runs on
-every reply.
+that the prompt asks for. When the call carries a schema, the schema requires those fields and
+allows no others. Each citation must name a chunk that the search returned. An answer that isn't a
+handoff must cite at least one chunk. The schema can't say either of those, or that the text isn't
+empty, so the check runs on every reply.
 
 When a look-up found a record, the check then reads 4 kinds of account fact in the draft: seats,
 plan, status and renewal date. It reads each only next to its anchor word. A fact that no returned record
@@ -958,7 +958,7 @@ receives each event.
   question's `StepEvents` object, which keeps them in memory. `RequestCalls` passes each call's
   tokens to a callback that the graph sets. When the search is `retrieve` itself, it fills a list
   of the candidates' places from the same query that chose the chunks. Any other search function
-  sends no rankings. No value is read again from a file, and no saved field changes.
+  sends no rankings. The graph reads no value again from a file, and no saved field changes.
 - **Names from the storyboard, not the graph.** The graph has 9 nodes, and the demo site's
   storyboard, `dev/demo-design/storyboard.toml`, has 11 steps. So `step_events.py` holds a table
   that maps each node and route to a step, an arrow, or a path the README's diagram leaves out.
@@ -1008,8 +1008,8 @@ Like the parity check, it runs in two places:
   `site/data/recordings/<id>.json`. Every paid run adds a row to
   `dev/demo-site/recording-runs.jsonl`, saved or not.
 - **Afterwards,** `make demo-data`, in `offline/demo_data.py`, writes the site's other data files
-  from the repository's own files: the policies with their chunks, the fixtures, the recorded
-  questions' answer keys, and a manifest, which also lists every recording's id. It also writes
+  from the repository's own files. They hold the policies with their chunks, the fixtures, the
+  recorded questions' answer keys, and a manifest that lists every recording's id. It also writes
   the default limits for one question, from the constants in `config.py` and `answer.py`, to
   `limits.json`. It stops unless every recording has today's data version and names only chunks
   that exist. A test compares the files with a fresh export.
@@ -1201,7 +1201,7 @@ back to the planner, which declines before the answer model writes anything, and
 The example is a Python regression test,
 `test_answer_graph_declines_when_injected_search_finds_no_chunks` in
 [tests/test_answer.py](../tests/test_answer.py). A test double replaces the search, and always
-returns an empty list of chunks. A stand-in answer model is passed in, and the test checks that
+returns an empty list of chunks. The test passes in a stand-in answer model, and checks that
 nothing calls it.
 
 ```mermaid
@@ -2196,7 +2196,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`index_parity.py`](../src/deploydesk/offline/index_parity.py) | Loads PostgreSQL and searches both indexes in containers from one image. Reports where their ranked candidate lists differ. |
 | [`demo_record.py`](../src/deploydesk/offline/demo_record.py) | Records one question for the demo site. On the host it checks the checkout and prints the plan. In the image it answers with a listener. It writes the recording and a run-log row. |
 | [`demo_data.py`](../src/deploydesk/offline/demo_data.py) | Writes the demo site's data files under `site/data/`, after checking each recording's data version and chunk ids. One of them holds the code's default limits for one question. Its second function compares a fresh export with the committed files. |
-| [`demo_recording.py`](../src/deploydesk/offline/demo_recording.py) | The shape of a recording, and the check that it holds no API key, no path from a machine and no line of DeployDesk's prompt files. |
+| [`demo_recording.py`](../src/deploydesk/offline/demo_recording.py) | The shape of a recording. Its check refuses an API key, a path from a machine, or a line of DeployDesk's prompt files. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Reads each question's category, which the prompt loop's `group.py` uses as a group's topic. |
 | [`judge.py`](../src/deploydesk/offline/judge.py) | Grades saved answers with the judge model, from the saved chunks and look-up records. It never runs DeployDesk again, and never runs a look-up. The prompt loop's `judge.py` calls it. |

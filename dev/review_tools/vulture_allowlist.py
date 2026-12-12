@@ -70,3 +70,29 @@ new_answer_window_chunks
 wanted_chunks_that_left
 # why: Tests get the chunks exactly as the loader cuts them so they can check the saved summaries.
 load_corpus_chunks
+# why: answer.py reads repair_reason from the generated reply for the check event.
+repair_reason
+# why: answer.py reads the first failed look-up's reason when it hands off the question.
+first_look_up_failure_reason
+# why: The steps in answer.py read step_events from the graph state to report progress.
+step_events
+# why: test_demo_record.py reads recording_path from the run log to check which file was saved.
+recording_path
+# why: site/js/search.js reads each chunk's place in the search by meaning.
+place_by_meaning
+# why: site/js/search.js reads each chunk's place in the search by words.
+place_by_words
+# why: site/js/reply.js reads whether the draft calls for a handoff.
+needs_handoff
+# why: site/js/panels.js reads the reason for a handoff when it shows the check result.
+handoff_reason
+# why: test_step_events.py reads sequence to check that events arrive in order without gaps.
+sequence
+# why: site/js/run.js reads step_pass as "pass" to match each step's start and finish.
+step_pass
+# why: StepEvents reads the storyboard's nodes to find the step to show.
+nodes
+# why: StepEvents reads the storyboard's routes to find the arrow to show.
+routes
+# why: dev/demo-design/tools/upload.py calls compare_demo_data. Vulture skips that folder.
+compare_demo_data

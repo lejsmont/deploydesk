@@ -292,6 +292,13 @@ def configured_limits(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(f"{setting}_CEILING", "12")
 
 
+def test_export_names_both_settings_when_live_check_accepts_excess(tmp_path: Path, recordings: Path, monkeypatch) -> None:
+    """The site must only promise a ceiling that DeployDesk enforces."""
+    monkeypatch.setattr(demo_data, "_require_answer_limit", lambda *args: None)
+    with pytest.raises(DemoDataError, match=r"\bMAX_LOOK_UPS\b.*\bMAX_LOOK_UPS_CEILING\b"):
+        export_demo_data(tmp_path, recordings_dir=recordings)
+
+
 def test_export_writes_the_codes_limits(tmp_path: Path, recordings: Path) -> None:
     """Keep the limits' order, number types and exact ceiling errors in the export."""
 

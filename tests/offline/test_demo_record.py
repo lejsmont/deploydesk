@@ -611,6 +611,30 @@ def test_invalid_run_log_prevents_an_unconfirmed_repeat(
     assert log_path.read_text(encoding="utf-8") == _ERROR_MESSAGE
 
 
+def test_recording_write_failure_removes_file_and_logs_cost(checkout: _Checkout, monkeypatch) -> None:
+    """A partial recording must disappear even though the model calls cost money."""
+    recording = checkout.path / _RECORDING
+    original_open = Path.open
+
+    def open_file(path, *args, **kwargs):
+        stream = original_open(path, *args, **kwargs)
+        if path == recording:
+            def fail_write(text):
+                assert recording.exists()
+                raise OSError("disk full")
+
+            stream.write = fail_write
+        return stream
+
+    monkeypatch.setattr(Path, "open", open_file)
+    assert main([]) == 1
+    assert not recording.exists()
+    [row] = checkout.rows()
+    assert row["outcome"] == "did_not_finish"
+    assert row["error_type"] == "OSError"
+    assert row["cost_usd"] == pytest.approx(0.000508)
+
+
 def test_run_log_write_failure_keeps_the_finished_recording(
     checkout: _Checkout, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:

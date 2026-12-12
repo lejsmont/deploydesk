@@ -4374,3 +4374,127 @@ a file still comes with one.
 
 A search can bring a visitor to any page first. So a page can't count on the home page to explain
 something, such as that the company is fictional.
+
+## 2026-12-12 — The hosting check repeats a request that gets no reply
+
+This closes the problem in the entry "Taking the login off also took away the redirect to HTTPS", above.
+By then, files had failed to load in 4 of the check's 8 runs on the open site. The check now sends a
+request again when no reply arrives, at most twice more. It prints how many it sent again. A reply that
+arrives is never asked for twice, even a wrong one. Otherwise a repeat could hide a fault that comes and
+goes. On its first run on the open site, the check sent 1 request again, and all 88 checks passed.
+
+## 2026-12-12 — What sending the step events showed about the loop
+
+The demo site plays back each step of a question, so DeployDesk now reports each step as it happens. To
+name the steps, every node and route of the loop's code was set beside the picture in the README.
+The entries from 2026-11-22 on give each finding. Together:
+
+- **The code and the picture differ.** The graph has 9 nodes, and the picture has 11 steps. One node,
+  `validate`, sometimes only finished a decision that an earlier step had made.
+- **The search threw away what explains it.** It worked out each chunk's place by meaning and by words,
+  then dropped both.
+- **An empty search still asked for drafts.** In the test on an empty index, DeployDesk searched 3 times
+  and asked for 3 drafts before it declined. The first search had already made the decline certain. The
+  design work had noticed it on 2026-11-14.
+- **A second search found nothing new.** The page about "Check the result" showed this one. The search
+  used the same words on the same index. In all 9 saved traces that searched twice, it found the same
+  chunks.
+
+Reporting the steps changed no answer. Each of the frozen 53 eval questions gave the same answer and trace
+with a listener and without one. The fixes came afterwards, each as a change of its own.
+
+Lesson: writing down what each step does, for someone who can't read the code, finds work that the loop
+does for nothing. The tests had passed with all four in place.
+
+## 2026-12-12 — What the recordings showed on 30 policy documents
+
+The site shows 11 recorded questions. Recording them took 25 runs, and 16 of those cost money. The run
+log, `dev/demo-site/recording-runs.jsonl`, puts their cost at $0.354323 together.
+
+- **An archived policy can rank first.** For the refund question, search ranked the archived 2024 refund
+  chunk 1st of 32. DeployDesk moved it to 30th, behind the current policy.
+- **A real model replied in a way that no test had tried.** Answer review failed in the first two
+  recordings of `oos_soc2`, so each draft went out without it. To find out why, the same request was
+  sent three more times. In 2 of the 3 replies, the answer-review model put its JSON inside a code
+  fence. The code rejected both.
+- **A reason can be right and its result wrong.** Answer review said that the handoff in `oos_soc2`'s
+  draft was right, then gave "not enough evidence". DeployDesk declined the draft that it had just
+  agreed with.
+- **A recording goes out of date with the code.** The first 7 questions were each recorded twice,
+  because the first runs left out values that the pages need. Later, 3 questions were recorded again
+  after a fix changed their path.
+
+Lesson: record one real run of each path before building a page on it.
+
+## 2026-12-12 — What each check of the site's pages found
+
+| Check | Covered | Found |
+| --- | --- | --- |
+| Statement check: each sentence against the code and the data | 1,048 statements on 14 pages | 107 didn't hold. 55 were changed, and the person kept 52 |
+| Reader test: `claude-haiku-5-5` answers 5 questions from the page alone | 12 pages | 59 of 60 answers were right on the first run. The last was right after one sentence changed |
+| Review of the whole site by two models, before the login came off | 17 pages and their data | 39 findings. 22 were fixed, and the person declined 17 |
+| The person's proofread of each page | Every page, as it was built | Wording that names nobody, such as "a person" where the page should name a role. A test now catches that phrase |
+
+- **A statement check holds for one day.** The site review still found 22 things to fix, some of them on
+  pages that had passed their own check. Some sentences had been true until the code changed.
+- **A kept sentence can still be wrong.** On 2026-11-29 the person kept a sentence on "Hand off":
+  that a question which only asks about a change gets no ticket request. On 2026-12-12 both models
+  found it again, and it was fixed.
+- **The reader test found least.** A smaller model could answer nearly every question. It can't say
+  whether a person who is new to DeployDesk would follow the page.
+- **Pages found faults in the code.** The deep dives and "Limits and cost" led to 10 code fixes, and the
+  person's proofread to 1 more. Explaining a step to a visitor shows what the step does badly.
+
+The person's read of the whole site goes on. Its findings go in the next milestone's entry.
+
+## 2026-12-12 — What opening the site changed in how a page goes up
+
+- **An upload is now a publication.** Anyone can read it at once. So `make demo-upload` takes only a
+  clean commit, and `make demo-serve` shows a page first, on one computer.
+- **No private address is left for a draft page.** Each upload switches off the Worker's `workers.dev`
+  address and its previews. The ring that builds live mode decides how to show an unreviewed page.
+- **Every upload needs the hosting check after it.** `make demo-hosting-check OPEN=1` reads each file
+  as a visitor does. It found the missing redirect to HTTPS, which no check of the files on disk could see.
+- **A search can bring a visitor to any page.** So Policies and Account records each say
+  that the company is fictional.
+
+## 2026-12-12 — Process retro for this ring
+
+Context: the close sorted this ring's misses by who missed them, as step 5 of `AGENTS.md`'s loop asks.
+
+Implementer misses, which a review, a check or the person caught:
+
+- **Sentences that say more than the code does.** The statement checks changed 55. The same class led
+  last ring's retro. `write-for-readers.md` already says "Claim only what was checked", so no new rule.
+- **The first 7 recordings left out the trace and the look-up records.** Each was made again. A test now
+  checks that the recording format has every field that `step-events.toml` needs.
+- **A fix changed what the guide said would stay the same.** The fix of 2026-12-07 added a line to 3
+  prompt files, as agreed, and the history file records each. The milestone guide still said, in 3
+  places, that only one prompt file would change. The close found it.
+- **One recording carried another model's prices.** From 2026-12-06 the page "Limits and cost" showed
+  the two prices as a real difference. The mistake was found on 2026-12-11, and the question recorded
+  again.
+- **A wrong reason for a decision.** The records gave a reason for keeping search engines away from the
+  site. The person corrected it, and decided on 2026-12-12 to let them in.
+
+Reviewer misses:
+
+- **A check that passed without reading the file.** `make diagrams` skipped new files, so 2 ADRs passed
+  with broken diagrams. It now reads them.
+- **A check that passed from its cache.** ruff hid 3 lint errors for 10 days, until a push ran CI.
+  `make lint` now runs without the cache.
+
+False alarms: the person kept 52 of the 107 statements that the checks marked, and declined 17 of the
+site review's 39 findings. Many were true, but about a rare case that a page may leave out.
+
+Added, with the person's approval:
+
+- **One list of what `make demo-site-check` checks on each page, not two.** Its row in
+  `docs/reference.md` held about 1,700 words, and repeated test options 19 to 27 in `docs/running.md`.
+  One change had updated only one of them. The row is now a short summary with links.
+- **A statement check says what a visitor would get wrong.** A finding that can't say it goes in a
+  second list in the same record. Claude Code reads that list, and brings the person only what matters.
+  This starts with the next milestone. "Carried to later rings" in this milestone's guide holds it.
+
+Lesson: this ring's misses were checks that looked at too little, more than checks that didn't exist.
+When a check passes, ask which files it read and when.

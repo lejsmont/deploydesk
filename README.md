@@ -423,13 +423,14 @@ flowchart LR
   facts of a record that a look-up didn't find.
 - **Write a draft.** The answer model writes an answer from the question and the evidence. In
   the draft, it can say that a person must answer.
-- **Check the result.** Code, not a model, checks the draft. Every source that the draft cites
-  must be one that DeployDesk found. A draft that doesn't hand off must cite at least one. If
-  the model's output is unreadable, its citations fail, or an account fact doesn't match the
-  record, the check asks for a repair and gives the reason, while the draft has one left. By default, a draft gets up to two repairs, and each
-  revision is a draft too. If a reply was cut off and the draft has a repair left, the check asks
-  again with a larger limit and no reason. That takes the place of a repair, at most once for each
-  question. Repairs don't count toward the look-up limit.
+- **Check the result.** Code, not a model, checks the draft. Every source that the draft cites must
+  be one that DeployDesk found. A draft that doesn't hand off must cite at least one. If the model's
+  output is unreadable, its citations fail, or an account fact doesn't match the record, the check
+  asks for a repair. It gives the reason, and asks only while the draft has a repair left. By
+  default, a draft gets up to two repairs, and each revision is a draft too. If a reply was cut off
+  and the draft has a repair left, the check asks again with a larger limit and no reason. That
+  takes the place of a repair, at most once for each question. Repairs don't count toward the
+  look-up limit.
 - **Review, if switched on.** A second model reads every checked draft, including one that hands
   off. It can accept the draft or ask for a revision, which goes back to drafting. By default, a
   question gets at most one revision. If it finds

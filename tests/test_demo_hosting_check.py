@@ -158,6 +158,7 @@ def test_hosting_good_replies_keep_credentials_off_arguments_and_output(
         "Content-Type: passed.",
         "Content-Encoding: zstd.",
         "",
+        "Requests sent again: 0.",
         "Checks failed: 0.",
     ]
     assert [call.args[0][-1] for call in process.call_args_list] == [
@@ -264,13 +265,71 @@ def test_hosting_head_without_encoding_uses_get_headers(setup_check, capsys):
     assert "Content-Encoding: br." in capsys.readouterr().out
 
 
+def _file_attempts(setup_check, *attempts):
+    _, process, replies = setup_check
+    process.side_effect = [
+        *(subprocess.CompletedProcess([], 0, reply, "") for reply in replies[:-1]),
+        *attempts,
+    ]
+    return process
+
+
+@pytest.mark.parametrize("lost", [
+    subprocess.CompletedProcess([], 7, "", "private-error"),
+    subprocess.TimeoutExpired("curl", 35),
+])
+def test_hosting_lost_connection_then_good_reply_passes(setup_check, capsys, lost):
+    """A brief outage should not hide a good file."""
+    process = _file_attempts(setup_check, lost, subprocess.CompletedProcess([], 0, GOOD, ""))
+    assert hosting.main() == 0
+    assert process.call_args_list[-2] == process.call_args_list[-1]
+    output = capsys.readouterr().out
+    assert output.splitlines()[-2:] == ["Requests sent again: 1.", "Checks failed: 0."]
+    assert DOMAIN not in output
+
+
+def test_hosting_three_lost_connections_fail(setup_check, capsys):
+    """Stop after the third attempt and keep the original failure line."""
+    lost = subprocess.CompletedProcess([], 28, "", "private-error")
+    process = _file_attempts(setup_check, lost, lost, lost)
+    assert hosting.main() == 1
+    assert process.call_count == 7
+    output = capsys.readouterr().out
+    assert "File request: FAILED." in output.splitlines()
+    assert output.splitlines()[-2:] == ["Requests sent again: 2.", "Checks failed: 1."]
+
+
+@pytest.mark.parametrize("reply", ["HTTP/2 503\n\n", "not HTTP", subprocess.TimeoutExpired("curl", 35, output=b"HTTP/2 503")])
+def test_hosting_wrong_reply_fails_without_retry(setup_check, capsys, reply):
+    """Even a timeout after headers arrived must not give the site a second chance."""
+    result = subprocess.CompletedProcess([], 0, reply, "") if isinstance(reply, str) else reply
+    process = _file_attempts(setup_check, result)
+    assert hosting.main() == 1
+    assert process.call_count == 5
+    assert "Requests sent again: 0." in capsys.readouterr().out
+
+
+def test_hosting_repeated_request_keeps_token_on_stdin(setup_check, capsys):
+    """Both attempts must keep the service token out of arguments, environment and output."""
+    process = _file_attempts(
+        setup_check, subprocess.CompletedProcess([], 7, "", ""), subprocess.CompletedProcess([], 0, GOOD, ""),
+    )
+    assert hosting.main() == 0
+    assert process.call_count == 6
+    output = str(capsys.readouterr())
+    for call in process.call_args_list[-2:]:
+        assert call.kwargs["input"] == "CF-Access-Client-Id: private-client-id\nCF-Access-Client-Secret: private-secret\n"
+        for value in ("private-client-id", "private-secret"):
+            assert value not in str(call.args) + str(call.kwargs["env"]) + output
+
+
 @pytest.mark.parametrize("failure", [OSError("private-secret"), subprocess.TimeoutExpired("curl private-secret", 35)])
 def test_hosting_process_failure_runs_remaining_checks(setup_check, capsys, failure):
     """A request failure stays private and does not skip later files or redirects."""
     _, process, replies = setup_check
-    process.side_effect = [failure, *(subprocess.CompletedProcess([], 0, reply, "") for reply in replies[1:])]
+    process.side_effect = [failure] * 3 + [subprocess.CompletedProcess([], 0, reply, "") for reply in replies[1:]]
     assert hosting.main() == 1
-    assert process.call_count == 5
+    assert process.call_count == 7
     output = str(capsys.readouterr())
     assert "private-secret" not in output and "Checks failed: 1." in output
 

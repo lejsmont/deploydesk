@@ -1125,11 +1125,11 @@ question set, and new questions that have no answer key.
 | [19. Play the demo site's home page, and measure it](#test-option-19--play-the-demo-sites-home-page-and-measure-it) | That the home page plays each recorded question through the loop. And how smooth and how large the page is | No |
 | [20. Check an answer against the demo site's policies and account records](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records) | That each link from the home page lands on the chunk or the account record it names. And that both pages show what the site's data files hold | No |
 | [21. Check the demo site's deep dive against its recording](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) | That the deep dive "Search the policies" shows the chunks' places, the chunks handed over and the answer's marks as its recorded question holds them | No |
-| [22. Check three more deep dives against their recordings](#test-option-22--check-three-more-deep-dives-against-their-recordings) | That the deep dives "Read the question", "Plan the next step" and "Look up the account" show each recorded question's arrows, ticket request, look-up and account record as its recording holds them | No |
-| [23. Check the deep dives about a draft against their recordings](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings) | That the deep dives "Write a draft", "Check the result" and "Review, if switched on" show each recorded question's chunks, draft, verdicts and answer review as its recording holds them | No |
-| [24. Check the deep dives about a question's end against their recordings](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings) | That the deep dives "Answer, or a handoff that the draft wrote", "Decline" and "Hand off" show each recorded question's last arrow, draft, decline reason, ticket request and reply as its recording holds them | No |
-| [25. Check the prompt loop's deep dive against the history file](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file) | That the prompt loop's deep dive shows the figures that the history file holds. In Chrome: the page fits the screen with every table open; the links in its main region lead to places that exist and show; its loop's controls change which station is on show, and no word; and every explanation shows when JavaScript is off | No |
-| [26. Check the page "How DeployDesk is tested" against its reports](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports) | That each figure on the page "How DeployDesk is tested" is on the line of the dated record it names. In Chrome: the page fits the screen with every table open; its links lead to places that exist and show; and its script writes only today's count of policy documents | No |
+| [22. Check three more deep dives against their recordings](#test-option-22--check-three-more-deep-dives-against-their-recordings) | That three deep dives show each recorded question's arrows, ticket request, look-up and account record as its recording holds them. They are "Read the question", "Plan the next step" and "Look up the account" | No |
+| [23. Check the deep dives about a draft against their recordings](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings) | That three deep dives show each recorded question's chunks, draft, verdicts and answer review as its recording holds them. They are "Write a draft", "Check the result" and "Review, if switched on" | No |
+| [24. Check the deep dives about a question's end against their recordings](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings) | That three deep dives show each recorded question's last arrow, draft, decline reason, ticket request and reply as its recording holds them. They are "Answer, or a handoff that the draft wrote", "Decline" and "Hand off" | No |
+| [25. Check the prompt loop's deep dive against the history file](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file) | That the prompt loop's deep dive shows the figures that the history file holds. In Chrome, that the page fits the screen with every table open. That the links in its main region lead to places that exist and show. That its loop's controls change which station is on show, and no word. And that every explanation shows when JavaScript is off | No |
+| [26. Check the page "How DeployDesk is tested" against its reports](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports) | That each figure on the page "How DeployDesk is tested" is on the line of the dated record it names. In Chrome, that the page fits the screen with every table open. That its links lead to places that exist and show. And that its script writes only today's count of policy documents | No |
 | [27. Check the page "Limits and cost" against the limits and the recordings](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings) | That the page "Limits and cost" shows each limit that `site/data/limits.json` holds, or the number worked out from it. And that each recorded question's model calls and prices are those its recording holds, and its time and cost those worked out from it | No |
 
 ---
@@ -1215,19 +1215,19 @@ It runs these steps in order, and stops at the first that fails:
    [test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)
    and
    [test option 24](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings)
-   describe. Next, it opens every table on the prompt loop's deep dive, presses the controls of
-   its loop, loads the page with JavaScript off and follows that page's links, as
+   describe. Next, it opens every table on the prompt loop's deep dive, and presses the controls
+   of its loop. It loads that page with JavaScript off, and follows its links, as
    [test option 25](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file)
    describes. Next, it opens every table on the page "How DeployDesk is tested", and follows that
    page's links, as
    [test option 26](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports)
-   describes. Next, it sets the width of the picture on the page "How DeployDesk is built" to the
-   width where the picture changes form, and to half a pixel either side of it. There each sign
-   must have a width, at most 40 px less than 10 px further into the same form, and the picture
-   must show one head for each arrow. Last, it compares the page "Limits and cost" with
-   `site/data/limits.json`, with the list of recordings in `site/data/manifest.json` and with
-   every recording. It also measures the line in that page's first picture, and the loops in its
-   second. Then it follows the page's links, as
+   describes. Next, it checks the picture on the page "How DeployDesk is built" at three
+   widths. They are the width where the picture changes form, and half a pixel either side of it.
+   At each, the picture must show one head for each arrow, and each sign must have a width. That
+   width may be at most 40 px less than the sign's width 10 px further into the same form. Last, it
+   compares the page "Limits and cost" with `site/data/limits.json`, with the list of recordings in
+   `site/data/manifest.json` and with every recording. It also measures the line in that page's first
+   picture, and the loops in its second. Then it follows the page's links, as
    [test option 27](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings)
    describes.
 
@@ -1237,9 +1237,10 @@ each page and width. Each has `Rows the menu takes: 2. At most: 2.` at its end. 
 line `Pages whose menu was measured: <n>. Widths for each page: 2.` sums them up. The home page's
 lines come next, and each starts with `Home —`. After them come the lines of the Policies page
 and the Account records page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
-which test option 21 lists, and the lines of nine more deep dives, which test options 22, 23 and
-24 list. The lines of the prompt loop's deep dive come after those, and test option 25 lists them.
-The lines of the page "How DeployDesk is tested" come after those, and test option 26 lists them.
+which test option 21 lists. The lines of nine more deep dives follow, and test options 22, 23 and
+24 list them. The lines of the prompt loop's deep dive come after those, and test option 25 lists
+them. The lines of the page "How DeployDesk is tested" come after those, and test option 26 lists
+them.
 Then comes `How DeployDesk is built — The picture as it changes form: passed. Signs: 8. Switch:
 884 px.`, where the switch is 884 px at the default text size.
 The lines of the page "Limits and cost" come after it, and test option 27 lists them.
@@ -2847,6 +2848,10 @@ and differs in two ways:
   site. `<account>` is the name your account uses in such addresses. With Access off, this address
   would be a second copy of the site.
 
+When no reply arrives, either check sends the same request again, at most twice more. So one lost
+connection doesn't fail the run. The check never repeats a request that got a reply, even a wrong
+one.
+
 Neither check prints an address or a secret, so the output can go in a record.
 
 **What costs money:** the domain, yearly. Cloudflare's registrar shows its price before you buy.
@@ -3056,8 +3061,9 @@ account's own Access setting, from step 5, then covers this Worker again. Do ste
 
 The checks in steps 10 and 11 report their results the same way:
 
-- **Success:** one block for each check, then `Checks failed: 0.` In each block, `<site>` stands
-  for the domain. A `www` block, and a file's block, look like this:
+- **Success:** one block for each check, then the last two lines. `Requests sent again: <n>.` says
+  0 when every request got a reply on the first try. The other line is `Checks failed: 0.` In each
+  block, `<site>` stands for the domain. A `www` block, and a file's block, look like this:
 
   ```text
   Check: https://www.<site>/css/base.css.
@@ -3098,9 +3104,9 @@ The checks in steps 10 and 11 report their results the same way:
     - Check that `workers_dev` is `false` in `wrangler.json`, and do step 7 again.
     - Cloudflare's docs don't say what a switched-off address returns. The check needs 404, which
       Cloudflare returns for a Worker that doesn't exist.
-  - `workers.dev request: FAILED.`: curl failed, or the check couldn't read the reply. So the check
-    can't tell whether that address serves the site. A wrong name in `DEMO_WORKERS_DEV_URL` can cause
-    this. Check step 11, and your connection.
+  - `workers.dev request: FAILED.`: no reply arrived in 3 tries, a reply broke off, or the check
+    couldn't read its headers. So the check can't tell whether that address serves the site. A wrong
+    name in `DEMO_WORKERS_DEV_URL` can cause this. Check step 11, and your connection.
   - `Cache-Control: FAILED.`, `Content-Security-Policy: FAILED.` or
     `X-Content-Type-Options: FAILED.`: Cloudflare didn't send what `site/_headers` sets for that
     file.
@@ -3108,8 +3114,8 @@ The checks in steps 10 and 11 report their results the same way:
     may still hold an older upload, whose files sent `noindex`. Do step 7 again.
   - `Content-Type: FAILED.`: the file came back with another type than `site/_headers` sets for
     it or, where it sets none, than its extension needs.
-  - A line that ends `request: FAILED.`, such as `File request: FAILED.`: curl failed, took too
-    long, or got headers the check couldn't read.
+  - `File request: FAILED.`, or another line that ends `request: FAILED.`: no reply arrived in 3
+    tries. The line also shows when a reply broke off, or the check couldn't read its headers.
     - If other files passed, run the check again. When the same line fails on another file each time,
       your own connection is dropping requests.
     - If every request fails, check the address in `.env`, and your connection.
@@ -3440,8 +3446,8 @@ don't need an API key, Docker or a search index. Nothing here calls a model.
      changes it, if one does.
 
    It stops, and writes nothing, unless every recording has today's data version and names only
-   chunks that exist. Read the reason printed before Make's `Error 2`. A recording with another
-   data version must be made again, as in test option 17.
+   chunks that exist. Read the reason printed before Make's `Error 2`. If a recording has
+   another data version, record its question again, as in test option 17.
 
 3. Check the files. `make check` compares them with a fresh export, byte for byte, and fails on any
    file that differs, is missing or is extra.
@@ -3525,7 +3531,7 @@ prints the home page's own lines. Each starts with `Home —`:
   played stopped the play, and left the speed as it was. When an earlier choice's recording
   arrived after a later choice's, the page still showed the later one.
 - `<question>, arrows lit`: the question played to its end at the fastest speed. It lit the
-  arrows that its recording lists, in order, and nothing on the page moved out of place, apart
+  arrows that its recording lists, in order. Nothing on the page moved out of place, apart
   from the parts below the answer, when it showed. Before the play, the check makes the window
   as tall as the page, because Chrome reports a move only for what is on screen. The checks for
   each page, above, do the same before they play. The answer's words and its sources took no
@@ -3558,9 +3564,9 @@ prints the home page's own lines. Each starts with `Home —`:
   counts: `Lines: <n>. Steps that showed their tag: <n>. Steps whose tag was left out: <n>`.
 - `<question>, Back`: before the first step, Back did nothing. Pressed while the question played,
   it paused it. Then the check pressed Continue to step 4, or to the last step of a shorter
-  question, and pressed Back. The page showed what a fresh visit to the address of the step
-  before shows: the steps, the arrows, the caption, the step panel, the answer, the progress bar,
-  the count and the address.
+  question, and pressed Back. The page then matched a fresh visit to the address of the
+  step before. The check compares the steps, the arrows, the caption, the step panel, the answer,
+  the progress bar, the count and the address.
 - `<question>, deep dive and back`: the check opened the deep dive of the step on screen, and
   followed its back link. The link returned to the same question at the same step. When the site
   holds that deep dive, the check opens it, and the line ends with `Deep dive opened:` and its
@@ -3577,9 +3583,9 @@ security policy blocks, and names it. The lines printed after these are for the 
 the Account records page, and test option 20 lists them. Next come the lines of the deep dive
 "Search the policies", which test option 21 lists. Then come the lines of nine more deep dives,
 and test options 22, 23 and 24 list them. Then come the lines of the prompt loop's deep dive,
-which test option 25 lists. The last lines are for the page "How DeployDesk is tested", which
-test option 26 lists, one line for the page "How DeployDesk is built", and the lines of the page
-"Limits and cost", which test option 27 lists.
+which test option 25 lists. After those come the lines of the page "How DeployDesk is tested",
+which test option 26 lists. One line for the page "How DeployDesk is built" follows. The last lines
+are those of the page "Limits and cost", which test option 27 lists.
 
 **Success:** the only lines that say `FAILED` say `FAILED as expected`.
 
@@ -3757,8 +3763,8 @@ deep dive's link **Back to the same question and step** returns to that step.
 make demo-site-check
 ```
 
-First, the deep dive's check must fail twice on the site's own page. The page is given a
-recording, an answer key and a count of chunks that differ from the site's data files. Then a
+First, the deep dive's check must fail twice on the site's own page. The check gives the
+page a recording, an answer key and a count of chunks that differ from the site's data files. Then a
 script keeps two of the board's tiles out of order. Each of those two lines says
 `failed as expected`, then lists what the check found.
 
@@ -3775,8 +3781,8 @@ After the lines of the Policies page and the Account records page, the command p
     order, each under its name;
   - the marks on the board's last view and on the cards are the chunks the answer cites, and the
     chunk the answer key expects;
-  - the table under the board, the question, the count of chunks in the search index and the
-    facts under **This recording** are those of the data files.
+  - the table under the board and the question are those of the data files;
+  - so are the count of chunks in the search index, and the facts under **This recording**.
 - `Search the policies — Accessibility on the board's last view, <mode>`: axe-core's
   accessibility checks ran on the board's last view, in that mode. That view has colours that
   the first view lacks.
@@ -3805,7 +3811,7 @@ opens this page too, and
 
 ## Test option 22 — Check three more deep dives against their recordings
 
-Three more deep dives are built, each for a step that runs before any search or model call:
+The site has three more deep dives, each for a step that runs before any search or model call:
 
 - "Read the question", at `/steps/read/`;
 - "Plan the next step", at `/steps/plan/`;
@@ -3853,14 +3859,14 @@ deep dive's link **Back to the same question and step** returns to that step.
 make demo-site-check
 ```
 
-First, the check must fail on each of the three pages. Each page is given recordings that differ
-from the site's data files: another question, other arrows, another ticket request, another
-account record and another outcome for a failed look-up. Each of those lines says
-`failed as expected`, then lists what the check found. Three more lines prove the checks of a
-link to the Account records page, of a link to the Policies page and of the back link the same
-way. One more proves the check of the look-up words. Its planted page marks "plan" wherever those
-letters stand, so the check must refuse two of its marks: the one in "plans" and the one in
-"airplanes".
+First, the check must fail on each of the three pages. The check gives each page recordings that
+differ from the site's data files. They hold another question, other arrows, another ticket
+request, another account record, and another outcome for a failed look-up. Each of those lines says
+`failed as expected`, then lists what the check found. Three more lines prove the checks of three
+links the same way. They are the link to the Account records page, the link to the Policies page,
+and the back link. One more proves the check of the look-up words. Its planted page marks "plan"
+wherever those letters stand. The check must refuse two of the marks: the one in "plans" and the
+one in "airplanes".
 
 After the lines of the deep dive "Search the policies", the command prints these for each of the
 three pages. Each line starts with the page's name. The command takes the deep dives in the order
@@ -3912,8 +3918,8 @@ security policy blocks, and names it.
   leaves out the second part, because that step has nothing made ready before a question arrives.
 - Every picture has a text alternative, or is marked as one that a screen reader skips.
 - No page names code or a file, and each keeps its scripts and styles in files of their own.
-- Each example sentence on "Read the question" is read by DeployDesk's own code, which must make
-  of it what the page says. The page's lists of words are the lists in that code.
+- DeployDesk's own code reads each example sentence on "Read the question", and must make of it
+  what the page says. The page's lists of words are the lists in that code.
 - On "Plan the next step", the words that make a question need a look-up are the code's. The
   page draws as many slots for look-ups as the code allows by default.
 - The steps that a page names on a path are the design's, as the home page's steps are.
@@ -3926,7 +3932,7 @@ security policy blocks, and names it.
 
 ## Test option 23 — Check the deep dives about a draft against their recordings
 
-Three more deep dives are built, for the steps where a language model writes and code decides:
+Three more deep dives are for the steps where a language model writes and code decides:
 
 - "Write a draft", at `/steps/draft/`;
 - "Check the result", at `/steps/check/`;
@@ -3979,8 +3985,8 @@ describes that page.
 make demo-site-check
 ```
 
-First, the check must fail on each of the three pages. Each page is given recordings that differ
-from the site's data files:
+First, the check must fail on each of the three pages. The check gives each page recordings that
+differ from the site's data files:
 
 - the first two chunks found change places;
 - a draft loses a citation, or gains one when it cites none, and makes the other choice about a
@@ -4050,20 +4056,20 @@ security policy blocks, and names it.
   for.
 - Each worked example keeps the time of the recording that its sentences were checked
   against. Test option 22 describes that attribute, `data-words-for`.
-- No page or script under `site/` holds the words "a person" or "piece of a word". The data
-  files are left out. A page names who it means, and it gives the reason for a limit in tokens
+- No page or script under `site/` holds the words "a person" or "piece of a word". The test leaves
+  the data files out. A page names who it means, and it gives the reason for a limit in tokens
   without explaining a token.
 
-The figures of answer review's measured result, on "Review, if switched on", come from the
-sections "Quality, latency, and cost", "Frozen case changes", "Fresh reviewer effect inside one
-request" and "Acceptance decision" of the answer review comparison's report in `evals/reports/`.
+The figures of answer review's measured result, on "Review, if switched on", come from the answer
+review comparison's report in `evals/reports/`. They are in its sections "Quality, latency, and
+cost", "Frozen case changes", "Fresh reviewer effect inside one request" and "Acceptance decision".
 No test reads them, so check them against those sections when the page's words change.
 
 ---
 
 ## Test option 24 — Check the deep dives about a question's end against their recordings
 
-The last three deep dives are built, for the steps that end a question:
+The last three deep dives are for the steps that end a question:
 
 - "Answer, or a handoff that the draft wrote", at `/steps/answer/`;
 - "Decline", at `/steps/decline/`;
@@ -4103,7 +4109,7 @@ recording was made. On "Decline", it names the answer-review model too.
 On "Hand off", a picture tagged **Illustration** follows the worked example. It shows what a
 billing specialist can do with a ticket request. A ticket request is a request to create a
 ticket, saved until a billing specialist decides. That decision comes after the recording, so the
-picture is drawn.
+picture is an illustration.
 
 - **If a page says its data "could not load":** it couldn't read a file in `site/data/`. Check
   that you opened the page at the server's address.
@@ -4115,8 +4121,8 @@ picture is drawn.
 make demo-site-check
 ```
 
-First, the check must fail on each of the three pages. Each page is given data that differs from
-the site's data files:
+First, the check must fail on each of the three pages. The check gives each page data that
+differs from the site's data files:
 
 - the last arrow becomes another arrow that the page has words for;
 - the first two chunks found change places;
@@ -4197,7 +4203,7 @@ security policy blocks, and names it.
 
 ## Test option 25 — Check the prompt loop's deep dive against the history file
 
-The prompt loop's deep dive is built, at `/prompt-loop/`. The menu on every page leads to it. The
+The prompt loop's deep dive is at `/prompt-loop/`. The menu on every page leads to it. The
 prompt loop is the process that may edit only DeployDesk's prompt files: the four prompts that
 its language models read. A prompt edit is one exact change to one of those files.
 
@@ -4213,8 +4219,8 @@ The page's third part has two sections:
 The page's last part shows five things that can go wrong with a prompt edit, in general. It
 shows none of this project's runs.
 
-Before a prompt edit is kept or rejected, a **retest** asks DeployDesk the same questions without
-it and with it. A retest asks three groups of questions:
+Before a person keeps or rejects a prompt edit, a **retest** asks DeployDesk the same questions
+without it and with it. A retest asks three groups of questions:
 
 - the **target questions**, which the prompt edit aims to fix;
 - the **held-out questions**, which the proposer model never sees. The proposer model is the
@@ -4224,8 +4230,8 @@ it and with it. A retest asks three groups of questions:
 The page differs from the other deep dives in two ways:
 
 - **No script fills it.** Its figures are written in `site/prompt-loop/index.html` itself. Its one
-  script, `site/js/prompt-loop.js`, runs the loop's picture: it lights the line from station to
-  station, shows that station's explanation in the box, and writes no word. With JavaScript off,
+  script, `site/js/prompt-loop.js`, runs the loop's picture. It lights the line from station to
+  station, shows each station's explanation in the box, and writes no word. With JavaScript off,
   the page shows the same words and the whole picture, without the picture's three controls.
   Every explanation then shows, one under another.
 - **Its figures come from the history file,** `prompt_loop/data/history.jsonl`, which records
@@ -4274,15 +4280,15 @@ make demo-site-check
 First, each check must fail on a page made to fail it:
 
 - the page fits the screen until its table is opened;
-- it links to a place it doesn't have, to a place that its menu covers, to a place that doesn't
-  show, and to a page that the site doesn't have;
+- it links to a place it doesn't have, and to a page that the site doesn't have;
+- it links to a place that its menu covers, and to a place that doesn't show;
 - two stations of its loop carry each other's numbers;
 - two of its explanations show at once, and the third never shows;
 - without a script, its controls show, and one station's link names no explanation;
 - one of its blocks moves when the page loads;
 - a script rewrites a block that is marked as a figure;
-- a page has no table to open, or no loop. The page with no loop is tried with JavaScript on and
-  off.
+- a page has no table to open, or no loop. The check tries the page with no loop both with
+  JavaScript and without it.
 
 Each of those lines says `failed as expected`, then lists what the check found.
 
@@ -4291,8 +4297,8 @@ The command opens the page with every other page of the site, as
 `prompt-loop/index.html`. After the lines of the other deep dives, it prints these eight. Each
 starts with `The prompt loop —`:
 
-- `Every table open, 320 px` and `Every table open, 1440 px`: the check opened every table on the
-  page, and the page still fit the screen. The line ends with the count: `Tables: <n>`.
+- `Every table open, 320 px` and `Every table open, 1440 px`: with every table open, the page
+  still fit the screen. The line ends with the count: `Tables: <n>`.
 - `The loop's controls, 320 px` and `The loop's controls, 1440 px`: the check pressed the three
   controls of the loop's picture, and one station. The box lies under the loop at the first
   width, and beside it at the second.
@@ -4327,15 +4333,15 @@ security policy blocks, and names it.
 
 - Each figure marked with `data-history` is the one that the history file holds. The mark is a
   row's number, a colon and the path to a field, such as
-  `data-history="26:targets.fresh_14.after"`. A count is written as the row holds it, and a cost
-  in dollars, to the cent. A list is written as the count of its items.
+  `data-history="26:targets.fresh_14.after"`. The page shows a count as the row holds it, and a
+  cost in dollars, to the cent. It shows a list as the count of its items.
 - The page marks these figures of `change-0003`'s retest:
   - each target question's and each held-out question's passes, without the prompt edit and with
     it;
   - the passes of the frozen 53 eval questions, without it and with it;
   - the verdict and the cost.
 - The page loads one script, `site/js/prompt-loop.js`. That script names none of a list of ways to
-  load a file, write a word or build an element, and sets only the attributes on a short list.
+  load a file, write a word or build an element. It sets only the attributes on a short list.
 - The loop's stations are numbered in order, and each links to its own explanation. The
   explanations follow the loop's order, and carry their stations' numbers. The page marks the
   first explanation, and only it, as the one on show, so the box shows it before the script runs.
@@ -4369,7 +4375,7 @@ Check them against the report when the page's words change.
 
 ## Test option 26 — Check the page "How DeployDesk is tested" against its reports
 
-The page "How DeployDesk is tested" is built, at `/testing/`. The menu on every page leads to it,
+The page "How DeployDesk is tested" is at `/testing/`. The menu on every page leads to it,
 under **Testing**. It shows how DeployDesk's answers are checked, in six parts:
 
 1. why the answers are tested: first whether DeployDesk works, then what each change does;
@@ -4378,8 +4384,8 @@ under **Testing**. It shows how DeployDesk's answers are checked, in six parts:
    one question must do;
 3. the reference run: 3 runs of those questions, kept to compare scores before and after a change;
 4. how the prompt loop's retest uses the same questions, with a link to the prompt loop's deep
-   dive. A prompt edit is one exact change to one of DeployDesk's prompt files. Once a prompt
-   edit is approved, a retest asks DeployDesk the frozen 53 eval questions with it;
+   dive. A prompt edit is one exact change to one of DeployDesk's prompt files. Once a
+   person approves a prompt edit, a retest asks DeployDesk the frozen 53 eval questions with it;
 5. one tradeoff: answer review, the optional step where a second language model reads a draft.
    The part links to the deep dive "Review, if switched on", which shows the measured result;
 6. what none of these checks can show.
@@ -4387,9 +4393,9 @@ under **Testing**. It shows how DeployDesk's answers are checked, in six parts:
 The page differs from the deep dives in two ways:
 
 - **Its figures come from dated records in the repository.** Most are reports in `evals/reports/`.
-  Each picture's tag names the date and the report of its figures, and the answer model when one
-  was used. The answer model is the language model that drafts each answer. A report is named without the ending of
-  its file. It is never a link, because the repository is private.
+  Each picture's tag names the date and the report of its figures, and the answer model when one was
+  used. The answer model is the language model that drafts each answer. The page names a report
+  without the ending of its file. The name is never a link, because the repository is private.
 - **Its script writes one figure.** `site/js/testing.js` writes today's count of policy documents,
   from `site/data/manifest.json`. Every other figure is written in `site/testing/index.html`.
 
@@ -4435,8 +4441,8 @@ The command opens the page with every other page of the site, as
 `testing/index.html`. After the lines of the prompt loop's deep dive, it prints these five. Each
 starts with `How DeployDesk is tested —`:
 
-- `Every table open, 320 px` and `Every table open, 1440 px`: the check opened every table on the
-  page, and the page still fit the screen. The line ends with the count: `Tables: <n>`.
+- `Every table open, 320 px` and `Every table open, 1440 px`: with every table open, the page
+  still fit the screen. The line ends with the count: `Tables: <n>`.
 - `Today's count of policy documents`: each place the page marks for the count showed the count
   that `site/data/manifest.json` holds. The line ends with the count: `Places: <n>`.
 - `Marked figures`: each figure marked `data-report` held the words the page was served with. So
@@ -4658,8 +4664,8 @@ made for:
 - a script changes the page's entries. It takes one out, and gives another the id of no
   recording. It takes one link to the home page away, and gives two links to an entry that must
   have none. It renames a role in a line of prices, and puts the last entry first;
-- on the page served with other prices for its answer-review model, a script hides three right
-  figures, each in another way, and shows a wrong figure beside each;
+- it serves the page a recording with other prices for its answer-review model. A script then hides
+  three right figures, each in another way, and shows a wrong figure beside each;
 - it serves the page's file with a figure in a heading, in a template and in an attribute;
 - a script takes the link to the measured result out;
 - on each of the three pages that link here, a script moves the link from its place, or puts
@@ -4758,7 +4764,7 @@ figure that shows beside it. The one exception is the steps' names in words that
 reader reads, which `Pictures` checks too.
 
 For each page it opens, the check also fails on a console error, a failed request or a file that
-the content security policy blocks, and names it.
+the content security policy blocks. It names the error, the request or the file.
 
 **Success:** the only lines that say `FAILED` say `FAILED as expected`.
 
@@ -4788,8 +4794,8 @@ defaults.
 
 - The page has the same header, menu and footer as every other page, and loads the shared
   stylesheets first.
-- The words of the page's file name no code and no file: no question's id, no setting's name, no
-  file name and no decision record's number. The script writes each setting's name from
+- The words of the page's file name no code and no file. So they hold no question's id, no setting's
+  name, no file name and no decision record's number. The script writes each setting's name from
   `limits.json`, and each question's words from its recording.
 - No page or script under `site/`, apart from its data files, holds the two phrases that test
   option 23 lists.

@@ -29,6 +29,8 @@ CONTENT_TYPES = {
     ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml",
     ".woff2": "font/woff2", "": "text/plain",
 }
+# why: Re-measure how often lost connections recover and how long a full check takes before changing this.
+MAX_TRIES = 3
 TOKEN_NAMES = ("CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET")
 CHECKED_HEADERS = (
     "Cache-Control", "X-Robots-Tag", "Content-Security-Policy", "X-Content-Type-Options",
@@ -112,33 +114,47 @@ def parse_response(raw: str) -> tuple[int, dict[str, str]]:
     return status, headers
 
 
-def request(url: str, token: str = "", *, get: bool = False) -> tuple[int, dict[str, str]]:
-    """Read HEAD headers, or GET headers with the body discarded, without following redirects.
+class _Requests:
+    """Count extra curl calls across all checks in one run."""
 
-    `token` holds header lines passed only on stdin. Raises ValueError on curl failure,
-    timeout, missing curl, or malformed headers. Process errors never reach printed output.
-    """
-    # why: -q ignores local curl settings that could add cookies, logs or redirect following.
-    args = [
-        "curl", "-q", "--silent", "--show-error", "--max-time", "30",
-        "--connect-timeout", "10", "--proto", "=http,https",
-        "-H", "Accept-Encoding: zstd, br, gzip",
-    ]
-    args += ["--dump-header", "-", "--output", os.devnull] if get else ["-I"]
-    if token:
-        args += ["-H", "@-"]
-    args += ["--url", url]
-    # why: curl would inherit the token from this process. Only its stdin may carry the token.
-    environment = {key: os.environ[key] for key in os.environ if key not in TOKEN_NAMES}
-    try:
-        result = subprocess.run(
-            args, input=token, env=environment, capture_output=True, text=True, check=False, timeout=35,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ValueError("Request failed. Check curl and the site's Access settings.") from exc
-    if result.returncode:
+    def __init__(self) -> None:
+        self.sent_again = 0
+
+    def request(self, url: str, token: str = "", *, get: bool = False) -> tuple[int, dict[str, str]]:
+        """Read HEAD headers, or GET headers with the body discarded, without following redirects.
+
+        `token` holds header lines passed only on stdin. Raises ValueError on curl failure,
+        timeout, missing curl, or malformed headers. Process errors never reach printed output.
+        """
+        # why: -q ignores local curl settings that could add cookies, logs or redirect following.
+        args = [
+            "curl", "-q", "--silent", "--show-error", "--max-time", "30",
+            "--connect-timeout", "10", "--proto", "=http,https",
+            "-H", "Accept-Encoding: zstd, br, gzip",
+        ]
+        args += ["--dump-header", "-", "--output", os.devnull] if get else ["-I"]
+        if token:
+            args += ["-H", "@-"]
+        args += ["--url", url]
+        # why: curl would inherit the token from this process. Only its stdin may carry the token.
+        environment = {key: os.environ[key] for key in os.environ if key not in TOKEN_NAMES}
+        for attempt in range(MAX_TRIES):
+            if attempt:
+                self.sent_again += 1
+            try:
+                result = subprocess.run(
+                    args, input=token, env=environment, capture_output=True, text=True, check=False, timeout=35,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                # why: A timeout can follow a reply. Even partial headers rule out another try.
+                if isinstance(exc, subprocess.TimeoutExpired) and exc.stdout:
+                    break
+                continue
+            if not result.returncode:
+                return parse_response(result.stdout)
+            if result.stdout:
+                break
         raise ValueError("Request failed. Check the connection and the site's Access settings.")
-    return parse_response(result.stdout)
 
 
 def _workers_origin(worker: object) -> str:
@@ -254,6 +270,8 @@ def main() -> int:
         print("The site's files can't be read. Check site/ and its _headers file.", file=sys.stderr)
         return 1
     failed = 0
+    requests = _Requests()
+    request = requests.request
     site_origin = f"https://{site_host}"
     print("Check: http://<site>/.")
     try:
@@ -323,7 +341,8 @@ def main() -> int:
         except ValueError:
             _print_result("File request", False)
             failed += 1
-    print(f"\nChecks failed: {failed}.")
+    print(f"\nRequests sent again: {requests.sent_again}.")
+    print(f"Checks failed: {failed}.")
     return int(failed > 0)
 
 

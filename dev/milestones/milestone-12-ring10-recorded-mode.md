@@ -34,7 +34,8 @@ This ring produces:
   one for each fix that needs one, and one on the domain.
 
 What this ring leaves alone:
-- DeployDesk's prompt files, apart from F1's change to `answer_repair.txt`;
+- DeployDesk's prompt files, apart from F1's change to `answer_repair.txt` and the line that F12 adds
+  to each of the other three. (Corrected at the close, on 2026-12-12: this named F1 only);
 - the policy documents, the account records and the summary lines;
 - the frozen 53 eval questions in `golden_53.jsonl`, and every search setting;
 - live mode: its gateway, its access codes and its page.
@@ -160,8 +161,9 @@ check the second. Since 2026-12-12 it no longer does, so the second question sta
   model, its prompt version and its data version. No page says the prompt loop improved
   DeployDesk beyond what the kept prompt edit's retest measured.
 - ADR-0055, ADR-0056, ADR-0057, the fixes' ADRs and the domain's ADR are committed.
-  `golden_53.jsonl` is unchanged, and DeployDesk's prompt files changed only in F1. `make check`
-  is green locally and in CI on the tagged commit.
+  `golden_53.jsonl` is unchanged, and DeployDesk's prompt files changed only in F1 and F12. `make
+  check` is green locally and in CI on the tagged commit. (Corrected at the close, on 2026-12-12: this
+  named F1 only.)
 
 **Twenty decisions I pre-made (override at kickoff — you arbitrate):**
 
@@ -1129,7 +1131,8 @@ fixes it, the page describes the code as it is, or leaves the case out.
       person on: 2026-12-05. First approved on 2026-11-11.", committed in `3ee536c`.
     - [x] the statement check committed, or the task marked carried with its reason —
       `dev/reviews/2026-12-05-cost-statements.md`, committed in `3ee536c`. Codex checked the page
-      in the working tree on top of `9f29b42` on 2026-12-05: statements checked: 103; don't
+      in the working tree on top of `9f29b42` on 2026-12-05: statements checked: 102
+      (corrected at the close; this said 103); don't
       hold: 6, five rewritten and one kept at the person's choice. Its recheck on 2026-12-06:
       statements checked: 12; don't hold: 2, kept as they are because both hold on today's
       code. Its "Decisions" says why.
@@ -1973,7 +1976,7 @@ the entries move here.
 
 ### Records
 
-- [ ] **T19 — ADR-0055, the domain's ADR, and the documents that describe the site**
+- [x] **T19 — ADR-0055, the domain's ADR, and the documents that describe the site**
   - Tool: Claude Code writes; Codex reviews the wording.
   - Why: a skeptical engineer will ask why DeployDesk sends events instead of a page reading
     the trace, and why a site about a private repository is open.
@@ -2009,8 +2012,10 @@ the entries move here.
       `test_architecture_doc_links_every_decision_record` checks ARCHITECTURE. In the ADR list, a
       search found a row for each, 2026-12-12
     - [x] `make check` green — exit 0, 2026-12-12, with the two pages' new sentences in place
-    - [ ] committed
-    - [ ] uploaded by you, and `make demo-hosting-check OPEN=1` exits 0 on the open site
+    - [x] committed — `e75caa0`
+    - [x] uploaded by you, and `make demo-hosting-check OPEN=1` exits 0 on the open site — in your run,
+      2 files didn't load. Claude Code's two runs after it, on the same machine, each passed all 88
+      checks, 2026-12-12
 
 - [ ] **T20 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
@@ -2074,6 +2079,10 @@ the entries move here.
 - **The deployed service** still runs the prompt files from before `change-0003`, and its
   database still holds 12 documents. The next deploy loads the grown corpus and records a
   `deployed` row.
+- **A statement check says what a visitor would get wrong.** For each finding, the check names what a
+  visitor would believe or do wrongly. A finding that can't say it goes in a second list in the same
+  record. Claude Code reads that list, and brings you only what matters. The next milestone's guide takes
+  this rule over (approved by you, 2026-12-12).
 - **Code changes that the deep dives find.** Each goes on this list, with its date and its page.
 - **Cloud SQL loaded from the image.** The deployed service searches chunk numbers computed on
   the Mac. Loaded from the recording's image, both stores hold chunk numbers made from the same
@@ -2092,20 +2101,53 @@ the entries move here.
   cover the reply's fields and the schema too (ADR-0063, ADR-0064).
 
 ## Close checklist
-- [ ] All tasks checked, or marked carried with a reason
-- [ ] Exit criteria met, each with its evidence beside it
-- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/`
+- [ ] All tasks checked, or marked carried with a reason — T17, your read of the whole site, goes on
+  during the next ring. "Carried to later rings" says so
+- [ ] Exit criteria met, each with its evidence beside it — in the order of the exit criteria:
+  - The domain: `make demo-hosting-check OPEN=1` passed all 88 checks on 2026-12-12, after the upload of
+    `e75caa0`. T18's and T19's boxes.
+  - The step events: each of the frozen 53 eval questions gave the same answer and trace with a step-event
+    listener and without one. The stand-in eval's 106 rows matched those from before, apart from
+    `latency_ms`, the time each answer took. T2's and T3's boxes.
+  - The empty search: the test failed on the old code with 3 draft calls, and passes with none. T4's
+    boxes.
+  - The recordings: 11 questions, each recorded from a clean commit. The run log,
+    `dev/demo-site/recording-runs.jsonl`, holds all 25 runs. T5's, T13's, F12's and F9's boxes.
+  - `make demo-data`: `test_demo_data_matches_fresh_export` and
+    `test_export_demo_data_reports_both_data_versions_and_keeps_existing_files`. T6's boxes.
+  - The pages: all 17 that this ring names. T8 to T16's boxes.
+  - The deep dives: each has its statement check, its reader test and your acceptance. T10 to T14's boxes.
+  - The browser tests: `make demo-site-check` runs in `make check`. T7's boxes.
+  - The review of the pages: `dev/reviews/2026-12-12-site.md`, committed in `7ac595e`, before you took
+    the login off. T18's boxes.
+  - The figures: each recording shows its date, models, prompt version and data version. A measured
+    figure on "How DeployDesk is tested" names its date, its answer model and its report instead, as
+    agreed for that page (T15). The pages' review fixed each sentence
+    that claimed more than its source, or you declined it with a reason.
+  - The ADRs, `golden_53.jsonl`, the prompt files and `make check`: see the boxes below.
+- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/` — run on
+  2026-12-12, exit 0. Its record is `dev/reviews/2026-12-12-code.md`
 - [ ] `make check` green locally — command and result beside this box — and in CI — run URL
-  beside this box
-- [ ] `golden_53.jsonl` unchanged since `m11-ring9`, asserted by its SHA-256 test
-- [ ] DeployDesk's prompt files changed since `m11-ring9` only by F1, recorded in the history
-  file — `git diff --stat m11-ring9 -- src/deploydesk/prompts` lists only `answer_repair.txt`
-- [ ] No search setting changed since `m11-ring9`, and `data/corpus/` and `data/fixtures/`
-  unchanged
-- [ ] The hosting check passes on the open site, on the tagged commit's upload
-- [ ] ADR-0055, ADR-0056, ADR-0057, the fixes' ADRs and the domain's ADR committed and linked
-  from `docs/adr/README.md`
-- [ ] Durable lessons in `LEARNINGS.md`
-- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer
-  misses; apply the cheapest durable prevention for each recurring one; prune any dead check
+  beside this box — locally on 2026-12-12: `make check` exited 0, with 99.41% of statements covered,
+  84 of 84 diagrams, and the browser checks in 308.4 s
+- [x] `golden_53.jsonl` unchanged since `m11-ring9`, asserted by its SHA-256 test —
+  `git diff m11-ring9 -- evals/datasets/golden_53.jsonl` prints nothing, and
+  `test_golden_questions_sha256_is_fixed` passed in `make check` on 2026-12-12
+- [x] DeployDesk's prompt files changed since `m11-ring9` only by F1 and F12, recorded in the history
+  file — F1 changed `answer_repair.txt` in `990246c`, and row 28 records it. F12 added a line to each of
+  the other three in `abc5da6`, as decided on 2026-12-07, and rows 29 to 31 record them. This box named
+  F1 only until the close
+- [x] No search setting changed since `m11-ring9`, and `data/corpus/` and `data/fixtures/`
+  unchanged — `git diff m11-ring9 -- data/corpus data/fixtures` prints nothing. `retrieve.py` changed
+  only to give the caller each candidate's four places, in `bdae161`. The chunks it returns, and their
+  order, stayed the same
+- [ ] The hosting check passes on the open site, on the tagged commit's upload — it passed on
+  2026-12-12, on the upload of `e75caa0`. The close changes no file under `site/`, so the tagged
+  commit needs no upload of its own
+- [x] ADR-0055, ADR-0056, ADR-0057, the fixes' ADRs and the domain's ADR committed and linked
+  from `docs/adr/README.md` — ADR-0055 to ADR-0066, each with its row in that file
+- [x] Durable lessons in `LEARNINGS.md` — the entries dated 2026-12-12
+- [x] Process retro: classify this ring's reviewer misses, false positives and implementer
+  misses; apply the cheapest durable prevention for each recurring one; prune any dead check —
+  `LEARNINGS.md`, "2026-12-12 — Process retro for this ring"
 - [ ] Tagged `m12-ring10`
