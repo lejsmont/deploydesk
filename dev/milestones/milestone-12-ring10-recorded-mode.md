@@ -1593,7 +1593,7 @@ the entries move here.
     - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
       `85aa0ef`: exit 0, coverage 99.34%, 75/75 diagrams, Browser check time 297.9 s.
 
-- [ ] **F9 — Answer review saves why it failed, and a correct handoff isn't called "not enough
+- [x] **F9 — Answer review saves why it failed, and a draft's handoff stands after "not enough
   evidence"**
   - Why: when code can't use the answer-review model's reply, the trace saves only `invalid_reply`.
     Finding that a code fence caused two failed recordings took three more paid calls. And for
@@ -1614,6 +1614,28 @@ the entries move here.
     recording cost $0.035363.
   - Done when: a test for each failed review's saved cause; a test that a draft that hands off keeps
     its handoff; the new recording committed.
+  - Evidence, 2026-12-12:
+    - the tests: `test_review_rejected_reply_names_cause_after_recording_paid_usage` in
+      `tests/test_reviewer.py` has a case for each saved kind: `json_invalid`, `extra_forbidden`,
+      `literal_error`, `missing`, `string_type`, `blank` and `unknown_chunk_id`, each with its
+      field. `test_rejected_review_keeps_model_text_out_of_errors_trace_and_logs` in
+      `tests/test_answer_review.py` checks that the model's text stays out of the saved errors,
+      the trace and the log lines;
+    - a draft that hands off keeps its handoff: `test_first_review_with_insufficient_evidence_keeps_handoff`
+      and `test_second_review_with_insufficient_evidence_keeps_revised_handoff`. A draft that
+      answers still declines: `test_first_review_with_insufficient_evidence_declines_an_answer`,
+      all in `tests/test_answer_review.py`, and `test_first_review_with_insufficient_evidence_declines`
+      in `tests/test_step_events.py`;
+    - the code: `39286fe`, "F9 — A failed answer review saves why, and a draft's handoff stands";
+    - the recording: `1d1d571`, "F9 — oos_soc2 recorded again on 39286fe, with answer review on".
+      It cost $0.028774, ended on `review-answer`, and priced `claude-opus-5-5` at $4 and $20;
+    - the words: `945c3c7`, "F9 — The pages and docs say a draft's handoff stands after 'not
+      enough evidence'". The decision record is ADR-0065. The home page doesn't offer `oos_soc2`.
+      Limits and cost shows the new run's calls and cost;
+    - the statement check: `dev/reviews/2026-12-11-f9-statements.md`. Rows: 501. Rows that don't
+      hold: 10. Its "Decisions" section gives each one's outcome, and `945c3c7` holds the fixes;
+    - `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check` passed on the tree committed as
+      `945c3c7`: exit 0, coverage 99.34%, 78/78 diagrams, Browser check time 314.0 s.
 
 - [ ] **F10 — `--k` accepts only a positive number**
   - Why: the command line's `--k` accepts 0 or a negative number, and the search then returns no
