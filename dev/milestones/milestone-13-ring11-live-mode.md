@@ -17,6 +17,8 @@ This ring produces:
   access code, the code's allowance, the month's spending, the rate of runs and where the request
   comes from, and it slows anyone who guesses codes. Then it calls DeployDesk and streams its
   events back;
+- **the site's Worker passes live requests on.** Requests under `/live/` go to the gateway, behind
+  Cloudflare's rate-limit rule, and every other request is served from `site/` as today;
 - **access codes, allowances, spending and the switch for live mode in Firestore,** with commands
   that you run to create a code, revoke one, and switch live mode off and on;
 - **a local live stack,** so the browser checks and your look at a live-mode page need no paid
@@ -32,9 +34,9 @@ This ring produces:
   to it.
 
 What this ring leaves alone:
-- DeployDesk's prompt files, unless the kickoff decides to give the revision prompt the sentence
-  about archived options (Carried from milestone 12). That change would be one prompt edit,
-  recorded with `make loop-record-edit`;
+- DeployDesk's prompt files, apart from the sentence about archived options that T3 gives the
+  revision prompt (Carried from milestone 12; agreed at kickoff, 2026-12-13). That change is one
+  prompt edit, recorded with `make loop-record-edit`;
 - the answer graph's steps and routes. Live mode adds a way to carry the events, not a step;
 - the policy documents, the account records and the summary lines;
 - the frozen 53 eval questions in `golden_53.jsonl`, and every search setting;
@@ -89,6 +91,8 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
   - `site/_headers` sends `default-src 'self'; base-uri 'none'; form-action 'none';
     frame-ancestors 'none'; object-src 'none'`. A request to the gateway's address would be
     blocked.
+  - The site's Worker only serves files: `dev/demo-design/hosting/wrangler.json` names an `assets`
+    folder and no script.
   - `docs/threat-model.md`, "The demo site", says: "The site has no form, and no place to type a
     question or an account's details." It says the scripts use neither local storage nor session
     storage, that "No model reads the site", and that live mode "will need a section of its own".
@@ -126,7 +130,7 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
     (`dev/demo-site/recording-runs.jsonl`).
 - **The repository has never been open.**
   - It has no licence file.
-  - The CI workflow runs on `pull_request` and uses no secret.
+  - The CI workflow runs on every push and pull request, and uses no secret.
   - `make secrets-scan` runs gitleaks over all refs. `make history-scan` lists committed `.env` and
     `.log` paths, blobs over 1 MB, and paths under `evals/results/`.
   - Opening the repository publishes every commit, with its author's name and email address.
@@ -148,14 +152,17 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
   wrong one, and the gateway receives no run.
 - **Guessing codes is slowed, and you can lift a block.** Wrong codes from one address get that
   address blocked, and the next request is refused before any read of the store.
-  `make live-unblock` lifts the block. Shown in a test, and again on the deployed gateway.
+  `make live-unblock` lifts the block. Shown in a test, and again on the deployed gateway. There, a
+  fast burst from one address also stops at Cloudflare, and a request that goes around Cloudflare
+  is refused.
 - **Spending can't pass its limits, even in a burst.** Many runs at once against a small ceiling:
   at most as many run as the ceiling allows, and the month's total never passes it. Shown in a
   test, and again on the deployed gateway.
 - **The switch for live mode works on the deployed gateway.** Off, the site says that live mode
   is switched off and offers the recorded questions. On again, a code holder can run a question.
 - **The streaming route changed no answer.** For each of the frozen 53 eval questions, with the
-  stand-in answer model, its answer and trace equal those of `POST /query`.
+  stand-in answer model, its answer and trace equal those of `POST /query`, apart from the times
+  each step took and the request id.
 - **A ticket request from a live question is saved nowhere.** A test sees the ticket request in
   the events and finds nothing written.
 - **No code and no visitor's question appear in an address, and no code appears in a log line.**
@@ -183,12 +190,14 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
    - On "Use code", the page sends the code to the gateway, which checks it and returns the
      allowance left. A wrong code gets a message, and the form stays.
    - The code is kept for that browser tab only, so a new tab asks for it again.
-   - When the code's allowance runs out, or you revoke it, the gateway refuses the next run. The
-     page says why, asks for another code, and offers the recorded questions.
+   - When the code's allowance runs out, or you revoke it, the gateway refuses the next run. A
+     revoked code is refused within a few seconds (decision 23). The page says why, asks for
+     another code, and offers the recorded questions.
    - When live mode is switched off, choosing Live says so and offers the recorded questions,
      without asking for a code.
 
-3. **A code is a random string you hand out.** It holds at least 128 random bits, is shown once
+3. **A code is a random string you hand out.** It holds at least 128 random bits from Python's
+   `secrets` module, is shown once
    when you create it, and is stored only as its SHA-256. Each code has a dollar allowance and a
    short label you choose, so you can tell codes apart. Why SHA-256 and not a slow hash: a code this random can't
    be guessed from its hash, unlike a password a person chose.
@@ -197,18 +206,26 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
    Run's request log records each request's address, so a code in an address would be logged. The
    gateway logs a short code id instead.
 
-5. **The gateway is a small Python service in this repository,** in a package of its own under
-   `src/`, with its own image and Cloud Run service, `deploydesk-gateway`.
-   - Anyone may call it, because a browser must. It accepts cross-origin requests only from
-     `https://deploydesk.dev`, so a page on another site can't use a visitor's browser to call it.
-     A request with no origin, such as one from a command, still needs a valid code. The code is
-     the guard; the origin only keeps other sites out.
-   - For each run it checks, in order: live mode switched on, the request's origin, whether the
-     request's address or the whole code check is blocked for guessing (decision 23), the code, the
-     question's length, the code's rate of runs, the code's allowance and the month's spending.
+5. **The gateway is a small Python service in this repository,** in its own package,
+   `src/deploydesk_gateway/`, with its own image and Cloud Run service, `deploydesk-gateway`.
+   - A browser reaches it only through the site's Worker, at `https://deploydesk.dev/live/`
+     (decision 23). Its Cloud Run service is public, because the Worker must reach it. But it
+     refuses every request without the Worker's secret header, as its first check.
+   - The page and the gateway share one origin, so no cross-origin request is allowed. The gateway
+     refuses a request whose origin isn't `https://deploydesk.dev`, so a page on another site can't
+     use a visitor's browser to call it. A request with no origin, such as one from a command,
+     still needs a valid code. The code is the guard; the origin only keeps other sites out.
+   - For each run it checks, in order: the Worker's secret header, live mode switched on, the
+     request's origin, whether the visitor's address is blocked for guessing (decision 23), the
+     code, the question's length, the code's rate of runs, the code's allowance and the month's
+     spending.
    - Then it calls DeployDesk's live service with its own service identity and the service's API
      key, read from Secret Manager. DeployDesk's service stays private.
-   - It imports only the event schema from DeployDesk, to price each step's tokens.
+   - It imports nothing from DeployDesk, and DeployDesk imports nothing from it. It reads the
+     fields it prices with a small model of its own, and a test checks that model against
+     DeployDesk's event schema. So its image installs only the libraries it uses. (Changed at
+     kickoff, 2026-12-13: this imported DeployDesk's event schema, whose module pulls in all of
+     DeployDesk's libraries.)
 
 6. **Codes, allowances, spending and the switch live in Firestore.** One interface has two
    stores: Firestore, and one in memory for tests and the local stack. Why Firestore: it is
@@ -260,9 +277,10 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
 15. **The player plays a live run as its events arrive.** The answer takes its room only when it
     arrives, as recorded mode already does. Nothing else on the page moves while events arrive.
 
-16. **One switch turns live mode off.** It is a Firestore setting that the gateway reads at most
-    once every few seconds (decision 23), changed by `make live-switch`, so no deploy is needed. When it is off, or the gateway
-    doesn't answer, choosing Live shows "Live mode switched off" and offers the recorded questions.
+16. **One switch turns live mode off.** It is a Firestore setting, changed by `make live-switch`, so
+    no deploy is needed. The gateway reads it again only when a request needs it and its copy is
+    more than a few seconds old (decision 23). When it is off, or the gateway doesn't answer,
+    choosing Live shows "Live mode switched off" and offers the recorded questions.
 
 17. **A local live stack serves the site, the gateway and DeployDesk on your computer.**
     `make live-serve` runs the gateway with its store in memory and a test code, and DeployDesk
@@ -274,8 +292,10 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
       and the local stack shows it. So your edits from T1 can go up while live mode is being built,
       and no upload shows live mode before its review.
 
-18. **The site's content security policy gains the gateway's address** for requests, and nothing
-    else. `form-action 'none'` stays: the code form sends by script.
+18. **The site's content security policy doesn't change.** The page sends live requests to
+    `/live/` on its own origin, which `default-src 'self'` already allows. `form-action 'none'`
+    stays: the code form sends by script. (Changed at kickoff, 2026-12-13: the policy was to gain
+    the gateway's address.)
 
 19. **`docs/threat-model.md` gains a section on live mode,** and the section on the demo site
     changes wherever it says the site has no form, sends no request, or that no model reads it.
@@ -288,43 +308,60 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
       rewrite would change every one.
 
 21. **Paid and cloud steps are yours:** every deploy, setting up Firestore and the service
-    identities, creating and revoking codes, lifting blocks, the first live runs, the burst on the deployed
+    identities, Cloudflare's rate-limit rule and the Worker's secret, creating and revoking codes,
+    lifting blocks, the first live runs, the burst on the deployed
     gateway, the switch on the deployed gateway, every upload, and opening the repository.
 
-22. **ARCHITECTURE describes live mode after it has run** (`LEARNINGS.md`, 2026-11-07). It changes
-    in T2, where a public route is added, and in T15 for the gateway and the live service.
+22. **ARCHITECTURE's module map changes with the code, and its walk-through of a live run waits for
+    one.** Each task that adds a module, or changes a route or a public contract, updates the module
+    map in the same change, as `AGENTS.md` requires. The walk-through of a live run is written in
+    T15, after real live runs (`LEARNINGS.md`, 2026-11-07: describe a loop after its first real
+    run). (Changed at kickoff, 2026-12-13: this said ARCHITECTURE changes only in T2 and T15.)
 
-23. **Guessing codes is slowed, and you can lift a block** (added 2026-12-13). A code's 128 random
-    bits make guessing hopeless, but each guess still costs a request.
-    - Each failed attempt, on the code check or on a run, counts against the request's network
-      address. Too many in a window, and that address is blocked for a while: every request from it
-      is refused with `too_many_attempts`, before the code is read.
-    - Too many failed attempts across all addresses in a window pause the code check for everyone
-      for a while, because an attacker can change addresses. A code holder then sees a message to
-      try later, and the recorded questions.
-    - A blocked request costs no read of Firestore and no call to DeployDesk, so an attack can't run
-      up a bill. The counts are kept in the gateway's process, which runs as one instance
-      (decision 6). The switch's setting and the list of blocks are read at most once every few
-      seconds, for the same reason.
+23. **Guessing a code is hopeless, and slowed anyway; a flood stops at Cloudflare; you can lift a
+    block** (added 2026-12-13; changed at kickoff, 2026-12-13).
+    - The code itself is the guard. Each holds 128 random bits from Python's `secrets` module. With
+      100 codes in use and 1,000 guesses a second, finding any one takes about 10^26 years on
+      average. The layers below keep guessing and floods from costing money or taking live mode
+      down.
+    - **First layer: Cloudflare.** The page sends live requests to `https://deploydesk.dev/live/`.
+      A Cloudflare rate-limit rule blocks an address that sends too many, before the site's Worker
+      runs, and Cloudflare's protection takes larger floods. The Worker passes the rest on to the
+      gateway's Cloud Run address, with a secret header and the visitor's address. The gateway
+      refuses every request without the secret header as its first check, so going around
+      Cloudflare gets nowhere. No page names the gateway's Cloud Run address.
+    - **Second layer: the gateway.** It keeps the codes' hashes, the switch and the blocks in
+      memory. It reads them again only when a request needs them and its copy is more than a few
+      seconds old. So a wrong guess costs no read of Firestore and no call to DeployDesk. A revoked
+      code stops working within those few seconds.
+    - Each failed attempt, on the code check or on a run, counts against the visitor's address that
+      the Worker passes on. The gateway trusts that address only on a request with the secret
+      header. An IPv6 address counts by its first 64 bits, the part one connection gets. Too many in
+      a window, and that address is blocked for a while: every request from it is refused with
+      `too_many_attempts`, before the code is read.
+    - No count of failed attempts blocks everyone, because that would let anyone switch live mode
+      off for every code holder. When failed attempts across all addresses pass a count in a window,
+      the gateway writes a warning to its log, and an alert emails you. You decide whether to switch
+      live mode off.
     - A block is written to Firestore once, when it starts, so it survives a restart and you can see
       it. Firestore keeps a hash of the address made with a secret of the gateway's, never the
       address itself.
     - An unknown code and a revoked one get the same refusal, `code_not_accepted`, so a refusal
       doesn't say whether a code ever existed. The log line keeps the real reason.
     - `make live-blocks` lists the blocks in force: each one's id, start, end, and the count that
-      caused it. `make live-unblock ID=<id>` lifts one block. `make live-unblock ALL=1` lifts every
-      block, ends a pause of the code check, and clears the counts. Each needs `CONFIRM=1`. The
-      gateway sees a lifted block within seconds.
+      caused it. `make live-unblock ID=<id>` lifts one block, and `make live-unblock ALL=1` lifts
+      every block and clears the counts. Each needs `CONFIRM=1`. The gateway sees a lifted block
+      within seconds.
 
 24. **The gateway's limits are settings, and a bad one stops it** (added 2026-12-13), as the limits on
     one question became in F2 of milestone 12 (ADR-0060).
     - Settings, read from the environment of the gateway's Cloud Run service, each with a default in
       the code: the monthly ceiling; the allowance a new code gets when you give none; a code's runs
       and the window they are counted in; the failed attempts from one address, their window, and
-      how long a block lasts; the failed attempts from all addresses, their window, and how long a
-      pause lasts; a question's length, which DeployDesk's streaming route also reads; how often the
-      gateway reads the switch and the blocks again; the gateway's timeout; and the prices, with
-      their date. Changing one is a new revision of the service.
+      how long a block lasts; the failed attempts from all addresses that raise the warning, and
+      their window; a question's length, which DeployDesk's streaming route also reads; how often
+      the gateway reads the codes, the switch and the blocks again; the gateway's timeout; and the
+      prices, with their date. Changing one is a new revision of the service.
     - Kept in Firestore, and changed by your commands with no deploy: the switch, the codes with
       each code's allowance, and the blocks in force.
     - A missing, blank or invalid limit stops the gateway when it starts, with an error that names
@@ -355,10 +392,49 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
 - your read of the whole site finishes before the repository opens (2026-12-12);
 - the repository opens in this ring, together with live mode.
 
-**Agreed at kickoff:** to be filled in at the kickoff.
+**Agreed at kickoff (2026-12-13):**
+- the monthly ceiling: $8;
+- each code's allowance: $1.00, if the costliest run that T0 works out fits in it at least once;
+- one code's rate of runs: 5 in 10 minutes;
+- a question's length limit: 500 characters. The longest of the frozen 53 eval questions has 139;
+- the month: the calendar month in UTC;
+- failed code attempts: 5 from one address in 15 minutes block that address for 1 hour, and 50
+  from all addresses in 15 minutes raise the warning (decision 23);
+- the streaming format: one JSON object per line, read with `fetch`;
+- the code: kept in the page's memory only, so a reload asks for it again;
+- a live run's pace: each step stays on screen for at least the reading time, and the player
+  catches up when events wait in line;
+- the 10 predefined questions: the 8 candidates in `questions.md` that aren't recordings, and two
+  that T0 chooses from the frozen 53 eval questions. One is a request for a change, which shows a
+  ticket request that is kept nowhere. None of the 10 repeats a recording;
+- the notice for a visitor's own question: its words follow T0's reading of how long the logs keep
+  a question;
+- the gateway's address: `https://deploydesk.dev/live/`. The site's Worker passes those requests
+  on to the gateway's Cloud Run address, behind Cloudflare's rate-limit rule (decision 23);
+- Cloudflare's rate-limit rule for `/live/`: its threshold is agreed after T0 reads what the free
+  plan allows. It must let one visitor's normal use through, and T12's burst of 10;
+- Firestore's location: `europe-central2`, if T0 finds it offered;
+- the revision prompt gains the draft prompt's sentence about archived options, in T3;
+- Cloud SQL is loaded from the live image, and the pgvector service is deployed again from the same
+  commit (T11);
+- "How DeployDesk is built" shows the gateway and the live service beside the web service's parts;
+- the link to the repository: on "How DeployDesk is built" and at the foot of every page;
+- a figure's link: its report on GitHub, at the commit that is uploaded;
+- the repository's review runs every option in `docs/running.md` that needs no paid call and no
+  cloud resource, from a clean checkout. The paid ones are read, not run;
+- the commit email: the history keeps the address it has, which you agreed to publish. New commits
+  use GitHub's no-reply address;
+- the repository's two reviewers: the two models that reviewed the site;
+- the gateway's package: `src/deploydesk_gateway/`, with its own libraries and image (decision 5).
+  `make check`'s coverage floor covers it. `AGENTS.md`'s layout and import lines change in T5, with
+  your approval of the words;
+- instances: no service keeps one running while idle. A budget alert on the project, at $20 a
+  month, warns at 50%, 90% and 100% (T12). The ceiling counts model calls only;
+- "Limits and cost" shows what a live run may cost, once T12 has measured one (T10).
 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:** the numbers below are
-the settings' defaults (decision 24).
+the settings' defaults (decision 24). These are the suggestions made before the kickoff. Where one
+differs from "Agreed at kickoff" above, the agreed choice holds.
 - **The monthly ceiling.** Suggested: $8.
 - **Each code's allowance.** Suggested: $1.00.
 - **The rate of runs for one code.** Suggested: 5 runs in 10 minutes.
@@ -406,10 +482,12 @@ the settings' defaults (decision 24).
 > `dev/skills/pre-publication-review.md`, `dev/skills/security-audit.md`, and this file before
 > starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0
 > first.** **T1 runs through the ring, and is done before T14.** **T2 before T3 and T4.** **T5
-> after T2.** **T6 and T7 after T5.** **T8 after T7, and T9 after T8.** **T10 after T9.** **T11
-> after T3 and T4.** **T12 after T6 and T11.** **T13 after T10 and T12.** **T14 after T1, T12 and
-> T13.** **T15 before T16. T16 last.** A task that adds a command adds its `docs/running.md` entry
-> and its `.env.example` lines in the same change, as `AGENTS.md` requires.
+> after T2.** **T5a and T6 after T5.** **T7 after T5a.** **T8 after T7, and T9 after T8.** **T10
+> after T9.** **T11 after T3 and T4.** **T12 after T5a, T6 and T11.** **T13 after T10 and T12.**
+> **T14 after T1, T12 and T13.** **T15 after T14, and before T16. T16 last.** **T10's change to
+> "Limits and cost" waits for T12's measured runs.** A task that adds a command adds its
+> `docs/running.md` entry and its `.env.example` lines in the same change, as `AGENTS.md`
+> requires.
 
 ---
 
@@ -428,6 +506,13 @@ the settings' defaults (decision 24).
       - every route, setting and module that live mode touches in DeployDesk, and what each lacks;
       - for each of the 10 live candidates, its path and result in each run of the reference run of
         2026-12-12, from the run reports;
+      - two questions in place of `ans_dunning_timeline` and `oos_payroll_tax`, which are now
+        recordings: a request for a change, and one more. Both come from the frozen 53 eval
+        questions, repeat no recording, and have their paths in the reference run of 2026-12-12;
+      - how long DeployDesk's image takes to start and answer its health check, run on your computer
+        as Option 3 runs it, as a first estimate of a cold start on Cloud Run;
+      - whether the Worker's script can run on your computer with no Cloudflare account, for the
+        local stack;
       - every sentence in `docs/threat-model.md`, ADR-0066, the README and the site that says the
         site has no form, sends no request, or that no model reads it;
       - every test that holds the content security policy, the menu or the home page's states, and
@@ -441,8 +526,8 @@ the settings' defaults (decision 24).
         T12 checks it on the deployed services;
       - the retention of the Cloud Logging bucket that DeployDesk's service writes to;
       - Firestore's locations, its free daily quota, and its price beyond it;
-      - whether Cloud Run offers domain mappings in `europe-central2`, if the kickoff wants a
-        subdomain.
+      - what Cloudflare's free plan allows for a rate-limit rule, and what happens to the account's
+        Worker past its daily request limit.
     - Google Cloud's steps go into `docs/running.md` after you have done them, not from Google's
       docs. The design work found Cloudflare's docs and its dashboard disagreeing.
   - Done when (each asserted):
@@ -450,6 +535,8 @@ the settings' defaults (decision 24).
     - [ ] the candidates' paths in the reference run of 2026-12-12 in the inventory, with the
       reports they came from
     - [ ] the costliest run under today's limits worked out, with answer review off and on
+    - [ ] the two questions in place of the recorded ones, and the image's start time, in the
+      inventory
     - [ ] committed
 
 - [ ] **T1 — You finish reading the whole site**
@@ -500,7 +587,8 @@ the settings' defaults (decision 24).
     - ARCHITECTURE changes for the new route, in the same change.
   - Done when (each asserted):
     - [ ] for each of the frozen 53 eval questions, with the stand-in answer model, the streaming
-      route's answer and trace equal those of `POST /query`
+      route's answer and trace equal those of `POST /query`, apart from the times each step took and
+      the request id
     - [ ] a test sees the first event arrive while the run is still going, with a stand-in answer
       model that waits for the test's signal
     - [ ] a test with a reader that never reads sees the run finish and its log line written
@@ -522,6 +610,10 @@ the settings' defaults (decision 24).
       `POST /query` keeps today's behaviour.
     - The streaming route refuses a question over the length limit, before any model call. The
       limit is a setting, listed in `.env.example`, `docs/reference.md` and `docs/running.md`.
+    - The revision prompt gains the draft prompt's sentence about archived options, as one prompt
+      edit recorded with `make loop-record-edit` (agreed at kickoff, 2026-12-13). Without it, a
+      revision may hand off a question that the first draft answered, and live mode lets a code
+      holder switch answer review on.
   - Done when (each asserted):
     - [ ] a test runs one question with the field off and on, on a service with an answer-review
       model, and counts the answer-review model's calls: none, then at least one
@@ -529,6 +621,8 @@ the settings' defaults (decision 24).
       refusal with no model call
     - [ ] a test sends a question one character over the limit, and sees the refusal with no model
       call; one at the limit is answered
+    - [ ] the prompt edit in the history file, and only the snapshots of prompts built from
+      `answer_revision.txt` changed
     - [ ] `make check` green
     - [ ] committed
 
@@ -561,22 +655,28 @@ the settings' defaults (decision 24).
 - [ ] **T5 — The gateway: codes, limits and the stream**
   - Tool: Codex builds; Claude Code reviews and writes the ADR; `dev/skills/security-audit.md`
     guides the review.
-  - Why: decisions 3 to 8, 14, 16, 23 and 24. This is the only service a visitor's browser calls.
+  - Why: decisions 3 to 8, 14, 16, 23 and 24. This is the only service a visitor's browser reaches,
+    through the site's Worker.
   - Locked:
     - The gateway has three routes: one that reports whether live mode is on, one that checks a
       code and returns its allowance left, and one that runs a question.
-    - It accepts cross-origin requests from `https://deploydesk.dev` only, and answers a browser's
-      preflight request for that origin only. A request from another origin is refused; one with
-      no origin goes on to the other checks.
+    - It refuses every request without the Worker's secret header, or with a wrong one, as its
+      first check. It compares the header in constant time. A missing secret stops the gateway when
+      it starts, as a missing limit does.
+    - It refuses a request whose origin isn't `https://deploydesk.dev`; one with no origin goes on
+      to the other checks. It allows no cross-origin request, because the page calls it on its own
+      origin.
     - It reads a code only from a request's body. A code in an address is refused, and the refusal
       doesn't repeat it.
     - A run's checks come in decision 5's order. Each refusal names its reason in a fixed word,
       such as `code_not_accepted`, `too_many_attempts`, `allowance_used_up`,
       `monthly_limit_reached` or `switched_off`.
     - Failed attempts and blocks follow decision 23. A blocked request is refused before the code is
-      read, and before any read of the store.
+      read, and before any read of the store. The visitor's address is the one the Worker passes on,
+      read only from a request with the secret header.
     - The reservation follows decision 7, in one transaction of the store. Settling follows decision
-      8.
+      8. A reservation whose transaction fails, or gives up after its retries, refuses the run. It
+      never lets a run through.
     - The gateway streams DeployDesk's lines back unchanged, then one last line of its own with
       the run's cost and the allowance left.
     - No log line holds a code, a question or an answer. Each holds the code id, the run's
@@ -584,8 +684,8 @@ the settings' defaults (decision 24).
     - Its timeout is longer than DeployDesk's `REQUEST_DEADLINE_SECONDS`.
     - Every limit is a setting, as decision 24 says. It is read and checked once, when the gateway
       starts.
-    - The ADR records the gateway, the codes, the reservation and the switch. Its Decision stays
-      within 450 words.
+    - The ADR records the gateway, the codes, the reservation, the switch, and the route through the
+      site's Worker. Its Decision stays within 450 words.
   - Done when (each asserted):
     - [ ] a test for each refusal reason, each before any call to DeployDesk
     - [ ] for each setting of decision 24: a test of its default, a test that a valid value changes
@@ -594,19 +694,52 @@ the settings' defaults (decision 24).
     - [ ] a test sends wrong codes from one address until it is blocked: the next request is refused
       with `too_many_attempts`, even with a right code, the store counts no read for it, and another
       address still gets through
-    - [ ] a test sends wrong codes from many addresses until the code check pauses, and sees a code
-      holder refused with the message to try later
+    - [ ] a test sends a wrong code, and sees no read of the store
+    - [ ] two IPv6 addresses in one /64 share one count, in a test
+    - [ ] a test sends a visitor's address on a request without the secret header, and sees it
+      counted nowhere
+    - [ ] a test sends wrong codes from many addresses past the warning's count: the gateway logs
+      the warning once for its window, and a code holder from another address still runs
     - [ ] a test restarts the gateway during a block, and the block holds
     - [ ] an unknown code and a revoked code get the same refusal
     - [ ] a burst test: 20 runs at once against the store in memory, with a ceiling that holds 3
-      reservations. Exactly 3 run, the rest are refused, and the month's total never passes the
-      ceiling. The same test with the allowance instead of the ceiling
+      reservations, and a rate and an allowance that let all 20 through. Exactly 3 run, the rest are
+      refused with `monthly_limit_reached`, and the month's total never passes the ceiling. The same
+      test with the allowance instead of the ceiling, refused with `allowance_used_up`
+    - [ ] a test makes the store's transaction give up, and sees the run refused
     - [ ] a test with unknown tokens, and one with a stream that breaks, each keeping the whole
       reservation as spent
     - [ ] a test plants a code and a question in every route's request, captures every log line,
       and finds neither
-    - [ ] a request from another origin is refused, and its preflight gets no permission
+    - [ ] a request without the secret header, or with a wrong one, is refused before any other
+      check; a request from another origin is refused; a missing secret stops the gateway at start
     - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
+    - [ ] `make check` green
+    - [ ] committed
+
+- [ ] **T5a — The site's Worker passes live requests on**
+  - Tool: Codex builds; Claude Code reviews; `dev/skills/security-audit.md` guides the review.
+  - Why: decision 23. A flood must stop at Cloudflare, before it reaches Cloud Run. Added at
+    kickoff, 2026-12-13.
+  - Locked:
+    - The site's Worker gains a script. It runs first for requests under `/live/`. Every other
+      request is served from `site/`, as today.
+    - It passes a request under `/live/` on to the gateway's Cloud Run address. It adds the secret
+      header, and the visitor's address from Cloudflare's `CF-Connecting-IP`. It never passes on an
+      address that the request itself brings.
+    - It streams the gateway's reply on as it arrives, and never waits for its end.
+    - The gateway's address and the secret are the Worker's settings, which you set. Neither is in
+      `site/` or in the repository.
+    - The script writes no request body to any log, and `send_metrics` stays off.
+    - `make demo-upload` uploads the script with the site's files.
+  - Done when (each asserted):
+    - [ ] a test calls the script with a stand-in gateway: a request under `/live/` arrives with the
+      secret header and the visitor's address, and the reply's first line reaches the caller
+      before the stand-in ends it
+    - [ ] a test sends an address in a header of the request's own, and sees the gateway receive
+      Cloudflare's address instead
+    - [ ] a test asks for a page, and sees the request go to the files, not to the gateway
+    - [ ] a test captures the script's log lines, and finds no request body
     - [ ] `make check` green
     - [ ] committed
 
@@ -624,10 +757,12 @@ the settings' defaults (decision 24).
       allowance and spending. It prints no code.
     - `make live-blocks`, and `make live-unblock ID=<id>` or `ALL=1`, as decision 23 says. Neither
       prints an address.
-    - `make live-ask CODE=<code> QUESTION=<id or text> REVIEW=on|off` asks the gateway one question
-      and prints each step as its event arrives, then the gateway's last line. It costs what the run
-      costs, so it asks for `CONFIRM=1` too. It reads the code from the environment, never from an
-      address.
+    - `make live-ask QUESTION=<id or text> REVIEW=on|off` asks the gateway one question, through
+      `https://deploydesk.dev/live/` or the local stack's address. It prints each step as its event
+      arrives, then the gateway's last line. It costs what the run costs, so
+      it asks for `CONFIRM=1` too. It reads the code from the environment variable `LIVE_CODE`, or
+      asks for it without showing what you type. So the code never lands in your shell's history,
+      or in an address.
     - Each command changes nothing without `CONFIRM=1`, and prints what it would do.
     - Each works against the store in memory in tests, and against Firestore with your
       credentials.
@@ -636,9 +771,9 @@ the settings' defaults (decision 24).
       `make live-ask` against the local stack
     - [ ] a test sees `make live-spend` print no code
     - [ ] a test blocks an address, lifts the block with `make live-unblock ID=<id>`, and sees the
-      address get through within the gateway's reading interval; the same with `ALL=1` after a
-      pause of the code check
-    - [ ] a revoked code is refused on its next run, in a test
+      address get through within the gateway's reading interval; the same with `ALL=1` for several
+      blocks
+    - [ ] a revoked code is refused within the gateway's reading interval, in a test
     - [ ] the `docs/running.md` entries and the `.env.example` lines are in the same change
     - [ ] `make check` green
     - [ ] committed
@@ -650,9 +785,12 @@ the settings' defaults (decision 24).
   - Locked:
     - `make live-serve` serves `site/`, the gateway with its store in memory, and DeployDesk with
       the stand-in answer model. It prints a test code, and the address to open.
-    - The site finds the gateway's address from one setting in its data, so the local stack and
-      the domain use the same pages. The local stack sends the headers in `site/_headers`, with its
-      own gateway's address in place of the deployed one.
+    - The page calls `/live/` on its own origin, on the domain and in the local stack alike. So both
+      use the same pages and the same headers.
+    - The local stack passes `/live/` to its gateway with the secret header and the visitor's
+      address, as the Worker does. If T0 found that the Worker's script runs on your computer with
+      no Cloudflare account, the stack runs that script. Otherwise a test checks that the stack
+      passes requests on as the script does.
     - The stand-in answer model gives each predefined question a reply that takes its usual path,
       so a local run lights the arrows that a real run would.
     - The browser checks start the stack themselves, and stop it after.
@@ -681,10 +819,13 @@ the settings' defaults (decision 24).
       too many attempts says to try later, and offers the recorded questions.
     - The page keeps the code where the kickoff agreed. It never puts it in the address, a cookie
       or local storage. Live mode's state may go in the address; the code may not.
-    - `site/_headers` adds the gateway's address for requests, and nothing else. The hosting check
-      and its tests follow.
+    - `site/_headers` doesn't change (decision 18). The page sends every live request to `/live/` on
+      its own origin.
     - The menu doesn't change. Its check still finds two rows at 320 and 375 px.
     - The setting of decision 17 keeps the switch hidden on the domain until T14.
+    - The page waits for the gateway's status long enough for a gateway that starts from cold. T12
+      measures that start, and the wait is set from it. A gateway that is still starting must not
+      read as switched off.
   - Done when (each asserted):
     - [ ] a browser test against the local stack chooses Live and enters no code, then a wrong one:
       the local gateway receives no run
@@ -736,10 +877,10 @@ the settings' defaults (decision 24).
   - Locked:
     - `docs/threat-model.md` gains a section on live mode: what the gateway receives, what it
       keeps, what it logs, what a visitor's question reaches, how a code is guarded, how guessing
-      a code is slowed, how spending is limited, and what stays open. The section on the demo site changes where live mode made a
-      sentence untrue.
-    - "Limits and cost" says what one live run may cost, and how the reservation keeps the ceiling,
-      if the kickoff agreed it.
+      a code is slowed and a flood stopped at Cloudflare, how spending is limited, and what stays
+      open. The section on the demo site changes where live mode made a sentence untrue.
+    - "Limits and cost" says what one live run may cost, from T12's measured runs, and how the
+      reservation keeps the ceiling (agreed at kickoff, 2026-12-13).
     - "How DeployDesk is built" shows what the kickoff agreed of the gateway and the live service.
     - The brief's live-mode row and the threat model's sentences match what was built, with your
       approval and its date.
@@ -762,7 +903,10 @@ the settings' defaults (decision 24).
   - Locked:
     - You deploy `deploydesk-live` from a clean, committed tree, with the settings of decision 9, the
       store of T4 and the length limit of T3.
-    - Only the gateway's service identity may call it. A call with your own identity is refused.
+    - Only the gateway's service identity is given the right to call it. The project's Owner role
+      includes that right too, so your own identity still passes Cloud Run's check, and DeployDesk's
+      API key is what refuses it.
+    - It keeps no instance running while idle, `--min-instances 0` (agreed at kickoff, 2026-12-13).
     - Its readiness comes from Cloud Run's own status, because nobody but the gateway can call it.
       The first question reaches it through the gateway in T12, and that question's log line must
       hold the commit's prompt version and data version.
@@ -770,11 +914,14 @@ the settings' defaults (decision 24).
     - If the kickoff agreed it, you load the grown corpus into Cloud SQL from the image, deploy the
       pgvector service from the same commit, run its deploy check, record its `deployed` row, and
       stop Cloud SQL.
-    - `make loop-read-logs` can read the live service's logs, by name.
+    - `make loop-read-logs SERVICE=deploydesk-live` reads the live service's logs. The command
+      already takes that setting.
   - Done when (each asserted):
     - [ ] the deploy's output in `dev/reviews/<date>-live-deploy.md`, with the revision and its
       ready status, and no secret
-    - [ ] a call to `deploydesk-live` without the gateway's identity is refused
+    - [ ] a call to `deploydesk-live` with no identity token gets status 403, and one with your
+      identity and no API key gets status 401. The service's access policy names only the gateway's
+      identity as a caller
     - [ ] the `deployed` row for each service deployed
     - [ ] the `docs/running.md` steps written from your run
     - [ ] committed
@@ -782,31 +929,48 @@ the settings' defaults (decision 24).
 - [ ] **T12 — The gateway deployed, and the first live runs**
   - Tool: you set up Firestore and the service identities, deploy, create codes and run · Claude
     Code writes the record and the `docs/running.md` steps.
-  - Why: decisions 5 to 8, 16 and 21. The checks so far ran against the store in memory and the
+  - Why: decisions 5 to 8, 16, 21 and 23. The checks so far ran against the store in memory and the
     stand-in answer model.
   - Locked:
     - You create the Firestore database, the gateway's service identity, its right to call
       `deploydesk-live`, and its right to read the API key. The steps go into `docs/running.md`
       after you have done them.
+    - You set the gateway's Cloud Run address and the secret in the Worker's settings, and the same
+      secret in Secret Manager for the gateway.
+    - You add Cloudflare's rate-limit rule for `/live/`, at the threshold agreed after T0.
     - You deploy `deploydesk-gateway` with live mode switched off, then switch it on.
-    - A live hosting check, which calls no model, checks the gateway: a request from another
-      origin, no code, a wrong code, a code in an address, and the status route's answer. It joins
-      `make demo-hosting-check OPEN=1`.
+    - A live hosting check, which calls no model, checks the gateway through the domain: a request
+      from another origin, no code, a wrong code, a code in an address, and the status route's
+      answer. It also checks that a request straight to the gateway's Cloud Run address, without
+      the secret header, is refused. It joins `make demo-hosting-check OPEN=1`.
     - You create two codes. With one, you run two predefined questions and one of your own with
       `make live-ask`, with answer review off and on. The record gives each run's time and cost, the
       first measured cost of answer review on today's models.
-    - The burst: you deploy a revision whose ceiling setting holds 2 reservations, send 10 runs at
-      once, and count how many ran. Then you deploy the ceiling back.
+    - The burst: you deploy a revision whose ceiling setting holds 2 reservations, and whose rate
+      and allowance let all 10 runs through. You send 10 runs at once, and count how many ran and
+      why the rest were refused. Cloudflare's rule lets the 10 through, and the record gives its
+      threshold. Then you deploy the settings back.
+    - The gateway keeps no instance running while idle, `--min-instances 0`. The record gives how
+      long a run's first event took after both services had been idle.
+    - You create a budget alert on the project: $20 a month, with warnings at 50%, 90% and 100%. It
+      warns and stops nothing. The ceiling counts model calls only, and Cloud Run, Firestore and the
+      logs cost money outside it (agreed at kickoff, 2026-12-13).
     - A bad setting: you deploy a revision with one limit blank, see it fail to start with the
       setting's name in its log, and see the revision before it go on serving.
     - The switch: you turn live mode off, see the gateway's status route say so and a run refused,
       and turn it on again.
     - You revoke the second code, and see its next run refused.
-    - Guessing: from your own computer, you send wrong codes until your address is blocked, check
-      that a right code is refused too while the block lasts, lift the block with
-      `make live-unblock`, and run once more.
-    - The site's live-mode pages aren't uploaded yet. They go up in T14, after the repository's
-      review, which covers them too.
+    - Guessing: from your own computer, you send wrong codes, slower than Cloudflare's rule allows,
+      until the gateway blocks your address. You check that a right code is refused too while the
+      block lasts, lift the block with `make live-unblock`, and run once more.
+    - A flood: you send requests to `/live/` faster than Cloudflare's rule allows, and see
+      Cloudflare refuse them. The gateway's log shows none of the refused requests.
+    - The warning: you create the alert on the gateway's warning. You deploy a revision whose
+      warning count is below one address's block, send wrong codes until the warning is logged, see
+      the alert's email, and deploy the setting back.
+    - The home page's switch stays hidden until T14, after the repository's review, which covers
+      the live-mode pages too. The Worker's script goes up here, with an upload of the site, so
+      `make live-ask` reaches the gateway as a page will.
   - Done when (each asserted):
     - [ ] `dev/reviews/<date>-live-runs.md` committed: each run's question id or "own question",
       answer review off or on, time, cost and allowance left, and no code
@@ -814,10 +978,16 @@ the settings' defaults (decision 24).
       version, in the record
     - [ ] through both services, a run's first event reached `make live-ask` before the run ended,
       with the times in the record
-    - [ ] the burst on the deployed gateway: at most 2 runs, and the month's total within the
-      ceiling, with the commands and their output in the record
+    - [ ] the burst on the deployed gateway: at most 2 runs, the rest refused with
+      `monthly_limit_reached`, and the month's total within the ceiling, with the commands and
+      their output in the record
+    - [ ] the budget alert created, and the first event's wait after both services were idle, in the
+      record
     - [ ] the switch tested off and on, and the revoked code refused, in the record
     - [ ] the block from wrong codes, and its lifting, on the deployed gateway, in the record
+    - [ ] Cloudflare refused a fast burst before the gateway, and a request straight to the Cloud
+      Run address was refused, in the record
+    - [ ] the alert on the warning sent its email, in the record
     - [ ] the revision with a blank limit refused to start, and the one before it kept serving, in
       the record
     - [ ] the live hosting check exits 0, with its output in the record
@@ -842,7 +1012,10 @@ the settings' defaults (decision 24).
       4. the reader test in `write-for-readers.md` §5 on each reader document, with you as one of
          the readers.
     - The history is read for what shouldn't go out: secrets, `.env` and log files, saved answers,
-      large files, and personal details.
+      large files, and personal details. Commits before 2026-12-13 keep their author's email
+      address, which you agreed to publish. Later commits use GitHub's no-reply address.
+    - Every page is checked against the exit criterion "Nothing on the site claims more than was
+      measured".
     - The repository gets the MIT licence file, and the README says so.
     - The CI workflow is checked for an open repository: what a pull request from a fork may run,
       and which secrets it can reach.
@@ -851,6 +1024,8 @@ the settings' defaults (decision 24).
   - Done when (each asserted):
     - [ ] the review record committed, with no open blocker or should-fix
     - [ ] `make secrets-scan` and `make history-scan`, with their output in the record
+    - [ ] every page checked against "Nothing on the site claims more than was measured", in the
+      record
     - [ ] the licence file committed
     - [ ] `make check` green
     - [ ] committed
@@ -893,8 +1068,9 @@ the settings' defaults (decision 24).
     - An ADR on the repository opening: why now, what was reviewed, the licence, the history kept as
       it is, and the site's links to the repository and the reports. It answers ADR-0066's
       "Revisit" items. Its Decision stays within 450 words.
-    - ARCHITECTURE gains the gateway, the live service and the streaming route, and how a live run
-      reaches the player.
+    - ARCHITECTURE gains the walk-through of a live run: from the page, through the site's Worker,
+      the gateway and the live service, and back to the player. The module map already has their
+      parts, from the tasks that added them (decision 22).
     - The README says how live mode is reached, and that it needs a code.
   - Done when (each asserted):
     - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with every ADR of this ring in place
