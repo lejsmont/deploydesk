@@ -499,7 +499,7 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
 
 ### Groundwork
 
-- [ ] **T0 — List what this ring touches**
+- [x] **T0 — List what this ring touches**
   - Tool: Claude Code reads and writes; Codex reviews the wording · you read Google Cloud's pages
     and settings where the task says so.
   - Why: the last four rings' retros. Read what exists before agreeing a plan's numbers, and test
@@ -544,7 +544,8 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
     - [x] the two questions in place of the recorded ones, and the image's start time, in the
       inventory — section 3 proposes `adv_change_plan` and `oos_product_roadmap`; section 8 gives
       4.20 s to 8.38 s on this Mac
-    - [ ] committed
+    - [x] committed — `0cd7740`, "T0 — Inventory of what live mode touches, and its Google
+      Cloud and Cloudflare checks". This tick is in the commit that follows.
 
 - [ ] **T1 — You finish reading the whole site**
   - Tool: you read and edit · Claude Code checks each edit.
