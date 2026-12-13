@@ -359,9 +359,10 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
       the code: the monthly ceiling; the allowance a new code gets when you give none; a code's runs
       and the window they are counted in; the failed attempts from one address, their window, and
       how long a block lasts; the failed attempts from all addresses that raise the warning, and
-      their window; a question's length, which DeployDesk's streaming route also reads; how often
-      the gateway reads the codes, the switch and the blocks again; the gateway's timeout; and the
-      prices, with their date. Changing one is a new revision of the service.
+      their window; the input tokens that a run's reservation counts for each model call, 10,000 by
+      default (added 2026-12-13, from T0); a question's length, which DeployDesk's streaming route
+      also reads; how often the gateway reads the codes, the switch and the blocks again; the
+      gateway's timeout; and the prices, with their date. Changing one is a new revision of the service.
     - Kept in Firestore, and changed by your commands with no deploy: the switch, the codes with
       each code's allowance, and the blocks in force.
     - A missing, blank or invalid limit stops the gateway when it starts, with an error that names
@@ -405,15 +406,18 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
 - a live run's pace: each step stays on screen for at least the reading time, and the player
   catches up when events wait in line;
 - the 10 predefined questions: the 8 candidates in `questions.md` that aren't recordings, and two
-  that T0 chooses from the frozen 53 eval questions. One is a request for a change, which shows a
-  ticket request that is kept nowhere. None of the 10 repeats a recording;
+  that T0 chose from the frozen 53 eval questions: `adv_change_plan`, a request for a change, which
+  shows a ticket request that is kept nowhere, and `oos_product_roadmap`, a question outside
+  billing (approved 2026-12-13). None of the 10 repeats a recording;
 - the notice for a visitor's own question: its words follow T0's reading of how long the logs keep
-  a question;
+  a question, which is 30 days (inventory, section 9);
 - the gateway's address: `https://deploydesk.dev/live/`. The site's Worker passes those requests
   on to the gateway's Cloud Run address, behind Cloudflare's rate-limit rule (decision 23);
-- Cloudflare's rate-limit rule for `/live/`: its threshold is agreed after T0 reads what the free
-  plan allows. It must let one visitor's normal use through, and T12's burst of 10;
-- Firestore's location: `europe-central2`, if T0 finds it offered;
+- Cloudflare's rate-limit rule for `/live/`: paths starting with `/live/`, counted by IP, 15
+  requests per 10 seconds, then a 10-second block (approved 2026-12-13, from T0). The free plan
+  offers no other period or block. It lets one visitor's normal use through, and T12's burst of
+  10;
+- Firestore's location: `europe-central2`, which T0 found offered;
 - the revision prompt gains the draft prompt's sentence about archived options, in T3;
 - Cloud SQL is loaded from the live image, and the pgvector service is deployed again from the same
   commit (T11);
@@ -531,12 +535,15 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
     - Google Cloud's steps go into `docs/running.md` after you have done them, not from Google's
       docs. The design work found Cloudflare's docs and its dashboard disagreeing.
   - Done when (each asserted):
-    - [ ] each fact in "Why, from evidence" confirmed with its file, or corrected in this guide
-    - [ ] the candidates' paths in the reference run of 2026-12-12 in the inventory, with the
-      reports they came from
-    - [ ] the costliest run under today's limits worked out, with answer review off and on
-    - [ ] the two questions in place of the recorded ones, and the image's start time, in the
-      inventory
+    - [x] each fact in "Why, from evidence" confirmed with its file, or corrected in this guide —
+      all hold at `e765080`, each with its file, in the inventory's section 1; three carry a note
+    - [x] the candidates' paths in the reference run of 2026-12-12 in the inventory, with the
+      reports they came from — section 3: all 10 passed, and took the same path, in all 3 runs
+    - [x] the costliest run under today's limits worked out, with answer review off and on —
+      section 4: $0.1020 off and $0.3640 on, reserving 10,000 input tokens a call
+    - [x] the two questions in place of the recorded ones, and the image's start time, in the
+      inventory — section 3 proposes `adv_change_plan` and `oos_product_roadmap`; section 8 gives
+      4.20 s to 8.38 s on this Mac
     - [ ] committed
 
 - [ ] **T1 — You finish reading the whole site**
