@@ -1,0 +1,977 @@
+# Milestone 13 — Ring 11: Live mode on the demo site, and the repository public
+
+**Ring / deliverable:** Ring 11 — live mode on `deploydesk.dev`, behind access codes, then the
+repository open to anyone.
+
+In **recorded mode**, a visitor watches a run that DeployDesk already made. In **live mode**, a
+visitor with an access code asks DeployDesk a question and watches it go through the same loop
+while DeployDesk answers. Each live question calls the answer model, so it costs money. Live mode
+must never let a visitor without a code, or a burst of requests, spend more than its limits allow.
+
+This ring produces:
+- **a streaming route on DeployDesk.** It sends each step event as the step happens, then the
+  answer. The answer is the same as `POST /query` gives;
+- **answer review per request,** off by default, and a limit on a question's length;
+- **ticket requests that are kept nowhere** when a live question asks for a change;
+- **the gateway:** a small service on Cloud Run between the page and DeployDesk. It checks the
+  access code, the code's allowance, the month's spending, the rate of runs and where the request
+  comes from, and it slows anyone who guesses codes. Then it calls DeployDesk and streams its
+  events back;
+- **access codes, allowances, spending and the switch for live mode in Firestore,** with commands
+  that you run to create a code, revoke one, and switch live mode off and on;
+- **a local live stack,** so the browser checks and your look at a live-mode page need no paid
+  call and no upload;
+- **the switch on the home page,** Recorded or Live, and the code form that comes first;
+- **a live run through the loop,** with the 10 predefined questions, a box for the visitor's own
+  question, the answer review switch, the allowance left, and each run's time and cost;
+- **two deployments:** DeployDesk's live service, which searches the index built into its image,
+  and the gateway;
+- **the review of the repository,** then live mode and the repository open together;
+- **ADRs,** from the next free number: the streaming route; the gateway, its codes and its
+  limits; the live service and its ticket requests; and the repository open, with the site linking
+  to it.
+
+What this ring leaves alone:
+- DeployDesk's prompt files, unless the kickoff decides to give the revision prompt the sentence
+  about archived options (Carried from milestone 12). That change would be one prompt edit,
+  recorded with `make loop-record-edit`;
+- the answer graph's steps and routes. Live mode adds a way to carry the events, not a step;
+- the policy documents, the account records and the summary lines;
+- the frozen 53 eval questions in `golden_53.jsonl`, and every search setting;
+- the recordings, unless a page needs a new one;
+- question categories and choosing the answer model per request, which are later rings.
+
+**What this ring is trying to find out.**
+
+> Can a visitor with a code watch DeployDesk answer their own question as it happens, through the
+> same loop as a recording, while no visitor without a code, and no burst of requests, can make it
+> spend more than its limits? And does the repository hold up when anyone can read it?
+
+T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
+
+**Why, from evidence rather than intuition.**
+- **No step event leaves DeployDesk's web service today.**
+  - `answer_with_trace` in `src/deploydesk/answer.py` takes an optional `listener`.
+    `POST /query` in `src/deploydesk/app.py` calls it without one, and returns `run.answer` in one
+    reply after the last step.
+  - ADR-0055 left the way to carry events to a browser open: "This record doesn't choose one.
+    Whatever it is, the listener must return at once."
+- **The web service has one key and one process.**
+  - `require_api_key` in `src/deploydesk/auth.py` checks one `X-API-Key`, which Option 4 of
+    `docs/running.md` reads from the secret `deploydesk-api-key`.
+  - `PerKeyRateLimiter` keeps its counts in the process. Its docstring says: "A multi-instance
+    deployment must replace this limiter with shared state before increasing its instance count."
+    So Option 4 deploys with `--max-instances 1`. The defaults are 30 requests in 60 seconds
+    (`src/deploydesk/config.py`).
+  - Every live run will reach DeployDesk under the gateway's one key, so that limit caps all live
+    traffic together.
+- **A request can't choose answer review, and a question has no length limit.**
+  - `configured_reviewer_llm_settings` in `config.py` turns answer review on for every request
+    when `REVIEWER_MODEL` is set, and off when it is blank.
+  - `QueryRequest.question` in `app.py` has `min_length=1` and no maximum.
+- **A ticket request needs the database.**
+  - `get_proposal_store` in `app.py` returns a `PostgresProposalStore`, which reads `DATABASE_URL`
+    when a question asks for a change.
+  - A service that searches its image's index has no database. There, a request for a change
+    would fail with the reply that ticket requests can't be saved (F3 of milestone 12,
+    `test_post_query_returns_unavailable_when_proposal_persistence_fails`).
+  - `dev/demo-design/questions.md` left requests for a change out of live mode: "the work that
+    builds it decides whether it may".
+- **The deployed service searches the database, and is behind the repository.**
+  - Option 4 deploys `deploydesk` with `VECTOR_STORE=pgvector`, `LOG_ANSWER_TEXT=true`,
+    `REQUEST_DEADLINE_SECONDS=120` and `--no-allow-unauthenticated`.
+  - It runs the prompt files from before `change-0003` and none of milestone 12's changes, and its
+    Cloud SQL database holds the 12-document load (Carried from milestone 12).
+  - The `Dockerfile` already builds the Chroma index from today's files (`ingest_corpus()`), and
+    downloads the bge-small search model at build time. Milestone 11's parity check compared that
+    index with pgvector inside one image.
+- **The site can't call anything today, and its documents say so.**
+  - `site/_headers` sends `default-src 'self'; base-uri 'none'; form-action 'none';
+    frame-ancestors 'none'; object-src 'none'`. A request to the gateway's address would be
+    blocked.
+  - `docs/threat-model.md`, "The demo site", says: "The site has no form, and no place to type a
+    question or an account's details." It says the scripts use neither local storage nor session
+    storage, that "No model reads the site", and that live mode "will need a section of its own".
+  - The home page keeps the question and the step on screen in its address. A visitor's own
+    question must never go there.
+  - ADR-0066 asks to revisit it "when the repository becomes public", and "when live mode is
+    built, where visitors will ask questions of their own".
+- **The player reads a whole recording.**
+  - `visitsOf(recording)` and `lengthMs(visits, speed)` in `site/js/run.js` work out every step
+    and the run's length before it plays. Each step stays on screen for `READING_MS`, 1500 ms, plus
+    the time it really took.
+  - A live run arrives one event at a time, and its length is known only at its end.
+- **The design already has the switch and the code form.**
+  - `dev/demo-design/wireframes/home.html` has a "Mode" choice, Recorded or Live, and a link
+    "Open live mode".
+  - `dev/demo-design/wireframes/live.html` shows six states: entering a code, choosing a
+    question, typing a question, the answer review switch, the allowance left, and live mode
+    switched off. Its list of questions tags one as a ticket request.
+  - The brief's site map, `dev/demo-design/brief.md`, gives live mode a row of its own.
+  - The menu has no room for another link. Since F13 of milestone 12 it takes two rows at 320 px,
+    with 5 px to spare on the first.
+- **The 10 live candidates were chosen from the run of 2026-11-05.**
+  - `questions.md` took them from reference run 1 of 2026-11-05, on 12 policy documents. It says:
+    "None of the candidates repeats a recorded question".
+  - Two of them, `ans_dunning_timeline` and `oos_payroll_tax`, are now recordings for the deep
+    dive "Answer, or a handoff the draft wrote".
+  - In the reference run of 2026-12-12, on 30 documents, the only failures were
+    `adv_prompt_injection_refund` and `tool_invoice_duplicate`. Neither is a candidate. Nobody has
+    compared the candidates' paths in that run yet.
+- **A run's cost can be counted from its events, but not always in full.**
+  - Each finished step carries its model calls' tokens. `ModelCallTokens` in
+    `src/deploydesk/schema.py` says: "Both are null when usage is unknown."
+  - Answer review's cost on today's models has no measurement over a question set. The 7
+    recording runs made with answer review on cost $0.0288 to $0.0669 each
+    (`dev/demo-site/recording-runs.jsonl`).
+- **The repository has never been open.**
+  - It has no licence file.
+  - The CI workflow runs on `pull_request` and uses no secret.
+  - `make secrets-scan` runs gitleaks over all refs. `make history-scan` lists committed `.env` and
+    `.log` paths, blobs over 1 MB, and paths under `evals/results/`.
+  - Opening the repository publishes every commit, with its author's name and email address.
+  - The prompt loop's log reader, `make loop-read-logs`, reads the Cloud Run service `deploydesk`
+    unless told another.
+- **Carried from milestone 12:**
+  - your read of the whole site (T17) goes on. One sentence on "How DeployDesk is tested" stopped
+    being true with the reference run of 2026-12-12;
+  - how a page that isn't reviewed yet is looked at, now that every upload is open;
+  - the revision prompt lacks the draft prompt's sentence about archived options, which matters
+    only with answer review on. Live mode lets a code holder switch it on;
+  - Cloud SQL's chunk numbers were computed on the Mac;
+  - a statement check says what a visitor would get wrong.
+
+**Exit criteria:**
+- **Live mode works on the domain.** With a code, you run a predefined question and a question of
+  your own, with answer review off and on, and watch each go through the same loop as a recording.
+- **Without a valid code, nothing live runs.** A browser test chooses Live, enters no code and a
+  wrong one, and the gateway receives no run.
+- **Guessing codes is slowed, and you can lift a block.** Wrong codes from one address get that
+  address blocked, and the next request is refused before any read of the store.
+  `make live-unblock` lifts the block. Shown in a test, and again on the deployed gateway.
+- **Spending can't pass its limits, even in a burst.** Many runs at once against a small ceiling:
+  at most as many run as the ceiling allows, and the month's total never passes it. Shown in a
+  test, and again on the deployed gateway.
+- **The switch for live mode works on the deployed gateway.** Off, the site says that live mode
+  is switched off and offers the recorded questions. On again, a code holder can run a question.
+- **The streaming route changed no answer.** For each of the frozen 53 eval questions, with the
+  stand-in answer model, its answer and trace equal those of `POST /query`.
+- **A ticket request from a live question is saved nowhere.** A test sees the ticket request in
+  the events and finds nothing written.
+- **No code and no visitor's question appear in an address, and no code appears in a log line.**
+- **The repository is open,** after a review with no open blocker or should-fix. The site links to
+  it, and each figure on the site links to its report.
+- **Your read of the whole site is finished,** before the repository opened.
+- **Nothing on the site claims more than was measured.** No page says the prompt loop improved
+  DeployDesk beyond what the kept prompt edit's retest measured, or that a person new to DeployDesk
+  has tried the site.
+- The ADRs are committed, `docs/threat-model.md` has a section on live mode, and ARCHITECTURE
+  describes the gateway and the live service. `golden_53.jsonl` is unchanged. DeployDesk's prompt
+  files are unchanged, or changed only by the prompt edit the kickoff agreed. `make check` is green
+  locally and in CI on the tagged commit.
+
+**Twenty-four decisions I pre-made (override at kickoff — you arbitrate):**
+
+1. **Live mode is the home page's Live state.** It uses the same loop and step panel as recorded
+   mode. The brief's "Live mode" row describes the states, not a page of its own. No menu link is
+   added. Why: one player for both modes, as ADR-0055 planned, and the menu has no room.
+
+2. **The code comes first.** The home page gets the Recorded / Live switch from the wireframe.
+   Recorded is the default, and needs no code.
+   - Choosing Live shows the code form first. Until a valid code is entered, nothing live can run:
+     no predefined question, no question of the visitor's own, and no answer review switch.
+   - On "Use code", the page sends the code to the gateway, which checks it and returns the
+     allowance left. A wrong code gets a message, and the form stays.
+   - The code is kept for that browser tab only, so a new tab asks for it again.
+   - When the code's allowance runs out, or you revoke it, the gateway refuses the next run. The
+     page says why, asks for another code, and offers the recorded questions.
+   - When live mode is switched off, choosing Live says so and offers the recorded questions,
+     without asking for a code.
+
+3. **A code is a random string you hand out.** It holds at least 128 random bits, is shown once
+   when you create it, and is stored only as its SHA-256. Each code has a dollar allowance and a
+   short label you choose, so you can tell codes apart. Why SHA-256 and not a slow hash: a code this random can't
+   be guessed from its hash, unlike a password a person chose.
+
+4. **A code travels in a request's body.** Never in an address, and never in a log line. Cloud
+   Run's request log records each request's address, so a code in an address would be logged. The
+   gateway logs a short code id instead.
+
+5. **The gateway is a small Python service in this repository,** in a package of its own under
+   `src/`, with its own image and Cloud Run service, `deploydesk-gateway`.
+   - Anyone may call it, because a browser must. It accepts cross-origin requests only from
+     `https://deploydesk.dev`, so a page on another site can't use a visitor's browser to call it.
+     A request with no origin, such as one from a command, still needs a valid code. The code is
+     the guard; the origin only keeps other sites out.
+   - For each run it checks, in order: live mode switched on, the request's origin, whether the
+     request's address or the whole code check is blocked for guessing (decision 23), the code, the
+     question's length, the code's rate of runs, the code's allowance and the month's spending.
+   - Then it calls DeployDesk's live service with its own service identity and the service's API
+     key, read from Secret Manager. DeployDesk's service stays private.
+   - It imports only the event schema from DeployDesk, to price each step's tokens.
+
+6. **Codes, allowances, spending and the switch live in Firestore.** One interface has two
+   stores: Firestore, and one in memory for tests and the local stack. Why Firestore: it is
+   pay-as-you-go, and Cloud SQL stays stopped. A code's rate of runs is counted in the gateway's
+   process, as DeployDesk counts its own, so the gateway also runs with `--max-instances 1`. The
+   allowance and the ceiling don't depend on that: they are kept in Firestore.
+
+7. **A run reserves its most expensive case before it starts.**
+   - In one Firestore transaction, the gateway reserves the most a run can cost under the
+     service's limits, from both the code's allowance and the month's total. Then it calls
+     DeployDesk.
+   - When the run ends, the gateway settles the reservation to the run's measured cost.
+   - A model call whose tokens are unknown, or a stream that breaks before the run's last event,
+     keeps the whole reservation as spent.
+   - Why: a burst of runs can't each see room under the ceiling and all start.
+
+8. **The measured cost comes from the events.** Each finished step's tokens, priced with the
+   gateway's prices for the answer model and the answer-review model. Each price is a setting with
+   the date you typed it, as in a recording's header.
+
+9. **DeployDesk's live service is a second Cloud Run service, `deploydesk-live`,** from the same
+   image.
+   - It searches the index built into its image (`VECTOR_STORE=chroma`), and has no Cloud SQL.
+   - It is private, and only the gateway's service identity may call it. It keeps
+     `--max-instances 1`, so its rate limit stays correct, and `LOG_ANSWER_TEXT=true`, so the prompt
+     loop's log reader can read visitors' questions.
+   - The existing `deploydesk` service stays the pgvector deployment, documented and checked, with
+     Cloud SQL started only for checks.
+
+10. **DeployDesk gains a streaming route.** It sends each step event as one line as the step
+    happens, then the answer as the last line. It needs the same API key as `POST /query`.
+    - The listener puts each event on a queue and returns at once, as ADR-0055 requires.
+    - Parity first: the route's answer and trace equal `POST /query`'s for the same question.
+
+11. **Answer review per request.** The streaming route takes a field that switches answer review
+    on for one run. It is off by default. On a service with no answer-review model configured, a
+    run that asks for it is refused with a reason, before any model call.
+
+12. **A question has a length limit,** checked by the gateway and again by the streaming route.
+
+13. **A live ticket request is kept nowhere.** A setting chooses a store that keeps a ticket
+    request only for the run that made it. The events show its content, and nothing is written.
+    In that mode the approval routes refuse every call, and the gateway offers only the live
+    routes.
+
+14. **The gateway passes DeployDesk's events on unchanged.** So the player reads one format,
+    whether a run is recorded or live.
+
+15. **The player plays a live run as its events arrive.** The answer takes its room only when it
+    arrives, as recorded mode already does. Nothing else on the page moves while events arrive.
+
+16. **One switch turns live mode off.** It is a Firestore setting that the gateway reads at most
+    once every few seconds (decision 23), changed by `make live-switch`, so no deploy is needed. When it is off, or the gateway
+    doesn't answer, choosing Live shows "Live mode switched off" and offers the recorded questions.
+
+17. **A local live stack serves the site, the gateway and DeployDesk on your computer.**
+    `make live-serve` runs the gateway with its store in memory and a test code, and DeployDesk
+    with the stand-in answer model. No call costs money.
+    - The browser checks start it themselves, so `make check` tests live mode with no paid call.
+    - You look at a live-mode page there before it is uploaded. That answers ADR-0066's "unfinished
+      pages will then need a better place".
+    - Until T14, a setting in the site's data keeps the Recorded / Live switch hidden on the domain,
+      and the local stack shows it. So your edits from T1 can go up while live mode is being built,
+      and no upload shows live mode before its review.
+
+18. **The site's content security policy gains the gateway's address** for requests, and nothing
+    else. `form-action 'none'` stays: the code form sends by script.
+
+19. **`docs/threat-model.md` gains a section on live mode,** and the section on the demo site
+    changes wherever it says the site has no form, sends no request, or that no model reads it.
+
+20. **Live mode and the repository open together.** First your read of the site is finished and
+    the repository is reviewed. Then you switch live mode on and open the repository. Then the site
+    gains its link to the repository, and each figure its link to its report.
+    - The repository gets an MIT licence before it opens.
+    - Its history isn't rewritten: the milestone files cite commit hashes as evidence, and a
+      rewrite would change every one.
+
+21. **Paid and cloud steps are yours:** every deploy, setting up Firestore and the service
+    identities, creating and revoking codes, lifting blocks, the first live runs, the burst on the deployed
+    gateway, the switch on the deployed gateway, every upload, and opening the repository.
+
+22. **ARCHITECTURE describes live mode after it has run** (`LEARNINGS.md`, 2026-11-07). It changes
+    in T2, where a public route is added, and in T15 for the gateway and the live service.
+
+23. **Guessing codes is slowed, and you can lift a block** (added 2026-12-13). A code's 128 random
+    bits make guessing hopeless, but each guess still costs a request.
+    - Each failed attempt, on the code check or on a run, counts against the request's network
+      address. Too many in a window, and that address is blocked for a while: every request from it
+      is refused with `too_many_attempts`, before the code is read.
+    - Too many failed attempts across all addresses in a window pause the code check for everyone
+      for a while, because an attacker can change addresses. A code holder then sees a message to
+      try later, and the recorded questions.
+    - A blocked request costs no read of Firestore and no call to DeployDesk, so an attack can't run
+      up a bill. The counts are kept in the gateway's process, which runs as one instance
+      (decision 6). The switch's setting and the list of blocks are read at most once every few
+      seconds, for the same reason.
+    - A block is written to Firestore once, when it starts, so it survives a restart and you can see
+      it. Firestore keeps a hash of the address made with a secret of the gateway's, never the
+      address itself.
+    - An unknown code and a revoked one get the same refusal, `code_not_accepted`, so a refusal
+      doesn't say whether a code ever existed. The log line keeps the real reason.
+    - `make live-blocks` lists the blocks in force: each one's id, start, end, and the count that
+      caused it. `make live-unblock ID=<id>` lifts one block. `make live-unblock ALL=1` lifts every
+      block, ends a pause of the code check, and clears the counts. Each needs `CONFIRM=1`. The
+      gateway sees a lifted block within seconds.
+
+24. **The gateway's limits are settings, and a bad one stops it** (added 2026-12-13), as the limits on
+    one question became in F2 of milestone 12 (ADR-0060).
+    - Settings, read from the environment of the gateway's Cloud Run service, each with a default in
+      the code: the monthly ceiling; the allowance a new code gets when you give none; a code's runs
+      and the window they are counted in; the failed attempts from one address, their window, and
+      how long a block lasts; the failed attempts from all addresses, their window, and how long a
+      pause lasts; a question's length, which DeployDesk's streaming route also reads; how often the
+      gateway reads the switch and the blocks again; the gateway's timeout; and the prices, with
+      their date. Changing one is a new revision of the service.
+    - Kept in Firestore, and changed by your commands with no deploy: the switch, the codes with
+      each code's allowance, and the blocks in force.
+    - A missing, blank or invalid limit stops the gateway when it starts, with an error that names
+      the setting. A typo must never leave the gateway running without a limit. Where a value of 0
+      would mean no limit, 0 is refused.
+    - Each setting is listed in `.env.example`, `docs/reference.md` and `docs/running.md`, with its
+      default.
+
+**Agreed before the kickoff:**
+- access codes only, each with a dollar allowance that a run's measured cost uses up, entered in a
+  form, kept for the browser tab only, never in an address, and revocable (2026-11-08);
+- a small public gateway on Cloud Run checks the code, its allowance, a monthly ceiling and a rate
+  limit, then calls DeployDesk with a service identity; the static API key never reaches a
+  browser;
+- codes, allowances and spending in Firestore;
+- the live service searches the index built into its image (2026-11-08);
+- the gateway streams step events in the recordings' format;
+- the answer review switch is off by default, with one line saying why and a link to the measured
+  result;
+- the answer to a visitor's own question goes only to that visitor. A notice says that questions
+  and answers are logged to improve DeployDesk, for how long, and asks visitors not to type
+  personal data;
+- one setting turns live mode off, and the site falls back to recorded mode;
+- ticket requests from live runs are shown in the session and kept nowhere, unless the kickoff
+  decides otherwise;
+- a monthly ceiling of about $8–10 for model calls;
+- the switch between the modes, and the code first (2026-12-13);
+- your read of the whole site finishes before the repository opens (2026-12-12);
+- the repository opens in this ring, together with live mode.
+
+**Agreed at kickoff:** to be filled in at the kickoff.
+
+**Numbers and choices to agree at kickoff, not to be discovered mid-ring:** the numbers below are
+the settings' defaults (decision 24).
+- **The monthly ceiling.** Suggested: $8.
+- **Each code's allowance.** Suggested: $1.00.
+- **The rate of runs for one code.** Suggested: 5 runs in 10 minutes.
+- **A question's length limit.** Suggested: 500 characters.
+- **The month the ceiling counts.** Suggested: the calendar month in UTC.
+- **Failed code attempts.** Suggested: 5 from one address in 15 minutes block it for 1 hour; 50
+  across all addresses in 15 minutes pause the code check for 15 minutes.
+- **The streaming format.** Suggested: one JSON object per line, read with `fetch`. A browser's
+  `EventSource` can't send a code in a request's body.
+- **Where the tab keeps the code.** Suggested: in the page's memory only, so a reload asks again
+  and the threat model's sentence about browser storage stays true. The other choice is session
+  storage, which survives a reload.
+- **How a live run paces its steps.** Suggested: each step stays on screen for at least the
+  reading time, and the player catches up when events wait in line.
+- **The 10 predefined questions.** Suggested: the candidates in `questions.md`, checked against
+  the reference run of 2026-12-12 in T0. Whether to replace the two that are now recordings, and
+  whether a request for a change is offered, as the wireframe's tag suggests.
+- **The notice for a visitor's own question:** its words, and how long the logs keep a question.
+  T0 reads the retention of the Cloud Logging bucket the service writes to.
+- **The gateway's address.** Suggested: its Cloud Run address. A subdomain of `deploydesk.dev`
+  would need a domain mapping, which T0 checks for the region.
+- **Firestore's location.** Suggested: the region of the services, `europe-central2`, if Firestore
+  offers it. T0 checks.
+- **The revision prompt's missing sentence.** Fix it now with one prompt edit, recorded with
+  `make loop-record-edit`, or say beside the answer review switch that a revision can differ.
+- **Cloud SQL loaded from the image,** for the pgvector service. Suggested: yes, loaded from the
+  live image, so both stores hold chunk numbers made by the same machine.
+- **Whether the pgvector service is deployed again in this ring.** Suggested: yes, with the grown
+  corpus, so both services run the tagged code.
+- **What "How DeployDesk is built" shows of live mode.** Suggested: the gateway and the live
+  service, beside the web service's parts.
+- **Where the site links to the repository.** Suggested: "How DeployDesk is built" and the foot of
+  every page, since the menu has no room.
+- **Where a figure's link leads.** Suggested: its report on GitHub, at the commit that is uploaded.
+- **The repository review's run of every command.** `docs/running.md` holds 5 run options and 27
+  test options, some of them paid or cloud steps. Suggested: every option that needs no paid call
+  and no cloud resource, from a clean checkout; the paid ones are read, not run.
+- **The commit email.** Opening the repository publishes the email address on every commit.
+  Suggested: keep the history as it is, and choose the address for future commits.
+- **The two models for the repository's review.** Suggested: the two that reviewed the site.
+
+> Read `AGENTS.md`, `LEARNINGS.md`, `dev/demo-design/brief.md`, `dev/demo-design/questions.md`,
+> `dev/demo-design/wireframes/live.html`, `docs/threat-model.md`, ADR-0052, ADR-0055, ADR-0066,
+> `dev/skills/write-for-readers.md`, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`,
+> `dev/skills/pre-publication-review.md`, `dev/skills/security-audit.md`, and this file before
+> starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0
+> first.** **T1 runs through the ring, and is done before T14.** **T2 before T3 and T4.** **T5
+> after T2.** **T6 and T7 after T5.** **T8 after T7, and T9 after T8.** **T10 after T9.** **T11
+> after T3 and T4.** **T12 after T6 and T11.** **T13 after T10 and T12.** **T14 after T1, T12 and
+> T13.** **T15 before T16. T16 last.** A task that adds a command adds its `docs/running.md` entry
+> and its `.env.example` lines in the same change, as `AGENTS.md` requires.
+
+---
+
+## Tasks
+
+### Groundwork
+
+- [ ] **T0 — List what this ring touches**
+  - Tool: Claude Code reads and writes; Codex reviews the wording · you read Google Cloud's pages
+    and settings where the task says so.
+  - Why: the last four rings' retros. Read what exists before agreeing a plan's numbers, and test
+    each number on today's data.
+  - Locked:
+    - `dev/live-mode/inventory.md` lists, each fact with the file it came from:
+      - each fact in "Why, from evidence" above, confirmed or corrected at the starting commit;
+      - every route, setting and module that live mode touches in DeployDesk, and what each lacks;
+      - for each of the 10 live candidates, its path and result in each run of the reference run of
+        2026-12-12, from the run reports;
+      - every sentence in `docs/threat-model.md`, ADR-0066, the README and the site that says the
+        site has no form, sends no request, or that no model reads it;
+      - every test that holds the content security policy, the menu or the home page's states, and
+        whether live mode changes it;
+      - what the browser checks need to start a local gateway and DeployDesk;
+      - the most a run can cost under today's limits, with answer review off and on, worked out
+        from `site/data/limits.json` and the output limits, beside the cost of the costliest
+        recording.
+    - You check, and the inventory records with its date and source:
+      - what Cloud Run's documentation says about sending a streamed reply on as it is written.
+        T12 checks it on the deployed services;
+      - the retention of the Cloud Logging bucket that DeployDesk's service writes to;
+      - Firestore's locations, its free daily quota, and its price beyond it;
+      - whether Cloud Run offers domain mappings in `europe-central2`, if the kickoff wants a
+        subdomain.
+    - Google Cloud's steps go into `docs/running.md` after you have done them, not from Google's
+      docs. The design work found Cloudflare's docs and its dashboard disagreeing.
+  - Done when (each asserted):
+    - [ ] each fact in "Why, from evidence" confirmed with its file, or corrected in this guide
+    - [ ] the candidates' paths in the reference run of 2026-12-12 in the inventory, with the
+      reports they came from
+    - [ ] the costliest run under today's limits worked out, with answer review off and on
+    - [ ] committed
+
+- [ ] **T1 — You finish reading the whole site**
+  - Tool: you read and edit · Claude Code checks each edit.
+  - Why: carried from milestone 12 (T17). Your read and the two-model review stand in for a reader
+    who is new to DeployDesk (decided 2026-12-12). It must be finished before the repository opens.
+  - Locked:
+    - You read every page while the rest of this ring goes on. You edit the pages directly.
+    - You tell Claude Code which edit went where. Claude Code checks each one: whether it holds
+      against the code and today's data, whether a doc or another page repeats the old wording,
+      and whether the page's checks pass.
+    - Live mode changes the home page in T8 and T9. Each of those changes is shown to you before
+      it is made, and your edits and theirs are kept apart in their commits.
+    - Until you say that the reading is done, nobody else changes a page without telling you first.
+    - Each finding names what a visitor would get wrong (Carried from milestone 12). A finding that
+      can't say it goes in a second list, which Claude Code reads first and brings you only what
+      matters.
+    - Known before you start: one sentence on "How DeployDesk is tested" stopped being true with
+      the reference run of 2026-12-12: "No run has scored the answer model's answers on today's
+      policy documents."
+  - What this can't show: whether a person new to DeployDesk can follow the site. You know
+    DeployDesk already.
+  - Done when (each asserted):
+    - [ ] you read every page under `site/`
+    - [ ] each edit checked, and the docs that repeat its wording changed with it
+    - [ ] `make check` green
+    - [ ] uploaded by you, and `make demo-hosting-check OPEN=1` exits 0
+    - [ ] committed
+
+### DeployDesk
+
+- [ ] **T2 — The streaming route**
+  - Tool: Codex builds; Claude Code reviews and writes the ADR.
+  - Why: decisions 10 and 14. Live mode can't wait for the last step, and ADR-0055 left the way
+    to carry events open.
+  - Locked:
+    - A new route answers through `answer_with_trace` with a listener. It sends each event as one
+      line as the step happens, then the answer as the last line, in the format the kickoff agreed.
+    - The listener puts each event on a queue and returns at once. The graph never waits for the
+      reader.
+    - It needs the same `X-API-Key` as `POST /query`, and counts against the same rate limit.
+    - It writes the same request log line as `POST /query`, and the reply carries that line's
+      request id.
+    - If the reader goes away mid-run, the run still finishes and still writes its log line.
+    - `POST /query` doesn't change.
+    - The ADR records the format, the queue, and what happens when a reader goes away. Its
+      Decision stays within 450 words. It answers ADR-0055's open way to carry events.
+    - ARCHITECTURE changes for the new route, in the same change.
+  - Done when (each asserted):
+    - [ ] for each of the frozen 53 eval questions, with the stand-in answer model, the streaming
+      route's answer and trace equal those of `POST /query`
+    - [ ] a test sees the first event arrive while the run is still going, with a stand-in answer
+      model that waits for the test's signal
+    - [ ] a test with a reader that never reads sees the run finish and its log line written
+    - [ ] a request without the key gets status 401, and a request over the limit gets status 429
+    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
+    - [ ] `make check` green, with every prompt snapshot unchanged
+    - [ ] committed
+
+- [ ] **T3 — Answer review per request, and a question's length limit**
+  - Tool: Codex builds; Claude Code reviews.
+  - Why: decisions 11 and 12. A code holder switches answer review on for one run, and a long
+    question costs more.
+  - Locked:
+    - The streaming route takes a field that switches answer review on for that run. It is off when
+      the field is missing.
+    - When the service has no answer-review model configured, a run that asks for answer review is
+      refused with a reason, before any model call.
+    - With the field off, no run calls the answer-review model, whatever `REVIEWER_MODEL` says.
+      `POST /query` keeps today's behaviour.
+    - The streaming route refuses a question over the length limit, before any model call. The
+      limit is a setting, listed in `.env.example`, `docs/reference.md` and `docs/running.md`.
+  - Done when (each asserted):
+    - [ ] a test runs one question with the field off and on, on a service with an answer-review
+      model, and counts the answer-review model's calls: none, then at least one
+    - [ ] a test asks for answer review on a service without an answer-review model, and sees the
+      refusal with no model call
+    - [ ] a test sends a question one character over the limit, and sees the refusal with no model
+      call; one at the limit is answered
+    - [ ] `make check` green
+    - [ ] committed
+
+- [ ] **T4 — A live ticket request is kept nowhere**
+  - Tool: Codex builds; Claude Code reviews and writes the ADR.
+  - Why: decision 13. The live service has no database, and a live visitor's request for a change
+    must not wait for a billing specialist who will never see it.
+  - Locked:
+    - A setting chooses the store for ticket requests: the database, as today, or a store that
+      keeps a ticket request only for the run that made it.
+    - With the second store, a request for a change still ends as a ticket request and a handoff.
+      The events carry the ticket request's content, as they do today.
+    - With the second store, the routes that approve, reject or read a ticket request refuse every
+      call, and say why.
+    - The default stays the database, so the pgvector service and the CLI don't change.
+    - The ADR records the live service: its own index, no database, ticket requests kept nowhere,
+      and why. Its Decision stays within 450 words.
+  - Done when (each asserted):
+    - [ ] a test asks the recorded request `adv_issue_refund` with the second store and no
+      `DATABASE_URL`: the events hold the ticket request, and no connection is opened
+    - [ ] a test calls each approval route with the second store, and sees the refusal
+    - [ ] the recordings `adv_issue_refund` and `adv_void_invoice` still save their ticket request
+      with the default store
+    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
+    - [ ] `make check` green
+    - [ ] committed
+
+### The gateway
+
+- [ ] **T5 — The gateway: codes, limits and the stream**
+  - Tool: Codex builds; Claude Code reviews and writes the ADR; `dev/skills/security-audit.md`
+    guides the review.
+  - Why: decisions 3 to 8, 14, 16, 23 and 24. This is the only service a visitor's browser calls.
+  - Locked:
+    - The gateway has three routes: one that reports whether live mode is on, one that checks a
+      code and returns its allowance left, and one that runs a question.
+    - It accepts cross-origin requests from `https://deploydesk.dev` only, and answers a browser's
+      preflight request for that origin only. A request from another origin is refused; one with
+      no origin goes on to the other checks.
+    - It reads a code only from a request's body. A code in an address is refused, and the refusal
+      doesn't repeat it.
+    - A run's checks come in decision 5's order. Each refusal names its reason in a fixed word,
+      such as `code_not_accepted`, `too_many_attempts`, `allowance_used_up`,
+      `monthly_limit_reached` or `switched_off`.
+    - Failed attempts and blocks follow decision 23. A blocked request is refused before the code is
+      read, and before any read of the store.
+    - The reservation follows decision 7, in one transaction of the store. Settling follows decision
+      8.
+    - The gateway streams DeployDesk's lines back unchanged, then one last line of its own with
+      the run's cost and the allowance left.
+    - No log line holds a code, a question or an answer. Each holds the code id, the run's
+      reservation, its measured cost and its outcome.
+    - Its timeout is longer than DeployDesk's `REQUEST_DEADLINE_SECONDS`.
+    - Every limit is a setting, as decision 24 says. It is read and checked once, when the gateway
+      starts.
+    - The ADR records the gateway, the codes, the reservation and the switch. Its Decision stays
+      within 450 words.
+  - Done when (each asserted):
+    - [ ] a test for each refusal reason, each before any call to DeployDesk
+    - [ ] for each setting of decision 24: a test of its default, a test that a valid value changes
+      what the gateway does, and a test that a missing or invalid value stops the gateway at start
+      with an error naming the setting
+    - [ ] a test sends wrong codes from one address until it is blocked: the next request is refused
+      with `too_many_attempts`, even with a right code, the store counts no read for it, and another
+      address still gets through
+    - [ ] a test sends wrong codes from many addresses until the code check pauses, and sees a code
+      holder refused with the message to try later
+    - [ ] a test restarts the gateway during a block, and the block holds
+    - [ ] an unknown code and a revoked code get the same refusal
+    - [ ] a burst test: 20 runs at once against the store in memory, with a ceiling that holds 3
+      reservations. Exactly 3 run, the rest are refused, and the month's total never passes the
+      ceiling. The same test with the allowance instead of the ceiling
+    - [ ] a test with unknown tokens, and one with a stream that breaks, each keeping the whole
+      reservation as spent
+    - [ ] a test plants a code and a question in every route's request, captures every log line,
+      and finds neither
+    - [ ] a request from another origin is refused, and its preflight gets no permission
+    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
+    - [ ] `make check` green
+    - [ ] committed
+
+- [ ] **T6 — The commands you run: codes, the switch and the month's spending**
+  - Tool: Codex builds; Claude Code reviews and writes the `docs/running.md` entries · you run them
+    against Firestore in T12.
+  - Why: decisions 3, 16, 21 and 23. Each changes what live mode lets visitors spend, or who may
+    try, so each is yours.
+  - Locked:
+    - `make live-code-create ALLOWANCE=<dollars> LABEL=<text>` prints the new code once, and its id.
+      Without `ALLOWANCE`, the code gets the default allowance setting.
+    - `make live-code-revoke ID=<id>` revokes a code at once.
+    - `make live-switch STATE=on|off` turns live mode on or off.
+    - `make live-spend` prints the month's spending, the ceiling, and each code's id, label,
+      allowance and spending. It prints no code.
+    - `make live-blocks`, and `make live-unblock ID=<id>` or `ALL=1`, as decision 23 says. Neither
+      prints an address.
+    - `make live-ask CODE=<code> QUESTION=<id or text> REVIEW=on|off` asks the gateway one question
+      and prints each step as its event arrives, then the gateway's last line. It costs what the run
+      costs, so it asks for `CONFIRM=1` too. It reads the code from the environment, never from an
+      address.
+    - Each command changes nothing without `CONFIRM=1`, and prints what it would do.
+    - Each works against the store in memory in tests, and against Firestore with your
+      credentials.
+  - Done when (each asserted):
+    - [ ] a test for each command against the store in memory, with and without `CONFIRM=1`;
+      `make live-ask` against the local stack
+    - [ ] a test sees `make live-spend` print no code
+    - [ ] a test blocks an address, lifts the block with `make live-unblock ID=<id>`, and sees the
+      address get through within the gateway's reading interval; the same with `ALL=1` after a
+      pause of the code check
+    - [ ] a revoked code is refused on its next run, in a test
+    - [ ] the `docs/running.md` entries and the `.env.example` lines are in the same change
+    - [ ] `make check` green
+    - [ ] committed
+
+- [ ] **T7 — The local live stack**
+  - Tool: Codex builds; Claude Code reviews.
+  - Why: decision 17, and the item carried from milestone 12: how a page that isn't reviewed yet
+    is looked at.
+  - Locked:
+    - `make live-serve` serves `site/`, the gateway with its store in memory, and DeployDesk with
+      the stand-in answer model. It prints a test code, and the address to open.
+    - The site finds the gateway's address from one setting in its data, so the local stack and
+      the domain use the same pages. The local stack sends the headers in `site/_headers`, with its
+      own gateway's address in place of the deployed one.
+    - The stand-in answer model gives each predefined question a reply that takes its usual path,
+      so a local run lights the arrows that a real run would.
+    - The browser checks start the stack themselves, and stop it after.
+    - Nothing in it calls a model, Firestore or Cloud Run.
+  - Done when (each asserted):
+    - [ ] a test starts the stack, runs one predefined question with the test code, and reads every
+      event and the gateway's last line
+    - [ ] a test plants a real model key in the environment, and sees the stack make no call to a
+      model
+    - [ ] `make check` green, with its time beside this box
+    - [ ] committed
+
+### The site
+
+- [ ] **T8 — The switch and the code form**
+  - Tool: Fable 5.2 builds, with the words; Claude Code checks the words against the code; Codex
+    checks each statement · you accept the page by eye.
+  - Why: decisions 1, 2 and 18.
+  - Locked:
+    - The home page gets the switch from the wireframe, above the loop. Recorded is chosen when the
+      page opens.
+    - Choosing Live asks the gateway whether live mode is on. If it is on, the code form shows. If
+      it is off, or the gateway doesn't answer, the page says "Live mode switched off" and offers
+      the recorded questions.
+    - The code form sends by script. A wrong code gets its message beside the box. A refusal for
+      too many attempts says to try later, and offers the recorded questions.
+    - The page keeps the code where the kickoff agreed. It never puts it in the address, a cookie
+      or local storage. Live mode's state may go in the address; the code may not.
+    - `site/_headers` adds the gateway's address for requests, and nothing else. The hosting check
+      and its tests follow.
+    - The menu doesn't change. Its check still finds two rows at 320 and 375 px.
+    - The setting of decision 17 keeps the switch hidden on the domain until T14.
+  - Done when (each asserted):
+    - [ ] a browser test against the local stack chooses Live and enters no code, then a wrong one:
+      the local gateway receives no run
+    - [ ] a browser test with the setting off finds no switch on the home page
+    - [ ] a browser test enters the test code and sees the predefined questions; a new tab asks for
+      the code again
+    - [ ] a browser test with the switch off sees "Live mode switched off", the recorded questions,
+      and no code form
+    - [ ] a browser test reads the address, cookies and both storages after a code is entered, and
+      finds no code in any of them
+    - [ ] recorded mode's browser lines still pass for all 6 scenarios
+    - [ ] you accept the page by eye, at 320 and 1440 px, in light and dark mode
+    - [ ] committed
+
+- [ ] **T9 — A live run through the loop**
+  - Tool: as T8.
+  - Why: decisions 14 and 15, and the brief's live-mode states.
+  - Locked:
+    - The player plays a live run's events as they arrive, through the same loop and step panel,
+      paced as the kickoff agreed. Each step links to its deep dive, and the back link returns to
+      the run.
+    - The visitor chooses one of the predefined questions, or types their own. Before the first
+      question of their own, the notice agreed at kickoff shows.
+    - The answer review switch is off when live mode opens. One line beside it says why it is off,
+      and links the measured result on "Review, if switched on".
+    - Each run shows its time and cost from the gateway's last line, and the allowance left.
+    - A refusal shows its reason in words, and what the visitor can do next.
+    - A visitor's own question, and its answer, never go into the address, a cookie or the
+      browser's storage.
+    - The answer's citations link to their chunks, and its look-ups to their records, as in
+      recorded mode.
+    - Every value from the gateway goes into the page as text, through `site/js/text.js`.
+  - Done when (each asserted):
+    - [ ] for each predefined question, a browser test plays a local run, and the arrows lit match
+      the streamed events in order
+    - [ ] a browser test types a question of its own, and finds it in neither the address nor the
+      browser's storage; the notice showed before the run
+    - [ ] a browser test sees the layout stay still while events arrive, and the answer take its
+      room only when it arrives
+    - [ ] a browser test plants markup in a streamed answer, and the page shows it as text
+    - [ ] a browser test with reduced motion on sees nothing slide or fade
+    - [ ] you accept the page by eye, at 320 and 1440 px, in light and dark mode
+    - [ ] committed
+
+- [ ] **T10 — The pages and documents that live mode changes**
+  - Tool: Claude Code writes; Fable changes a picture; Codex checks each statement · you
+    proofread and accept.
+  - Why: decision 19, and the pages that describe the site as it was.
+  - Locked:
+    - `docs/threat-model.md` gains a section on live mode: what the gateway receives, what it
+      keeps, what it logs, what a visitor's question reaches, how a code is guarded, how guessing
+      a code is slowed, how spending is limited, and what stays open. The section on the demo site changes where live mode made a
+      sentence untrue.
+    - "Limits and cost" says what one live run may cost, and how the reservation keeps the ceiling,
+      if the kickoff agreed it.
+    - "How DeployDesk is built" shows what the kickoff agreed of the gateway and the live service.
+    - The brief's live-mode row and the threat model's sentences match what was built, with your
+      approval and its date.
+    - Each changed page and document has a statement check under `dev/reviews/`. Each finding
+      names what a visitor would get wrong.
+  - Done when (each asserted):
+    - [ ] the statement checks committed, each finding with what a visitor would get wrong
+    - [ ] a search of the docs and the site finds no sentence left that says the site has no form
+      or sends no request
+    - [ ] you accept the changed pages by eye
+    - [ ] `make check` green
+    - [ ] committed
+
+### Deploying
+
+- [ ] **T11 — DeployDesk's live service, and the pgvector service brought up to date**
+  - Tool: Codex writes the commands and their checks; Claude Code reviews and writes the
+    `docs/running.md` steps after your run · you deploy.
+  - Why: decision 9, and the item carried from milestone 12: the deployed service is behind.
+  - Locked:
+    - You deploy `deploydesk-live` from a clean, committed tree, with the settings of decision 9, the
+      store of T4 and the length limit of T3.
+    - Only the gateway's service identity may call it. A call with your own identity is refused.
+    - Its readiness comes from Cloud Run's own status, because nobody but the gateway can call it.
+      The first question reaches it through the gateway in T12, and that question's log line must
+      hold the commit's prompt version and data version.
+    - `make loop-deployed` records a `deployed` row for the live service.
+    - If the kickoff agreed it, you load the grown corpus into Cloud SQL from the image, deploy the
+      pgvector service from the same commit, run its deploy check, record its `deployed` row, and
+      stop Cloud SQL.
+    - `make loop-read-logs` can read the live service's logs, by name.
+  - Done when (each asserted):
+    - [ ] the deploy's output in `dev/reviews/<date>-live-deploy.md`, with the revision and its
+      ready status, and no secret
+    - [ ] a call to `deploydesk-live` without the gateway's identity is refused
+    - [ ] the `deployed` row for each service deployed
+    - [ ] the `docs/running.md` steps written from your run
+    - [ ] committed
+
+- [ ] **T12 — The gateway deployed, and the first live runs**
+  - Tool: you set up Firestore and the service identities, deploy, create codes and run · Claude
+    Code writes the record and the `docs/running.md` steps.
+  - Why: decisions 5 to 8, 16 and 21. The checks so far ran against the store in memory and the
+    stand-in answer model.
+  - Locked:
+    - You create the Firestore database, the gateway's service identity, its right to call
+      `deploydesk-live`, and its right to read the API key. The steps go into `docs/running.md`
+      after you have done them.
+    - You deploy `deploydesk-gateway` with live mode switched off, then switch it on.
+    - A live hosting check, which calls no model, checks the gateway: a request from another
+      origin, no code, a wrong code, a code in an address, and the status route's answer. It joins
+      `make demo-hosting-check OPEN=1`.
+    - You create two codes. With one, you run two predefined questions and one of your own with
+      `make live-ask`, with answer review off and on. The record gives each run's time and cost, the
+      first measured cost of answer review on today's models.
+    - The burst: you deploy a revision whose ceiling setting holds 2 reservations, send 10 runs at
+      once, and count how many ran. Then you deploy the ceiling back.
+    - A bad setting: you deploy a revision with one limit blank, see it fail to start with the
+      setting's name in its log, and see the revision before it go on serving.
+    - The switch: you turn live mode off, see the gateway's status route say so and a run refused,
+      and turn it on again.
+    - You revoke the second code, and see its next run refused.
+    - Guessing: from your own computer, you send wrong codes until your address is blocked, check
+      that a right code is refused too while the block lasts, lift the block with
+      `make live-unblock`, and run once more.
+    - The site's live-mode pages aren't uploaded yet. They go up in T14, after the repository's
+      review, which covers them too.
+  - Done when (each asserted):
+    - [ ] `dev/reviews/<date>-live-runs.md` committed: each run's question id or "own question",
+      answer review off or on, time, cost and allowance left, and no code
+    - [ ] the first run's log line on `deploydesk-live` holds the commit's prompt version and data
+      version, in the record
+    - [ ] through both services, a run's first event reached `make live-ask` before the run ended,
+      with the times in the record
+    - [ ] the burst on the deployed gateway: at most 2 runs, and the month's total within the
+      ceiling, with the commands and their output in the record
+    - [ ] the switch tested off and on, and the revoked code refused, in the record
+    - [ ] the block from wrong codes, and its lifting, on the deployed gateway, in the record
+    - [ ] the revision with a blank limit refused to start, and the one before it kept serving, in
+      the record
+    - [ ] the live hosting check exits 0, with its output in the record
+    - [ ] committed
+
+### Opening
+
+- [ ] **T13 — The repository is reviewed**
+  - Tool: Claude Code and Codex review, each on its own; Claude Code writes the record · you decide
+    each finding.
+  - Why: decision 20. After T14 anyone can read every file and every commit.
+  - Locked:
+    - The review follows `dev/skills/pre-publication-review.md`, on everything new since `m8-ring6`
+      that milestone 12's review of the site's pages didn't cover.
+    - Its passes, in order:
+      1. the scripts: `make check`, `make review-scan`, `make secrets-scan`, `make history-scan`, and
+         every relative link;
+      2. two models, each asked one narrow question at a time, module by module, then document by
+         document;
+      3. the commands in the README and `docs/running.md`, from a clean checkout, in the scope the
+         kickoff agreed;
+      4. the reader test in `write-for-readers.md` §5 on each reader document, with you as one of
+         the readers.
+    - The history is read for what shouldn't go out: secrets, `.env` and log files, saved answers,
+      large files, and personal details.
+    - The repository gets the MIT licence file, and the README says so.
+    - The CI workflow is checked for an open repository: what a pull request from a fork may run,
+      and which secrets it can reach.
+    - `dev/reviews/<date>-repository.md` gives each finding one line, with its severity and your
+      decision. Every blocker and should-fix is fixed, or declined by you with a reason.
+  - Done when (each asserted):
+    - [ ] the review record committed, with no open blocker or should-fix
+    - [ ] `make secrets-scan` and `make history-scan`, with their output in the record
+    - [ ] the licence file committed
+    - [ ] `make check` green
+    - [ ] committed
+
+- [ ] **T14 — Live mode and the repository open**
+  - Tool: you upload, switch and open the repository · Codex adds the links and their checks;
+    Claude Code reviews.
+  - Why: decision 20.
+  - Locked:
+    - In this order:
+      1. your read of the site (T1) and the review (T13) are done;
+      2. the setting of decision 17 is turned on in a commit, and you upload it, so live mode shows
+         on the home page;
+      3. you switch live mode on, if it is off;
+      4. you open the repository on GitHub;
+      5. Codex adds the link to the repository where the kickoff agreed, and each figure's link to
+         its report at the uploaded commit, and you upload again;
+      6. you run `make demo-hosting-check OPEN=1`, with the live checks.
+    - A test checks that each figure's link names a file that exists in the repository at its
+      commit.
+    - ADR-0066's two "Revisit" items are answered, in the ADR of T15.
+  - Done when (each asserted):
+    - [ ] the repository opens on GitHub without a login
+    - [ ] the hosting check, with the live checks, exits 0 on the open site
+    - [ ] you opened the site in a browser where you aren't logged in to anything, entered a code,
+      and watched a predefined question and a question of your own go through the loop, with answer
+      review off and on
+    - [ ] you switched live mode off, saw the site say so and offer the recorded questions, and
+      switched it on again
+    - [ ] the test of the figures' links passes
+    - [ ] committed
+
+### Records
+
+- [ ] **T15 — The repository's ADR, and the documents that describe live mode**
+  - Tool: Claude Code writes; Codex reviews the wording.
+  - Why: a skeptical engineer will ask why a site about the code now runs the code, and how a
+    burst of requests is stopped.
+  - Locked:
+    - An ADR on the repository opening: why now, what was reviewed, the licence, the history kept as
+      it is, and the site's links to the repository and the reports. It answers ADR-0066's
+      "Revisit" items. Its Decision stays within 450 words.
+    - ARCHITECTURE gains the gateway, the live service and the streaming route, and how a live run
+      reaches the player.
+    - The README says how live mode is reached, and that it needs a code.
+  - Done when (each asserted):
+    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with every ADR of this ring in place
+    - [ ] each ADR of this ring linked from `docs/adr/README.md` and from ARCHITECTURE
+    - [ ] `make check` green
+    - [ ] committed
+
+- [ ] **T16 — Close**
+  - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
+    reviews the wording.
+  - Steps:
+    - Run `make review-scan` before the tag, and commit its record in `dev/reviews/`.
+    - `LEARNINGS.md` records:
+      - what streaming the events showed;
+      - what the burst and the reservation showed;
+      - what the first live runs cost, with answer review off and on;
+      - what the repository's review found;
+      - the retro.
+
+    ```bash
+    # Create the annotated tag for this ring on the close commit
+    git tag -a m13-ring11 -m "Ring 11: live mode on the demo site, and the repository public"
+    ```
+  - Done when (each asserted):
+    - [ ] the review scan's record committed before the tag
+    - [ ] tagged `m13-ring11` (by you)
+    - [ ] committed
+  - Handoff: implementation stops after staging. A human creates the commit, then the annotated
+    tag.
+
+---
+
+## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
+- Carried: **parity first, then extend.** The streaming route gives the same answers as
+  `POST /query` before anything uses it.
+- Carried: **when a check passes, ask which files it read and when.** A browser check that passes
+  against the local stack says nothing about the deployed gateway.
+- Carried: **when a layer comes off, check again what passed while it was on.** Live mode adds a
+  path into the site that the open site's checks never had.
+- Carried: **an upload is a publication.** A live-mode page is looked at on the local stack first.
+- Carried: **billable commands are human-run.** Here: every deploy, every code, every live run,
+  the burst, the switch, every upload and opening the repository.
+- Carried: **read the missed handoffs before the pass rate.** A live run is one answer, not a
+  score.
+- Watch: **a limit that holds only when requests come one at a time.** The burst test is the check.
+- Watch: **a code or a question that reaches a log line, an address or a browser's storage.**
+- Watch: **a refusal that costs money.** A blocked or refused request must cost no read of the
+  store and no model call.
+- Watch: **site sprawl.** The states this guide names are the limit. Anything else goes to a list
+  for later.
+- 2026-__-__: …
+
+## Carried to later rings
+
+- **Whether a stranger can use the site.** No reader new to DeployDesk has tried it (decided
+  2026-12-12).
+- **The prompt version covers only the 4 prompt files.** Before the prompt loop's next pass, it
+  covers the reply's fields and its schema too (ADR-0063, ADR-0064).
+- **Choosing the answer model in live runs,** and **question categories,** in later rings.
+- **A draft shown word by word.** ADR-0055 says to revisit the events if live mode has to show
+  one.
+
+## Close checklist
+- [ ] All tasks checked, or marked carried with a reason
+- [ ] Exit criteria met, each with its evidence beside it
+- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/`
+- [ ] `make check` green locally — command and result beside this box — and in CI — run URL
+  beside this box
+- [ ] `golden_53.jsonl` unchanged since `m12-ring10`, asserted by its SHA-256 test
+- [ ] DeployDesk's prompt files unchanged since `m12-ring10`, or changed only by the prompt edit
+  the kickoff agreed, recorded in the history file
+- [ ] No search setting changed since `m12-ring10`, and `data/corpus/` and `data/fixtures/`
+  unchanged
+- [ ] The hosting check, with the live checks, passes on the open site, on the tagged commit's
+  upload
+- [ ] Every ADR of this ring committed and linked from `docs/adr/README.md`
+- [ ] Durable lessons in `LEARNINGS.md`
+- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer
+  misses; apply the cheapest durable prevention for each recurring one; prune any dead check
+- [ ] Tagged `m13-ring11`
