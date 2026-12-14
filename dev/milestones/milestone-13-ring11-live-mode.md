@@ -1119,6 +1119,29 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated
     tag.
 
+
+### Fixes found during the ring
+
+A fix is a code change that a task's review found outside that task. It runs like a task: Codex
+builds, Claude Code reviews and writes the docs, and you commit.
+
+- [ ] **F1 — The service's log shows each failed request, with its fields**
+  - Why: found in T2's review on 2026-12-14.
+    - `app.py` sets up logging with `format="%(message)s"`, and turns on INFO only for
+      `deploydesk.obs`. So the fields passed with `extra=` never print.
+    - A 503 that logs at INFO, such as `http_query_unavailable`, doesn't print at all. ADR-0031
+      says the service writes that line, and the streaming route's `answer_dependency_failed` relies
+      on it.
+  - Decided on 2026-12-14: a fix of its own, after T2.
+  - Done when (each asserted):
+    - [ ] a test runs the service's own logging setup in a fresh process, and a line with fields
+      prints them as one JSON object
+    - [ ] the request line prints exactly as before, so the prompt loop's log reader still reads it
+    - [ ] under that setup, each route's 503 writes a line at WARNING or above, with its reason
+    - [ ] the other INFO lines stay off, and 401 and 429 still log at INFO
+    - [ ] `make check` green
+    - [ ] committed
+
 ---
 
 ## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
