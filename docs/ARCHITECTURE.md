@@ -353,6 +353,7 @@ Option 5 starts a local MCP server that calls policy search and the account tool
   code and the approval routes before anything runs in the cloud.
 - **API behavior:** protected routes check `X-API-Key` and the request count kept in the process.
   `/query` returns the `Answer`. The full internal trace goes to the log, not into the reply.
+  `/query/stream` sends each step event as it happens, then the answer with its trace.
   The terminal program prints the trace.
 - **Model requirement:** a local HTTP server doesn't make answering work offline. Ordinary
   answers still need the configured model provider. A health check, or a request that stops at
@@ -453,7 +454,7 @@ The table links each component to the files where it starts. File names are rela
 
 | Component | Where to start reading | What it owns |
 | --- | --- | --- |
-| HTTP routes and access checks | `app.py`, `auth.py`, `obs.py` | Reading requests, the shared-key check, the request budget, wiring the parts together, request logs |
+| HTTP routes and access checks | `app.py`, `auth.py`, `obs.py`, `query_stream.py` | Reading requests, the shared-key check, the request budget, wiring the parts together, request logs, and sending step events over HTTP |
 | Answer graph and checks | `answer.py`, `reviewer.py`, `schema.py`, `step_events.py` | Choosing look-ups, drafting, the checks of citations and account facts, answer review and the final result, and the demo site's step events |
 | Prompt text and rendering | `prompts/*.txt`, `prompting.py` | The packaged model instructions, and escaping before each model call |
 | Approval and ticket action | `proposals.py`, `audit.py`, the ticket function in `tools.py` | Saved ticket requests, decisions, tickets and their history |
@@ -922,8 +923,9 @@ The last two reply "DeployDesk won't run this request. A billing specialist must
 - **`ProposalDetail`:** a ticket request and its history events in the order the application wrote
   them, read through the `/proposals/` route.
 - **Log line:** `obs.py` writes one JSON line for each `/query` request that returns an answer,
-  with status 200. It holds a random request id, which the response also returns in its
-  `X-Request-Id` header. A refused or failed request writes no such line. It holds the prompt version,
+  with status 200. It writes the same line for each `/query/stream` run that ends in an answer,
+  even after the reader has gone. It holds a random request id, which the response also returns
+  in its `X-Request-Id` header. A refused or failed request writes no such line. It holds the prompt version,
   the data version and the answer model, and the trace's ids, outcomes, counts and decisions. It
   also holds the time taken, and the question's length and a short hash.
 - **Data version in the log line:** `app.py` records it only when the index's load record names
@@ -945,8 +947,8 @@ The demo site animates each step of an answer, so it needs to know each step as 
 caller can pass `answer_with_trace` a **listener**: the question's id, and a function that
 receives each event.
 
-- **Without a listener,** DeployDesk builds no event and runs as before. Only the recording
-  command, below, passes one.
+- **Without a listener,** DeployDesk builds no event and runs as before. Two callers pass one:
+  the recording command, below, and `/query/stream`.
 - **Three events:** a step started, a step finished, and an arrow taken. Each one carries the
   question's id, its place in the run, and its time in whole milliseconds since
   `answer_with_trace` started.
@@ -967,6 +969,13 @@ receives each event.
   place, and goes on.
 - **A slow listener costs time.** The listener runs inside the request, so its time counts toward
   the request's time limit. It must return at once, for example by appending each event to a list.
+- **Over HTTP:** `/query/stream` takes the same question, API key and request budget as
+  `/query`. Its listener puts each event on a queue and returns, while the question runs on a
+  thread of its own. [query_stream.py](../src/deploydesk/query_stream.py) sends each event as one
+  line of JSON as it happens. The last line is `run_finished`, with the answer, the trace and the
+  account records, or else `run_failed`, with the error's type. When the reader leaves, the run still
+  finishes and writes its log line, and the request stays open until then.
+  [ADR-0067](adr/0067-deploydesk-streams-step-events-as-lines-of-json.md) gives the reasons.
 - **Exact fields:** `StepEvent` in [schema.py](../src/deploydesk/schema.py).
 - **Why events, when the trace exists:**
   [ADR-0055](adr/0055-step-events-for-recorded-and-live-runs.md) gives the reasons.
@@ -976,7 +985,7 @@ receives each event.
 title: Step events while the graph answers
 ---
 sequenceDiagram
-  participant Caller as caller with a listener
+  participant Caller as query_stream.py or the recording command, with a listener
   participant Graph as answer.py graph node
   participant Events as step_events.py
   Caller->>Graph: answer_with_trace(question, listener=(id, on_event))
@@ -2157,12 +2166,13 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/__init__.py) | Marks the package. |
-| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it reads `.env` without replacing a value already in the environment. It adds a handler that writes to standard error if none exists, and sets `deploydesk.obs` to INFO. Importing it configures no logging. |
+| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. `/query/stream` sends the same answer, with each step event first, through `query_stream.py`. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it reads `.env` without replacing a value already in the environment. It adds a handler that writes to standard error if none exists, and sets `deploydesk.obs` to INFO. Importing it configures no logging. |
 | [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings, and the limits on look-ups, repairs and revisions, with their ceilings, into `AnswerLimits`. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and most commands call it when they start. A command can name the only settings to load: `make demo-hosting-check OPEN=1` loads two addresses, and leaves the demo site's service token in the file. |
 | [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limits on look-ups, repairs and revisions, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to a revision or to a decline with a handoff. It also holds the offline fallback, which copies sentences from chunks without a model. With a listener, it reports each step through `step_events.py`. |
 | [`step_events.py`](../src/deploydesk/step_events.py) | Sends the demo site's step events while the answer graph runs, with what the steps found. Its table maps each graph node and route to a step, arrow or left-out path of the storyboard. `answer.py` calls it only when the caller passes a listener. See [step events](#step-events-for-the-demo-site). |
+| [`query_stream.py`](../src/deploydesk/query_stream.py) | Sends one question's step events over HTTP for `/query/stream`, one line of JSON each, then `run_finished` or `run_failed`. It runs the question on a thread of its own, and keeps the request open until the run has written its log line. Its line models are the format. |
 | [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every chunk and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It checks the reply's verdict, cited chunk ids and token counts, and returns the critique, cut to a set length, with those counts. When the reply fails a check, its error names each fault's kind and field, never the reply's words. See [answer review](#review-optional-answer-review). |
 | [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes DeployDesk's prompt files into the value that saved answers carry. |
 | [`data_version.py`](../src/deploydesk/data_version.py) | `data_version()` hashes the policy documents, their summary file and the files in `data/fixtures/` into the data version. Load records, saved answers, scored rows and request log lines carry it. `verified_data_version()` keeps it only when the index's load record names the same one, and gives `""` otherwise. |
@@ -2330,6 +2340,7 @@ design.
     Live mode isn't built yet;
   - [step events for recorded and live runs](adr/0055-step-events-for-recorded-and-live-runs.md);
   - [the site open to anyone, on its own domain](adr/0066-the-demo-site-is-open-on-its-own-domain.md),
-    which replaced part of the first.
+    which replaced part of the first;
+  - [step events streamed over HTTP, one line of JSON each](adr/0067-deploydesk-streams-step-events-as-lines-of-json.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).

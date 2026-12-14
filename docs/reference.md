@@ -142,7 +142,7 @@ site's page "Limits and cost" shows the defaults, never your own settings.
 
 | Setting | Required? | Default | What it does |
 | --- | --- | --- | --- |
-| `API_KEY` | for the web service's `/query` and `/proposals/` routes, and for `make loop-send` | none | The secret that callers send in the `X-API-Key` header. A missing or wrong key gets HTTP 401. A missing or blank `API_KEY` makes those routes answer HTTP 503. `GET /health` needs no key. |
+| `API_KEY` | for the web service's `/query`, `/query/stream` and `/proposals/` routes, and for `make loop-send` | none | The secret that callers send in the `X-API-Key` header. A missing or wrong key gets HTTP 401. A missing or blank `API_KEY` makes those routes answer HTTP 503. `GET /health` needs no key. |
 | `RATE_LIMIT_REQUESTS` | optional | `30` | How many requests one API key may make in each window. The next one gets HTTP 429, with a `Retry-After` header. Each running copy of the service keeps its own count, in memory. |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | `60` | The length of that window, in seconds. |
 | `RETRIEVE_K` | optional | `8` | The most chunks the web service gives the answer model for each question. Changing it can change the evidence, and so the answers. It must be a positive whole number. Otherwise `POST /query` answers 503. Only the web service reads it: `python3 -m src.cli` uses `--k`, which must be positive too, and scoring runs and `make loop-answer` always use `8`. |

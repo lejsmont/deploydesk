@@ -190,16 +190,17 @@ option 2b.
 ## Option 2 — Run the web API locally
 
 This option runs DeployDesk as a web service on your machine, so that you can try its real HTTP
-API. The server answers at `http://localhost:8000`. This option uses two of its endpoints:
+API. The server answers at `http://localhost:8000`. This option uses three of its endpoints:
 
 - `GET /health`: a health check. It needs no key, and calls no model.
 - `POST /query`: ask a question. It needs an API key in a header.
+- `POST /query/stream`: ask a question, and get each step as it happens. It needs the same key.
 
 Pick one of the two sub-options, and follow it from the top.
 
 | Sub-option | What you get | Good for |
 | --- | --- | --- |
-| [2a. With the built-in local index](#2a-with-the-built-in-local-index-simplest) | `/health` and `/query`, with the search index in a folder on your machine | Getting the API running quickly, with no Docker |
+| [2a. With the built-in local index](#2a-with-the-built-in-local-index-simplest) | `/health`, `/query` and `/query/stream`, with the search index in a folder on your machine | Getting the API running quickly, with no Docker |
 | [2b. With Postgres](#2b-with-postgres-the-same-setup-the-cloud-version-uses) | Everything in 2a, plus ticket requests and their approval | Using the same database setup as the cloud version |
 
 ### 2a. With the built-in local index (simplest)
@@ -291,12 +292,31 @@ curl --fail --request POST http://localhost:8000/query \
 - **If curl reports error `503`:** run the same command without `--fail`, and read the reason in
   `detail`.
 
+**Optional: watch each step as it happens.** `POST /query/stream` takes the same question and key,
+and costs the same as step 6. It sends one line of JSON for each step, then a last line with the
+answer:
+
+```bash
+# Ask the same question, and print each step's line as it arrives
+curl --fail --no-buffer --request POST http://localhost:8000/query/stream \
+  --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"question":"What is the refund window for an annual subscription renewal?"}'
+```
+
+- **Success:** lines appear while DeployDesk answers. The first says that the step `read` has
+  started. The last has `"event": "run_finished"`, and holds the answer, its trace and any account
+  records that a look-up returned.
+- **If the last line has `"event": "run_failed"`:** the run stopped with an error. Its `reason`
+  and `error_type` say what kind.
+- **If curl reports error `401`, `429` or `503`:** read it as in step 6. No line was sent.
+
 **Optional: see the questions and answers in the server's log.** Use this with made-up data
 only.
 
 - To turn it on, set `LOG_ANSWER_TEXT=true` in `.env`, then start the server again.
-- Each completed `/query` request then logs its full question and answer, and the chunks that
-  DeployDesk gave the answer model for its last draft.
+- Each completed `/query` or `/query/stream` request then logs its full question and answer, and
+  the chunks that DeployDesk gave the answer model for its last draft.
 - The line also logs each look-up's customer or invoice id, and the matching account record.
   DeployDesk reads that record again when the request ends. If that second read fails, the line
   holds only the error's type, in `tool_evidence_error`.

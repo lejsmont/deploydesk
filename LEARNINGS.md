@@ -4498,3 +4498,21 @@ Added, with the person's approval:
 
 Lesson: this ring's misses were checks that looked at too little, more than checks that didn't exist.
 When a check passes, ask which files it read and when.
+
+## 2026-12-14 — T2: the streaming route
+
+- **A test client can hide whether a reply streams.** Starlette's `TestClient` and httpx's
+  `ASGITransport` both wait for the whole body before they return. So a test that the first event
+  arrives while the run goes on must call the ASGI app directly, or run a real server.
+  `tests/test_query_stream.py` calls it directly.
+- **A reader can leave in two ways.** Under ASGI 2.3, which the locked Uvicorn uses, Starlette 1.7
+  cancels the task that sends the lines. Under 2.4, a send that fails raises `ClientDisconnect`. The
+  tests cover both.
+- **The service prints only a log line's message.** `app.py` sets up logging with
+  `format="%(message)s"`, and turns on INFO only for `deploydesk.obs`. So a field passed with `extra=`
+  never appears, and an INFO line from any other logger doesn't appear at all. That includes
+  `http_query_unavailable`, which ADR-0031 says the service writes. The streaming route's own lines
+  put their fields in a JSON message, at WARNING or ERROR. The older lines need a fix of their own.
+- **A prompt blocked its own suggestion.** The T2 prompt suggested moving `hash_index` to
+  `tests/conftest.py`, but didn't list the file it would move from. So the new tests import the
+  fixture from `tests/test_step_events.py`. A prompt that suggests moving code lists both files.

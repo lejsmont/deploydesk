@@ -594,15 +594,25 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
       Decision stays within 450 words. It answers ADR-0055's open way to carry events.
     - ARCHITECTURE changes for the new route, in the same change.
   - Done when (each asserted):
-    - [ ] for each of the frozen 53 eval questions, with the stand-in answer model, the streaming
+    - [x] for each of the frozen 53 eval questions, with the stand-in answer model, the streaming
       route's answer and trace equal those of `POST /query`, apart from the times each step took and
-      the request id
-    - [ ] a test sees the first event arrive while the run is still going, with a stand-in answer
-      model that waits for the test's signal
-    - [ ] a test with a reader that never reads sees the run finish and its log line written
-    - [ ] a request without the key gets status 401, and a request over the limit gets status 429
-    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
-    - [ ] `make check` green, with every prompt snapshot unchanged
+      the request id — `test_query_stream_matches_buffered_query_and_listener`, which also compares
+      the log line and the events
+    - [x] a test sees the first event arrive while the run is still going, with a stand-in answer
+      model that waits for the test's signal —
+      `test_query_stream_sends_first_event_while_answer_model_is_waiting`
+    - [x] a test with a reader that never reads sees the run finish and its log line written —
+      `test_query_stream_never_read_body_does_not_hold_up_the_run`, and
+      `test_query_stream_disconnect_after_first_line_waits_for_run` for a reader that leaves
+    - [x] a request without the key gets status 401, and a request over the limit gets status 429
+      — `test_query_stream_requires_api_key` and
+      `test_query_stream_shares_the_buffered_query_rate_limit`
+    - [x] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place — ADR-0067;
+      `make diagrams`: 87/87 diagrams pass, on 2026-12-14
+    - [x] `make check` green, with every prompt snapshot unchanged — exit 0 on 2026-12-14, with
+      statement coverage at 99.42%, run on `b855186` plus this task's files only. The working tree
+      also held an uncommitted edit to `site/index.html` from T1, which fails 3 tests in
+      `tests/test_demo_home.py` until the storyboard matches it. No prompt file changed
     - [ ] committed
 
 - [ ] **T3 — Answer review per request, and a question's length limit**

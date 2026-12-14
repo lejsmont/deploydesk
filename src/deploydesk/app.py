@@ -12,6 +12,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -47,11 +48,13 @@ from deploydesk.proposals import (
     ProposalPersistenceError,
     ProposalStore,
 )
+from deploydesk.query_stream import QueryRunMetadata, QueryStreamResponse
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import StoreNotIngestedError, VectorStore
 from deploydesk.retrieve import retrieve
-from deploydesk.schema import Answer, Proposal, ProposalDetail
+from deploydesk.schema import Answer, AnswerRun, Proposal, ProposalDetail
+from deploydesk.step_events import StepEventListener
 from deploydesk.tools import READ_ONLY_TOOLS, ToolRegistry
 
 logger = logging.getLogger(__name__)
@@ -228,36 +231,35 @@ def get_health_checker() -> Callable[[], HealthResponse]:
     return check_store_health
 
 
-@app.post("/query", response_model=Answer, dependencies=[Depends(require_api_key)])
-def post_query(
+@dataclass(frozen=True)
+class _PreparedQuery:
+    """Hold what both query routes prepare: the run's metadata, and the function that answers
+    the question and writes the request's log line."""
+
+    metadata: QueryRunMetadata
+    run: Callable[[StepEventListener | None], AnswerRun]
+
+
+def _prepare_query(
     request: QueryRequest,
-    response: Response,
     client_factory: Annotated[Callable[[], tuple[LLMClient, LLMSettings]], Depends(get_llm_client_factory)],
     retriever: Annotated[Retriever, Depends(get_retriever)],
     tool_registry: Annotated[ToolRegistry, Depends(get_tool_registry)],
     proposal_store: Annotated[ProposalStore, Depends(get_proposal_store)],
     chroma_dir: Annotated[Path, Depends(get_chroma_dir)],
     k: Annotated[int, Depends(get_retrieve_k)],
-) -> Answer:
-    """Answer a support question over HTTP through the same loop as the CLI.
+) -> _PreparedQuery:
+    """Do the work that both query routes need before their reply starts.
 
-    Args:
-        request: Validated HTTP request body.
-        response: HTTP response receiving this request's X-Request-Id header.
-        client_factory: Deferred LLM construction dependency for requests that
-            need model generation. Returns the client and its construction settings.
-        retriever: Retrieval dependency.
-        tool_registry: Read-only tool registry dependency.
-        proposal_store: Deferred persisted-proposal dependency for write intent.
-        chroma_dir: Chroma directory passed through for the Chroma adapter.
-        k: Maximum number of retrieved chunks to include as context.
+    Make the request id, read the prompt and data versions, and build the answer model's client
+    unless the gate will end the question first.
 
     Returns:
-        A schema-valid grounded answer, or one that stops and asks for a human. Its
-        X-Request-Id header holds the same id as the request's log line.
+        The run's metadata, and a function that answers the question, with or without a
+        listener, and writes the request's log line.
 
     Raises:
-        HTTPException: If configured retrieval or generation dependencies fail.
+        HTTPException: 503, when reading a setting or building the client fails.
     """
 
     try:
@@ -273,33 +275,100 @@ def post_query(
         if not terminates_at_gate(request.question):
             client, settings = client_factory()
             answer_provider, answer_model = settings.provider, settings.model
-        run = answer_with_trace(
-            request.question,
-            client=client,
-            k=k,
-            chroma_dir=chroma_dir,
-            retriever=retriever,
-            tool_registry=tool_registry,
-            proposal_store=proposal_store,
-        )
-        log_request_trace(
-            query=request.question,
-            run=run,
-            latency_ms=(time.perf_counter() - started) * 1000,
-            request_id=request_id,
-            prompt_version=prompt_version,
-            data_version=data_version,
-            answer_provider=answer_provider,
-            answer_model=answer_model,
-        )
-        response.headers["X-Request-Id"] = request_id
-        return run.answer
     except (ProposalPersistenceError, ValueError) as exc:
-        logger.info(
-            "http_query_unavailable",
-            extra={"reason": "answer_dependency_failed", "error_type": type(exc).__name__},
-        )
+        _log_answer_dependency_failure(exc)
+        # why: No reply has started yet, so both routes answer a failed setting the same way.
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    metadata = QueryRunMetadata(
+        request_id=request_id,
+        prompt_version=prompt_version,
+        data_version=data_version,
+        answer_provider=answer_provider,
+        answer_model=answer_model,
+    )
+
+    def run(listener: StepEventListener | None) -> AnswerRun:
+        try:
+            result = answer_with_trace(
+                request.question,
+                client=client,
+                k=k,
+                chroma_dir=chroma_dir,
+                retriever=retriever,
+                tool_registry=tool_registry,
+                proposal_store=proposal_store,
+                listener=listener,
+            )
+            log_request_trace(
+                query=request.question,
+                run=result,
+                # why: The log records milliseconds. Check the log reader if the unit changes.
+                latency_ms=(time.perf_counter() - started) * 1000,
+                request_id=metadata.request_id,
+                prompt_version=metadata.prompt_version,
+                data_version=metadata.data_version,
+                answer_provider=metadata.answer_provider,
+                answer_model=metadata.answer_model,
+            )
+        except (ProposalPersistenceError, ValueError) as exc:
+            _log_answer_dependency_failure(exc)
+            raise
+        return result
+
+    return _PreparedQuery(metadata, run)
+
+
+def _log_answer_dependency_failure(exc: Exception) -> None:
+    logger.info(
+        "http_query_unavailable",
+        extra={"reason": "answer_dependency_failed", "error_type": type(exc).__name__},
+    )
+
+
+@app.post("/query", response_model=Answer, dependencies=[Depends(require_api_key)])
+def post_query(
+    response: Response,
+    query: Annotated[_PreparedQuery, Depends(_prepare_query)],
+) -> Answer:
+    """Answer a support question over HTTP, in one reply after the last step.
+
+    Args:
+        response: The reply, which receives this request's ``X-Request-Id`` header.
+        query: What ``_prepare_query`` made for this request.
+
+    Returns:
+        The checked answer, or a handoff. Its ``X-Request-Id`` header holds the request id of
+        the request's log line.
+
+    Raises:
+        HTTPException: 503, if a setting or the ticket request store fails during the run.
+    """
+
+    try:
+        run = query.run(None)
+    except (ProposalPersistenceError, ValueError) as exc:
+        # why: Only this route can still choose a status here. The streaming route has already
+        # sent 200, and reports the same failure in its last line.
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    response.headers["X-Request-Id"] = query.metadata.request_id
+    return run.answer
+
+
+@app.post("/query/stream", dependencies=[Depends(require_api_key)])
+def post_query_stream(query: Annotated[_PreparedQuery, Depends(_prepare_query)]) -> QueryStreamResponse:
+    """Answer a support question over HTTP, sending each step event as it happens.
+
+    Args:
+        query: What ``_prepare_query`` made for this request. A failure while preparing it gets
+            503 before any line is sent.
+
+    Returns:
+        A reply of JSON lines: one for each step event, then ``run_finished`` or ``run_failed``.
+        ``query_stream.py`` defines the lines.
+    """
+
+    return QueryStreamResponse(query.metadata, query.run)
 
 
 def _request_data_version(chroma_dir: Path) -> str:

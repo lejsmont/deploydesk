@@ -544,9 +544,9 @@ names the risks that are still open, and the ones that don't apply.
 - `/health` needs no key, so that cloud platforms can check that the service is running.
   DeployDesk turns off FastAPI's pages that describe the routes, `/docs`, `/redoc` and
   `/openapi.json`. They return 404.
-- Every other route needs the `X-API-Key` header: `/query`, approving or rejecting a ticket
-  request, and reading one with its history. The service compares keys in a way that does not
-  leak the key through timing.
+- Every other route needs the `X-API-Key` header: `/query` and `/query/stream`, approving or
+  rejecting a ticket request, and reading one with its history. The service compares keys in a
+  way that does not leak the key through timing.
 - All callers share one key, so they share one budget of calls per time window.
   `RATE_LIMIT_REQUESTS` and `RATE_LIMIT_WINDOW_SECONDS` set that budget.
 - A question that DeployDesk recognizes as a request to change an account makes no model call.
