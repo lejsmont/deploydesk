@@ -248,7 +248,7 @@ def test_run_rate_counts_each_code_for_its_window(gateway_env, overrides):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("read", ["read_switch", "list_blocks", "list_codes"])
+@pytest.mark.parametrize("read", ["read_switch", "list_blocks", "read_counts_cleared", "list_codes"])
 def test_concurrent_requests_share_one_in_flight_read(gateway_env, monkeypatch, read):
     """Requests that need the same copy at once share one read of the store."""
 
@@ -274,15 +274,16 @@ def test_concurrent_requests_share_one_in_flight_read(gateway_env, monkeypatch, 
     asyncio.run(run())
 
 
-def test_failed_refresh_does_not_use_old_records(gateway_env, monkeypatch):
+@pytest.mark.parametrize("read", ["list_blocks", "read_counts_cleared", "list_codes"])
+def test_failed_refresh_does_not_use_old_records(gateway_env, monkeypatch, read):
     """When a refresh fails, the next request that needs the copy is refused, not served from old records."""
 
     async def run():
         store = MemoryStore()
         async with live(gateway_env, store=store) as rig:
             assert (await rig.request("code")).status_code == 200
-            monkeypatch.setattr(store, "list_codes", AsyncMock(side_effect=ConnectionError("offline")))
-            rig.clock.advance(rig.settings.refresh_seconds + 1)
+            monkeypatch.setattr(store, read, AsyncMock(side_effect=ConnectionError("offline")))
+            rig.clock.advance(rig.settings.refresh_seconds)
             refusal = await rig.request()
             assert (refusal.status_code, refusal.json()) == (503, {"reason": "store_unavailable"})
             assert not rig.upstream.requests

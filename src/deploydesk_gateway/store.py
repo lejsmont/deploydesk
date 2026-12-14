@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal, Protocol
+from unicodedata import category
 
 from deploydesk_gateway.settings import money
 
@@ -16,6 +17,8 @@ from deploydesk_gateway.settings import money
 _CODE_BYTES = 16
 # why: Review how many codes the store will keep before shortening the displayed random id.
 _CODE_ID_BYTES = 8
+# why: make live-spend prints each label on one line. Measure label lengths in the terminal before raising this.
+MAX_LABEL_CHARS = 60
 
 
 @dataclass(frozen=True)
@@ -107,6 +110,14 @@ class Store(Protocol):
         """Remove a block by its keyed hash, even if it is already gone."""
 
     @abstractmethod
+    async def read_counts_cleared(self) -> datetime | None:
+        """Return when `make live-unblock ALL=1` last cleared the failed-attempt counts, or None."""
+
+    @abstractmethod
+    async def clear_counts(self, at: datetime) -> None:
+        """Save the time, so a running gateway drops its failed-attempt counts at its next refresh."""
+
+    @abstractmethod
     async def reserve(self, code_id: str, month: str, amount: int, ceiling: int) -> Reservation:
         """Charge both totals at once, or raise ReservationRefused without changing either."""
 
@@ -121,12 +132,18 @@ def code_hash(code: str) -> str:
     return hashlib.sha256(code.encode()).hexdigest()
 
 
+def validate_label(label: str) -> None:
+    """Raise ValueError for a blank label, one longer than MAX_LABEL_CHARS, or one with a control character."""
+
+    if not label.strip() or len(label) > MAX_LABEL_CHARS or any(category(char).startswith("C") for char in label):
+        raise ValueError("A code label must be short and contain no control characters")
+
+
 async def create_code(store: Store, *, allowance: Decimal, label: str, now: datetime) -> tuple[str, str]:
     """Save a new code's hash and return (code, id). Raise ValueError for an invalid allowance or label."""
 
     amount = money(allowance)
-    if not label.strip():
-        raise ValueError("A code label is required")
+    validate_label(label)
     code = secrets.token_urlsafe(_CODE_BYTES)
     code_id = secrets.token_hex(_CODE_ID_BYTES)
     await store.add_code(Code(code_id, code_hash(code), label, amount, 0, False, now))
@@ -162,6 +179,7 @@ class MemoryStore:
         self._codes: dict[str, Code] = {}
         self._months: dict[str, int] = {}
         self._blocks: dict[str, Block] = {}
+        self._counts_cleared: datetime | None = None
         self._on = False
         self._spending = asyncio.Lock()
 
@@ -215,6 +233,17 @@ class MemoryStore:
         """Remove the block, making a repeated removal safe."""
 
         self._blocks.pop(block_id, None)
+
+    async def read_counts_cleared(self) -> datetime | None:
+        """Count the read, and return when the counts were last cleared, or None."""
+
+        self.read_counts["counts_cleared"] += 1
+        return self._counts_cleared
+
+    async def clear_counts(self, at: datetime) -> None:
+        """Keep the time the counts were cleared, until the store goes away."""
+
+        self._counts_cleared = at
 
     async def reserve(self, code_id: str, month: str, amount: int, ceiling: int) -> Reservation:
         """Hold the charge in both totals or raise ReservationRefused before either write."""

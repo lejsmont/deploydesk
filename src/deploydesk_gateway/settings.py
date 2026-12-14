@@ -1,5 +1,6 @@
 """Read the gateway's required settings before it accepts a request."""
 
+import json
 import math
 import re
 from collections.abc import Callable, Mapping
@@ -9,7 +10,8 @@ from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from ipaddress import IPv6Address
 from typing import Literal
-from urllib.parse import urlsplit
+from unicodedata import category
+from urllib.parse import SplitResult, urlsplit
 
 # why: Reassess how the two secrets are generated before allowing shorter keys.
 _MIN_SECRET_CHARS = 32
@@ -116,6 +118,39 @@ def dollars(millionths: int) -> float:
     return millionths / MILLIONTHS_PER_DOLLAR
 
 
+def usd(millionths: int) -> str:
+    """Format millionths of a dollar exactly, with at least 2 decimal places: 102_000 is "$0.102"."""
+
+    whole, fraction = divmod(abs(millionths), MILLIONTHS_PER_DOLLAR)
+    # why: Rounding would hide part of a run's cost. Keep as many of the 6 stored places as the
+    # amount needs, and at least 2, for cents.
+    digits = f"{fraction:06d}".rstrip("0").ljust(2, "0")
+    sign = "-" if millionths < 0 else ""
+    return f"{sign}${whole}.{digits}"
+
+
+def terminal_text(text: str, *, multiline: bool = False) -> str:
+    """Return text that is safe to print in a terminal.
+
+    A code's label or a streamed answer could otherwise move the cursor or rewrite what the screen
+    shows. Control characters and line separators become JSON's `\\uXXXX` escapes. With
+    `multiline`, newlines stay, as an answer needs them.
+    """
+
+    characters = []
+    for char in text:
+        kind = category(char)
+        if (multiline and char == "\n") or (not kind.startswith("C") and kind not in {"Zl", "Zp"}):
+            characters.append(char)
+        # why: JSON's escapes, so a reader can decode them with any JSON tool.
+        elif ord(char) <= 0xFFFF:
+            characters.append(f"\\u{ord(char):04x}")
+        else:
+            # why: JSON writes a character above U+FFFF as a pair of four-digit escapes.
+            characters.append(json.dumps(char, ensure_ascii=True)[1:-1])
+    return "".join(characters)
+
+
 def _positive_int(value: str) -> int:
     number = int(value)
     if number <= 0:
@@ -153,7 +188,12 @@ def _date(value: str) -> date:
     return parsed
 
 
-def _url(value: str) -> None:
+def http_url(value: str) -> SplitResult:
+    """Return the parts of an http or https address.
+
+    Raise ValueError if the address isn't one, or holds a user name, a query or a fragment.
+    """
+
     if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value) or "\\" in value:
         raise ValueError
     url = urlsplit(value)
@@ -169,18 +209,18 @@ def _url(value: str) -> None:
         raise ValueError
     if url.netloc.endswith(":"):
         raise ValueError
+    return url
 
 
 def _origin(value: str) -> str:
-    _url(value)
-    url = urlsplit(value)
+    url = http_url(value)
     if url.path or (url.scheme == "http" and url.hostname not in {"localhost", "127.0.0.1"}):
         raise ValueError
     return value
 
 
 def _service_url(value: str) -> str:
-    _url(value)
+    http_url(value)
     return value.rstrip("/")
 
 

@@ -1,6 +1,7 @@
 """Keep gateway records in the project's default Firestore database."""
 
 from dataclasses import asdict, replace
+from datetime import datetime
 from typing import Any
 
 from google.cloud.firestore_v1 import (
@@ -82,6 +83,28 @@ class FirestoreStore:
         """Remove a block if it is present."""
 
         await self._client.document("gateway_blocks", block_id).delete()
+
+    async def read_counts_cleared(self) -> datetime | None:
+        """Read `gateway_settings/counts_cleared`, or return None if it doesn't exist.
+
+        Raise StoreUnavailable if its `at` field isn't a time.
+        """
+
+        data = await _read(self._client.document("gateway_settings", "counts_cleared"))
+        if data is None:
+            return None
+        at = data.get("at")
+        if not isinstance(at, datetime):
+            raise StoreUnavailable
+        return at
+
+    async def clear_counts(self, at: datetime) -> None:
+        """Write the time to `gateway_settings/counts_cleared`.
+
+        A running gateway drops its failed-attempt counts when it reads a time it hasn't seen.
+        """
+
+        await self._client.document("gateway_settings", "counts_cleared").set({"at": at})
 
     async def reserve(self, code_id: str, month: str, amount: int, ceiling: int) -> Reservation:
         """Recheck revocation and both spending limits before writing either charge."""

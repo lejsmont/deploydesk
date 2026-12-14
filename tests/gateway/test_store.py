@@ -162,6 +162,9 @@ def test_store_admin_contract(store):
         assert await store.read_switch() is True
         await store.set_switch(False)
         assert await store.read_switch() is False
+        assert await store.read_counts_cleared() is None
+        await store.clear_counts(now)
+        assert await store.read_counts_cleared() == now
         with pytest.raises(ValueError, match="label"):
             await create_code(store, allowance=Decimal("1.00"), label="  ", now=now)
         with pytest.raises(ValueError, match="Money"):
@@ -228,6 +231,9 @@ def test_firestore_document_paths_and_money(gateway_env):
             for field in ("allowance", "spent"):
                 assert type(document[field]) is int
             assert client.documents[("gateway_settings", "switch")] == {"on": True}
+            await store.clear_counts(rig.clock.now())
+            assert client.documents[("gateway_settings", "counts_cleared")] == {"at": rig.clock.now()}
+            assert await store.read_counts_cleared() == rig.clock.now()
             assert (await rig.request()).status_code == 200
             assert client.documents[("gateway_months", MONTH)] == {"spent": 0}
             for _ in range(rig.settings.failed_attempts_per_address):
@@ -291,6 +297,9 @@ def test_firestore_malformed_values_do_not_enable_spending():
         client.documents[("gateway_settings", "switch")] = {"on": "off"}
         with pytest.raises(StoreUnavailable):
             await store.read_switch()
+        client.documents[("gateway_settings", "counts_cleared")] = {"at": "2026-12-31"}
+        with pytest.raises(StoreUnavailable):
+            await store.read_counts_cleared()
         client.documents[("gateway_months", MONTH)] = {"spent": "0"}
         with pytest.raises(StoreUnavailable):
             await store.read_month(MONTH)

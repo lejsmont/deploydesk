@@ -773,7 +773,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       `tests/test_demo_home.py` and `tests/test_demo_testing.py` until they are finished
     - [x] committed — `a5eac48`
 
-- [ ] **T5a — The site's Worker passes live requests on**
+- [x] **T5a — The site's Worker passes live requests on**
   - Tool: Codex builds; Claude Code reviews; `dev/skills/security-audit.md` guides the review.
   - Why: decision 23. A flood must stop at Cloudflare, before it reaches Cloud Run. Added at
     kickoff, 2026-12-13.
@@ -806,7 +806,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       `a5eac48` plus this task's files only. The working tree also held uncommitted edits to four
       `site/` pages from T1, which fail 4 tests in `tests/test_demo_home.py` and
       `tests/test_demo_testing.py` until they are finished
-    - [ ] committed
+    - [x] committed — `f48b1a4`
 
 - [ ] **T6 — The commands you run: codes, the switch and the month's spending**
   - Tool: Codex builds; Claude Code reviews and writes the `docs/running.md` entries · you run them
@@ -833,15 +833,29 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - Each works against the store in memory in tests, and against Firestore with your
       credentials.
   - Done when (each asserted):
-    - [ ] a test for each command against the store in memory, with and without `CONFIRM=1`;
-      `make live-ask` against the local stack
-    - [ ] a test sees `make live-spend` print no code
-    - [ ] a test blocks an address, lifts the block with `make live-unblock ID=<id>`, and sees the
+    - [x] a test for each command against the store in memory, with and without `CONFIRM=1`;
+      `make live-ask` against the local stack — `test_create_code_dry_run_and_confirmation`,
+      `test_revoke_code_dry_run_confirmation_and_already_revoked`,
+      `test_switch_dry_run_confirmation_and_already_set`, `test_spend_prints_no_code` and
+      `test_blocks_and_unblock_plans_use_live_records_in_order`, in
+      `tests/gateway/test_commands.py`. `make live-ask`:
+      `test_ask_gets_every_event_through_the_in_process_gateway`, against the gateway running in
+      the test, behind the headers the Worker adds. The local stack comes in T7, which runs it there
+    - [x] a test sees `make live-spend` print no code — `test_spend_prints_no_code`, which finds no
+      hash either
+    - [x] a test blocks an address, lifts the block with `make live-unblock ID=<id>`, and sees the
       address get through within the gateway's reading interval; the same with `ALL=1` for several
-      blocks
-    - [ ] a revoked code is refused within the gateway's reading interval, in a test
-    - [ ] the `docs/running.md` entries and the `.env.example` lines are in the same change
-    - [ ] `make check` green
+      blocks — `test_unblock_id_lets_address_through_within_reading_interval` and
+      `test_unblock_all_lifts_blocks_and_clears_counts`, which also sees each address's count
+      cleared
+    - [x] a revoked code is refused within the gateway's reading interval, in a test —
+      `test_revoked_code_refused_within_reading_interval`
+    - [x] the `docs/running.md` entries and the `.env.example` lines are in the same change — the
+      part "Manage live mode" of `docs/running.md`, and five comment lines in `.env.example`
+    - [x] `make check` green — exit 0 on 2026-12-14, with statement coverage at 99.28%, and 98.70%
+      for the gateway, run on `f48b1a4` plus this task's files only. The working tree also held
+      uncommitted edits to four `site/` pages from T1, which fail 4 tests in
+      `tests/test_demo_home.py` and `tests/test_demo_testing.py` until they are finished
     - [ ] committed
 
 - [ ] **T7 — The local live stack**

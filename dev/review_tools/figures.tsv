@@ -39,6 +39,7 @@ docs/running.md	4532	1 ms	Source: src/deploydesk/step_events.py
 docs/running.md	4657	1 ms	Source: src/deploydesk/step_events.py
 docs/running.md	4681	1 ms	Source: src/deploydesk/step_events.py
 docs/running.md	4733	1 ms	Source: src/deploydesk/step_events.py
+docs/running.md	4969	30 seconds	Source: src/deploydesk_gateway/commands.py
 docs/threat-model.md	483	3 of 25	Source: evals/reports/2026-08-07-judge.md
 docs/threat-model.md	483	12%	Source: evals/reports/2026-08-07-judge.md
 docs/threat-model.md	497	60 seconds	Source: src/deploydesk/config.py

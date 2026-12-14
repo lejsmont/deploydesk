@@ -95,7 +95,7 @@ class _Gateway:
         cost = reservation_cost(self.settings, review)
         try:
             reservation = await self.store.reserve(
-                code.id, self.clock.now().strftime("%Y-%m"), cost, self.settings.monthly_ceiling,
+                code.id, self.clock.month(), cost, self.settings.monthly_ceiling,
             )
         except ReservationRefused as exc:
             if exc.reason == "code_revoked":

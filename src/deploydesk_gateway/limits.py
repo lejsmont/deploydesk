@@ -37,11 +37,11 @@ class _Copy[T]:
 
     async def get(self, clock: Clock, seconds: float, read: Callable[[], Awaitable[T]]) -> T:
         cached = self.value
-        if cached is not None and clock.elapsed() - cached[0] <= seconds:
+        if cached is not None and clock.elapsed() - cached[0] < seconds:
             return cached[1]
         async with self.lock:
             cached = self.value
-            if cached is None or clock.elapsed() - cached[0] > seconds:
+            if cached is None or clock.elapsed() - cached[0] >= seconds:
                 # why: A failed refresh must never let a request fall back to stale records.
                 try:
                     result = await read()
@@ -73,6 +73,9 @@ class _Windows:
     def clear(self, key: str) -> None:
         self._entries.pop(key, None)
 
+    def clear_all(self) -> None:
+        self._entries.clear()
+
 
 class Limits:
     """Check one gateway process's copies, block attempts and count runs for each code."""
@@ -87,6 +90,7 @@ class Limits:
         self._codes = _Copy[dict[str, Code]]()
         self._blocks = _Copy[dict[str, Block]]()
         self._fails = _Windows(settings.failed_attempt_window_seconds)
+        self._counts_cleared: datetime | None = None
         self._runs = _Windows(settings.run_window_seconds)
         self._all_fails = _Windows(settings.warning_window_seconds)
         self._warn_again_at = clock.elapsed()
@@ -118,11 +122,24 @@ class Limits:
                 cached[1][code.hash] = replace(current, spent=spent)
 
     async def blocked(self, address: str) -> bool:
-        """Return whether the address hash has an active block, including one read after a restart."""
+        """Return whether the address hash has an active block, including one read after a restart.
+
+        The refresh that reads the blocks also reads when the counts were last cleared. If that
+        time changed since the last refresh, this process drops every address's count of failed
+        attempts. The count across all addresses, which raises the warning, stays.
+        """
 
         async def read() -> dict[str, Block]:
+            cleared = await self._store.read_counts_cleared()
+            saved = await self._store.list_blocks()
             now = self._clock.now()
-            return {block.id: block for block in await self._store.list_blocks() if block.end > now}
+            blocks = {block.id: block for block in saved if block.end > now}
+            # why: Clear the counts only after both reads succeed, so a failed refresh tries again
+            # instead of losing the change.
+            if cleared != self._counts_cleared:
+                self._fails.clear_all()
+                self._counts_cleared = cleared
+            return blocks
 
         blocks = await self._blocks.get(self._clock, self._settings.refresh_seconds, read)
         block = blocks.get(address)

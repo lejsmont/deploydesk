@@ -14,6 +14,12 @@ class Clock:
 
         return datetime.now(UTC)
 
+    def month(self) -> str:
+        """Return the month that spending counts toward: the UTC calendar month, as YYYY-MM."""
+
+        now = self.now().astimezone(UTC)
+        return f"{now.year:04d}-{now.month:02d}"
+
     def elapsed(self) -> float:
         """Return monotonic seconds, with a starting point local to the process."""
 

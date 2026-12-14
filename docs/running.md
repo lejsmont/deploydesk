@@ -4905,6 +4905,296 @@ defaults.
 
 ---
 
+# Manage live mode
+
+In live mode, a visitor to the demo site asks DeployDesk a question with an access code that you
+hand out. Each run is paid for from its access code's allowance. All runs in a month stop at a
+ceiling. You manage live mode with the seven commands below, from your own computer.
+[ADR-0069](adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md) says why
+live mode works this way.
+
+| Command | What it does | Changes or costs anything? |
+| --- | --- | --- |
+| [`make live-code-create`](#create-an-access-code) | Makes an access code, with an allowance and a label | Saves the code's hash, with `CONFIRM=1` |
+| [`make live-code-revoke`](#revoke-an-access-code) | Stops one access code from working | With `CONFIRM=1` |
+| [`make live-switch`](#switch-live-mode-on-or-off) | Turns live mode on or off for every visitor | With `CONFIRM=1` |
+| [`make live-spend`](#see-the-months-spending) | Prints the month's spending, and each access code's | No |
+| [`make live-blocks`](#see-and-lift-blocks) | Lists the addresses blocked for too many wrong access codes | No |
+| [`make live-unblock`](#see-and-lift-blocks) | Lifts one block, or every block | With `CONFIRM=1` |
+| [`make live-ask`](#ask-one-question-through-the-gateway) | Asks one question, as the site's page does | **Costs money**, with `CONFIRM=1` |
+
+**You need:**
+
+- Python 3.12 or newer, Make, and `gcloud`, Google Cloud's command-line tool.
+- The Google Cloud project that holds live mode's Firestore database. The commands use the project
+  `deploydesk` unless you set `PROJECT=<project id>`. The database is made when live mode is
+  deployed.
+- For `make live-ask` only: a running gateway, and an access code.
+
+You need no model API key and no Docker.
+
+## Set up the commands
+
+1. Install the project and sign in to Google Cloud:
+
+   ```bash
+   # Make a Python environment for this project only, and switch to it
+   python3 -m venv .venv && source .venv/bin/activate
+   # Install DeployDesk, the gateway's libraries and the development tools
+   make install
+   # Sign in, so that the commands read and write Firestore as you
+   gcloud auth application-default login
+   ```
+
+2. Check that the commands reach Firestore. Set the ceiling to the gateway's own
+   `GATEWAY_MONTHLY_CEILING_USD`:
+
+   ```bash
+   # Print the month's spending; reads Firestore and changes nothing
+   GATEWAY_MONTHLY_CEILING_USD=8.00 make live-spend
+   ```
+
+   The first line it prints is `Month (UTC): YYYY-MM.`, with this month. If it prints
+   `Could not reach Firestore:` instead, the word after it names the error. Check your sign-in and
+   the project, then run it again.
+
+## How every command behaves
+
+- **A dry run comes first.** Without `CONFIRM=1`, a command that changes something prints what it
+  would do, and changes nothing. Only `CONFIRM=1` confirms: `CONFIRM=yes` is a dry run.
+- **What you type stays text.** Each value after `make` reaches the command exactly as typed. A `$`
+  or a `$(...)` in a label or a question runs nothing.
+- **The gateway sees a change within `GATEWAY_REFRESH_SECONDS`.** It keeps copies of the access
+  codes, the switch and the blocks, and reads each again from Firestore once it is that old.
+- **A command waits at most 30 seconds for Firestore.** Then it stops, and says so. If you had
+  confirmed a change, check whether it was saved before you run the command again.
+- **The exit status is 0** when the command did its work, printed a dry run, or found nothing to
+  change. It is 1 when the command refused an input, or Firestore failed. Each refusal says what to
+  set.
+- **The commands read your shell, never `.env`.** Never write an access code in a file, or type it
+  on a command line.
+
+## Create an access code
+
+An access code lets one person run live mode until its allowance is used up. Make one for each
+person, so that you can revoke one without stopping the others. The suggested allowance is
+`ALLOWANCE=1.00`: one dollar. The label tells you whose code it is: one line, at most 60 characters.
+
+1. See what would be made:
+
+   ```bash
+   # Show the access code that would be made; changes nothing
+   make live-code-create ALLOWANCE=1.00 LABEL="Reviewer A"
+   ```
+
+   It prints:
+
+   ```text
+   Would create a code. Allowance: $<allowance>. Label: Reviewer A.
+   Nothing changed. Run again with CONFIRM=1 to create it.
+   ```
+
+2. Make it:
+
+   ```bash
+   # Make the access code; it is printed only this once
+   make live-code-create ALLOWANCE=1.00 LABEL="Reviewer A" CONFIRM=1
+   ```
+
+   It prints:
+
+   ```text
+   Code id: <16 hexadecimal characters>.
+   Code, shown only this once:
+   <the access code>
+   The gateway keeps only the code's SHA-256 hash, so it can't show the code again. If it is lost, revoke it and create another.
+   ```
+
+3. Copy the access code to the person now. Your terminal holds the only copy.
+
+Keep the id. The other commands name an access code by its id, never by the code itself.
+
+## Revoke an access code
+
+The next run with a revoked access code is refused at once, because each run's reservation reads
+the code from Firestore. The site's check of the code may still accept it for up to
+`GATEWAY_REFRESH_SECONDS`, until the gateway reads its copy again. `make live-spend` lists each
+code's id.
+
+1. See which code you would revoke, with its label:
+
+   ```bash
+   # Show the access code that would be revoked; changes nothing
+   make live-code-revoke ID=<code id>
+   ```
+
+2. Revoke it:
+
+   ```bash
+   # Revoke the access code
+   make live-code-revoke ID=<code id> CONFIRM=1
+   ```
+
+   It prints `Revoked code <code id>.`, then when the gateway refuses it. Running it again is
+   safe: it prints `Code <code id> is already revoked. Nothing changed.`
+
+## Switch live mode on or off
+
+While live mode is off, the gateway refuses every run and every check of an access code, with the
+reason `switched_off`. Live mode starts off: a switch that was never set counts as off.
+
+1. See the switch, and what would change:
+
+   ```bash
+   # Show the switch; changes nothing
+   make live-switch STATE=on
+   ```
+
+2. Turn it on:
+
+   ```bash
+   # Turn live mode on
+   make live-switch STATE=on CONFIRM=1
+   ```
+
+   It prints `Live mode: on.`, then when the gateway reads the change. To turn live mode off, run
+   the same commands with `STATE=off`.
+
+## See the month's spending
+
+The month is the calendar month in UTC. Its spending counts each finished run at its measured
+cost, and each run still going at its reservation. The ceiling is a setting of the gateway on Cloud
+Run, so `make live-spend` reads it from your shell. Set it to the value the gateway runs with.
+
+```bash
+# Print the month's spending, the ceiling, and each access code's allowance and spending
+GATEWAY_MONTHLY_CEILING_USD=8.00 make live-spend
+```
+
+It prints, with your own values:
+
+```text
+Month (UTC): YYYY-MM.
+Spent this month: $<amount>, counting any run still going at its reservation.
+Monthly ceiling: $<amount>.
+Left this month: $<amount>.
+Codes: <count>.
+Code id: <code id>. Label: Reviewer A. Allowance: $<amount>. Spent: $<amount>. Left: $<amount>. Revoked: no.
+```
+
+- It prints one `Code id` line for each access code, oldest first, revoked ones too.
+- Each amount is exact, to a millionth of a dollar, so it may show more than two decimal places.
+- It prints no access code and no hash.
+
+## See and lift blocks
+
+Wrong access codes from one address block it for a while. `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS`
+sets how many, and `GATEWAY_BLOCK_SECONDS` how long. Lift a block when a person with a right access
+code is blocked, such as after typos, or behind an office's shared address. Firestore keeps only a
+hash of each blocked address, made with the gateway's secret. So no command can show an address.
+
+1. List the blocks in force:
+
+   ```bash
+   # List the blocks in force; changes nothing
+   make live-blocks
+   ```
+
+   It prints:
+
+   ```text
+   Blocks in force: <count>.
+   Block id: <64 hexadecimal characters>. Started: YYYY-MM-DD HH:MM UTC. Ends: YYYY-MM-DD HH:MM UTC. Failed attempts: <count>.
+   ```
+
+2. See what one block's lifting would do:
+
+   ```bash
+   # Show the block that would be lifted; changes nothing
+   make live-unblock ID=<block id>
+   ```
+
+3. Lift it:
+
+   ```bash
+   # Lift the block
+   make live-unblock ID=<block id> CONFIRM=1
+   ```
+
+   It prints `Blocks lifted: 1.`, then when the gateway lets the address through.
+
+To lift every block, use `ALL=1` in place of `ID=<block id>`, first without `CONFIRM=1`:
+
+```bash
+# Lift every block in force, and clear every address's count of wrong access codes
+make live-unblock ALL=1 CONFIRM=1
+```
+
+After it, no address is one wrong access code away from a block. The gateway's count across all
+addresses, which raises a warning in its log, stays as it was.
+
+## Ask one question through the gateway
+
+**With `CONFIRM=1`, this costs money: one live run, paid from the access code's allowance.** The
+run goes through the same checks as a visitor's. So it counts toward the code's rate of runs and
+the month's ceiling. Use it to check live mode from end to end, such as after a deploy.
+
+The command reads these values:
+
+- `QUESTION`: a question's id from `evals/datasets/golden_53.jsonl`, or a question of your own, in
+  quotes. A value of only lowercase letters, digits and `_` that isn't an id there is refused. So a
+  typo in an id costs nothing.
+- `REVIEW`: `on` or `off`, for answer review in this run. A run with answer review on costs more.
+- `LIVE_URL`: `https://deploydesk.dev/live/` for the demo site, or the local stack's address. It
+  must end in `/live/`. Plain `http` works only for `localhost`, `127.0.0.1` and `::1`.
+- The access code: the command asks for it, and doesn't show what you type. The code goes only in
+  the request's body, never in an address, a header or the command's output.
+
+1. See what would be sent:
+
+   ```bash
+   # Show the question that would be sent; asks for no access code and sends nothing
+   make live-ask QUESTION=<question id> REVIEW=off LIVE_URL=https://deploydesk.dev/live/
+   ```
+
+   It prints:
+
+   ```text
+   Would ask through: https://deploydesk.dev/live/run
+   Question id: <question id>.
+   Question: <the question's text>
+   Answer review: off.
+   Nothing sent. Run again with CONFIRM=1 to ask. The run is paid for from the code's allowance.
+   ```
+
+2. Ask it, and type the access code when asked:
+
+   ```bash
+   # Ask the question through the gateway; this costs money
+   make live-ask QUESTION=<question id> REVIEW=off LIVE_URL=https://deploydesk.dev/live/ CONFIRM=1
+   ```
+
+   It prints a line for each event as it arrives. The gateway's last line comes last:
+
+   ```text
+   Access code:
+   Started: <step>, pass 1.
+   Finished: <step>, pass 1.
+   Arrow: <arrow>.
+   Answer: <the answer's text>
+   Handoff: no.
+   Citations: <count>.
+   Cost: $<amount>. Cost measured: yes. Allowance left: $<amount>. Prices date: YYYY-MM-DD.
+   ```
+
+- `Cost measured: no` means that the gateway couldn't measure or save the run's real cost. So it
+  charged the run its whole reservation.
+- A refused run prints `Refused: <reason>. Status: <HTTP status>.`
+  [The gateway's section of ARCHITECTURE](ARCHITECTURE.md#live-modes-gateway) lists each reason.
+- The exit status is 0 only when the gateway's last line arrives.
+
+---
+
 # When you add a policy document
 
 With the bge-small search model, every load puts a summary line before each chunk. A chunk is one

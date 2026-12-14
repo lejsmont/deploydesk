@@ -44,6 +44,8 @@ Not every command reads `.env`, so check where yours gets its settings:
   itself.
 - **Live mode's gateway** reads only its own environment, never `.env`. See
   [its settings](#live-modes-gateway).
+- **Live mode's commands**, such as `make live-spend`, read only your shell's settings and the
+  `make` command line, never `.env`. See [their settings](#live-modes-commands).
 
 A few more rules:
 
@@ -293,6 +295,20 @@ must be above zero. Counts and token numbers are whole numbers.
 | `GATEWAY_ADDRESS_HASH_SECRET` | yes | none | The key for the hash of a visitor's address, which the blocks and the log lines hold instead of the address. At least 32 characters, and different from the Worker's secret. A new key makes every saved block miss its address. |
 | `GATEWAY_LIVE_SERVICE_URL` | yes | none | The live service's address, `http` or `https`, with no query. The gateway calls `POST /query/stream` under it. |
 | `GATEWAY_LIVE_SERVICE_API_KEY` | yes | none | The live service's `API_KEY`, which the gateway sends as `X-API-Key`. |
+
+### Live mode's commands
+
+The seven `make live-*` commands run on your computer. They read these from your shell or the
+`make` command line, never from `.env`. Each command's own inputs, such as `ALLOWANCE` or `ID`, are
+in [its row](#live-mode).
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `PROJECT` | optional | `deploydesk`, set by the `Makefile` | The Google Cloud project whose default Firestore database the commands read and write. They use your sign-in from `gcloud auth application-default login`. |
+| `CONFIRM` | for any change | none | Only `1` lets a command change Firestore, or `make live-ask` send its question. Any other value gives a dry run. |
+| `GATEWAY_MONTHLY_CEILING_USD` | for `make live-spend` | none | The gateway's monthly ceiling, which `make live-spend` prints beside the month's spending. The gateway's own value is in Cloud Run, so set the same value here. |
+| `LIVE_URL` | for `make live-ask` | none | The address that `make live-ask` sends its question to, ending in `/live/`: `https://deploydesk.dev/live/`, or the local stack's address. It adds `run`. It must use `https`, except for `localhost`, `127.0.0.1` and `::1`, and holds no user name, query or fragment. |
+| `LIVE_CODE` | no | none | The access code for `make live-ask`. Leave it unset: the command then asks for the code, and doesn't show what you type. Never write it in a file, or type it on a command line. |
 
 ### Parked self-improvement loop
 
@@ -741,9 +757,9 @@ says whether a command can call a paid model:
 - **only with `CONFIRM=1`:** without it, the command prints the cost and stops. With it, the
   command makes the paid calls, so only a person adds it.
 
-Two commands that use settings don't read `.env`: `python3 -m src.eval` without a real answer
-model, and `make mcp`. Their rows say so, and [Settings reference](#settings-reference) explains
-it.
+Some commands that use settings don't read `.env`: `python3 -m src.eval` without a real answer
+model, `make mcp`, and live mode's commands. Their rows say so, and
+[Settings reference](#settings-reference) explains it.
 
 ### Load the documents and ask questions
 
@@ -858,6 +874,24 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 | `make secrets-scan` | Uses gitleaks to check every commit that a branch or tag in your copy reaches. CI runs it on every push and pull request. | no |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. | no |
 | `make reader-test TEST=<folder>` | Sends `passage.md` and `questions.md` from `dev/reader-tests/<folder>/` to a small model, and saves its reply as `reply.md`. | only with `CONFIRM=1` |
+
+### Live mode
+
+These commands manage live mode from your computer: its access codes, its switch, its spending and
+its blocks. [Manage live mode](running.md#manage-live-mode) shows each one's steps, and
+[their settings](#live-modes-commands) say where they read from. Without `CONFIRM=1`, a command
+that changes something prints what it would do, and changes nothing. Each one stops if Firestore
+doesn't reply within its time limit. The gateway sees a change within `GATEWAY_REFRESH_SECONDS`.
+
+| Command | What it does | Costs money? |
+| --- | --- | --- |
+| `make live-code-create ALLOWANCE=<dollars> LABEL=<text>` | Makes an access code, and saves only its SHA-256 hash, with the allowance and the label. With `CONFIRM=1`, prints the code once, with its id. The allowance is in dollars, above zero, with at most 6 decimal places. The label is one line of at most 60 characters. | no |
+| `make live-code-revoke ID=<code id>` | Revokes the access code with that id. The next run with it is refused at once. Refuses an unknown id without printing it, since it could be a code pasted by mistake. | no |
+| `make live-switch STATE=on` or `STATE=off` | Turns live mode on or off for every visitor. While it is off, the gateway refuses every run and every check of an access code with `switched_off`. A switch that was never set counts as off. | no |
+| `make live-spend` | Prints the month's spending in UTC, the ceiling and what is left. Then one line for each access code: its id, label, allowance, spending, what is left and whether it is revoked. Prints no access code and no hash. Needs `GATEWAY_MONTHLY_CEILING_USD`. | no |
+| `make live-blocks` | Lists the blocks in force: each one's id, start, end, and the count of wrong access codes that started it. The id is a hash of the address, so no address shows. | no |
+| `make live-unblock ID=<block id>` or `ALL=1` | Lifts one block, or every block in force. `ALL=1` also clears every address's count of wrong access codes. The count across all addresses, which raises the gateway's warning, stays. | no |
+| `make live-ask QUESTION=<id or text> REVIEW=on` or `REVIEW=off` | Asks one question through `LIVE_URL`, as the site's page does, and prints each event as it arrives, then the gateway's last line. A `QUESTION` that is an id in `evals/datasets/golden_53.jsonl` sends that question's text. A value of only lowercase letters, digits and `_` that isn't an id there is refused. Asks for the access code only with `CONFIRM=1`. | only with `CONFIRM=1` |
 
 ### The parked self-improvement loop
 

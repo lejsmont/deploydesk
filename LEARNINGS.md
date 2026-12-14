@@ -4613,3 +4613,24 @@ This fixes the fault the T2 entry above found in the service's log.
   coverage floor. The search for sentences to update looked for `98.50`, and missed step 3 of the
   standard check in `docs/running.md`, which states the floor in words. A search for a changed rule
   looks for its words too, such as "coverage floor" and "unrun".
+
+## 2026-12-14 — T6: the commands you run for live mode
+
+- **A `$` typed after `make` can run.** Make expands every target's `:=` line as it reads the
+  `Makefile`, even for a target that doesn't run. So a `QUESTION` holding `$(shell …)` would run
+  there, and a question's `$5` would lose its `$`. The live targets keep each value with
+  `override` and `$(value …)`. A test hands a stand-in program the typed text, and checks it
+  arrives exactly.
+- **A command on your computer needs a time limit.** With Firestore unreachable, `make live-blocks`
+  printed nothing for 90 seconds, until `timeout` stopped it. The commands now stop after 30
+  seconds, and say how to check whether a confirmed change was saved. The gateway's own Firestore
+  reads still have no such limit, so T12 watches for a slow read.
+- **A command can't reach a count in the gateway's memory.** Decision 23 has
+  `make live-unblock ALL=1` clear the counts of failed attempts. So the command saves the time it
+  cleared them in Firestore. The gateway reads that time with the blocks, and drops its counts
+  when it changes.
+- **The guides reject a dollar amount, a date or a question id, even in sample output.** So the
+  samples in "Manage live mode" use placeholders, such as `$<amount>`, `YYYY-MM-DD` and
+  `<question id>`.
+- **`make live-ask` was tested before the local stack existed.** Its test runs it against the
+  gateway inside the test, behind the headers that the Worker adds. T7 runs it against the stack.

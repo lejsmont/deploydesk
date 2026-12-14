@@ -1153,6 +1153,21 @@ from Firestore only when a request needs it and its copy is older than `GATEWAY_
 counts failed attempts and each code's runs in memory too, so it runs as one instance. Its settings
 are in [the reference](reference.md). A worked live run comes here once live mode has run for real.
 
+You manage live mode with seven `make live-*` commands, which run on your own computer, not in the
+gateway:
+
+- **Six read and write Firestore directly**, with your Google sign-in. They create and revoke access
+  codes, turn the switch, print the month's spending, and list and lift blocks. The gateway sees a
+  change at its next read, within `GATEWAY_REFRESH_SECONDS`.
+- **`make live-unblock ALL=1` also clears the counts of failed attempts.** Those counts live in the
+  gateway's memory, which no command can reach. So the command saves the time it cleared them in
+  Firestore. The gateway reads that time with the blocks, and drops its counts when the time
+  changes.
+- **`make live-ask` asks one question through `/live/run`**, as the page does, and prints each event
+  as it arrives.
+
+[Manage live mode](running.md#manage-live-mode) shows their steps.
+
 ### Worked request 1: a policy answer over HTTP
 
 ```mermaid
@@ -2299,19 +2314,22 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 The gateway's own package, which [Live mode's gateway](#live-modes-gateway) describes. It imports
 nothing from `deploydesk`, and `deploydesk` imports nothing from it.
 `tests/test_agentic_flow_has_no_loop_imports.py` checks both. Its image, built from
-`gateway.Dockerfile`, installs only the libraries of the `gateway` group in `pyproject.toml`.
+`gateway.Dockerfile`, installs only the libraries of the `gateway` group in `pyproject.toml`. Two of
+its modules, `commands.py` and `ask.py`, are the commands you run on your own computer.
 
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk_gateway/__init__.py) | Marks the package. |
 | [`app.py`](../src/deploydesk_gateway/app.py) | Serves the three routes, and runs a request's checks in order. When it starts, it reads the settings and picks the store. |
-| [`settings.py`](../src/deploydesk_gateway/settings.py) | Reads every setting from the environment, once, and stops the gateway on a missing or invalid one, naming it. It holds money as whole millionths of a dollar. |
-| [`limits.py`](../src/deploydesk_gateway/limits.py) | Keeps the copies of the access codes, the switch and the blocks, and reads each again when it is old. It counts failed attempts and each code's runs, starts a block, and writes the warning. It hashes a visitor's address with the gateway's secret. |
-| [`store.py`](../src/deploydesk_gateway/store.py) | The store interface, the store in memory, and the function that makes an access code. |
+| [`settings.py`](../src/deploydesk_gateway/settings.py) | Reads every setting from the environment, once, and stops the gateway on a missing or invalid one, naming it. It holds money as whole millionths of a dollar, and formats money and text for the terminal. |
+| [`limits.py`](../src/deploydesk_gateway/limits.py) | Keeps the copies of the access codes, the switch and the blocks, and reads each again when it is old. It counts failed attempts and each code's runs, starts a block, and writes the warning. It drops its counts of failed attempts when `make live-unblock ALL=1` has cleared them. It hashes a visitor's address with the gateway's secret. |
+| [`store.py`](../src/deploydesk_gateway/store.py) | The store interface, the store in memory, and the function that makes an access code and checks its label. |
 | [`firestore.py`](../src/deploydesk_gateway/firestore.py) | The Firestore store, with one transaction for each reservation and each settling. |
+| [`commands.py`](../src/deploydesk_gateway/commands.py) | The six commands that manage live mode's records in Firestore: `make live-code-create`, `make live-code-revoke`, `make live-switch`, `make live-spend`, `make live-blocks` and `make live-unblock`. |
+| [`ask.py`](../src/deploydesk_gateway/ask.py) | `make live-ask`: sends one question to `/live/run`, and prints each event as it arrives. |
 | [`cost.py`](../src/deploydesk_gateway/cost.py) | Works out a run's reservation from DeployDesk's limits on model calls and output tokens, and prices the tokens in DeployDesk's lines. Its small models read only the fields it prices. |
 | [`relay.py`](../src/deploydesk_gateway/relay.py) | Calls the live service, passes its lines on as they arrive, settles the reservation however the run ends, and sends the last line. |
-| [`clock.py`](../src/deploydesk_gateway/clock.py) | The one source of time: UTC for stored dates, and a clock that only moves forward for windows and deadlines. |
+| [`clock.py`](../src/deploydesk_gateway/clock.py) | The one source of time: UTC for stored dates and the month that spending counts toward, and a clock that only moves forward for windows and deadlines. |
 | [`failures.py`](../src/deploydesk_gateway/failures.py) | A refusal's status and fixed reason, and the error for a failed read of the store. |
 | [`logs.py`](../src/deploydesk_gateway/logs.py) | Writes the gateway's log lines as JSON, from fields that hold no request text. |
 

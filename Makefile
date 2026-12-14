@@ -1,6 +1,17 @@
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 TEST_COMMAND = $(PYTHON) -m pytest -q
 
+LIVE_TARGETS := live-code-create live-code-revoke live-switch live-spend live-blocks live-unblock live-ask
+ifneq ($(filter $(LIVE_TARGETS),$(MAKECMDGOALS)),)
+# why: Other targets' := lines expand QUESTION, CONFIRM and PROJECT while Make reads this file,
+# even when those targets don't run, so a $(...) typed in one would run then. For a live command,
+# keep each as the exact text typed.
+override QUESTION := $(value QUESTION)
+override CONFIRM := $(value CONFIRM)
+override PROJECT := $(value PROJECT)
+export ALLOWANCE LABEL ID STATE ALL CONFIRM PROJECT GATEWAY_MONTHLY_CEILING_USD QUESTION REVIEW LIVE_URL
+endif
+
 EVAL_DATASET ?= evals/datasets/golden_53.jsonl
 EVAL_ADJUDICATE ?= 0
 SET ?= fresh_adjudication
@@ -106,6 +117,42 @@ demo-record:
 
 demo-data:
 	@$(PYTHON) -m src.demo_data
+
+.PHONY: $(LIVE_TARGETS)
+# why: Pass what you type to the program as exact text in its environment. Neither Make nor the
+# shell then runs a $(...) in it, and a $ stays a $.
+$(LIVE_TARGETS): override PROJECT := $(or $(value PROJECT),deploydesk)
+$(LIVE_TARGETS): override CONFIRM := $(value CONFIRM)
+live-code-create: override ALLOWANCE := $(value ALLOWANCE)
+live-code-create: override LABEL := $(value LABEL)
+live-code-revoke live-unblock: override ID := $(value ID)
+live-switch: override STATE := $(value STATE)
+live-spend: override GATEWAY_MONTHLY_CEILING_USD := $(value GATEWAY_MONTHLY_CEILING_USD)
+live-unblock: override ALL := $(value ALL)
+live-ask: override QUESTION := $(value QUESTION)
+live-ask: override REVIEW := $(value REVIEW)
+live-ask: override LIVE_URL := $(value LIVE_URL)
+
+live-code-create:
+	@PYTHONPATH=src $(PYTHON) -m deploydesk_gateway.commands code-create
+
+live-code-revoke:
+	@PYTHONPATH=src $(PYTHON) -m deploydesk_gateway.commands code-revoke
+
+live-switch:
+	@PYTHONPATH=src $(PYTHON) -m deploydesk_gateway.commands switch
+
+live-spend:
+	@PYTHONPATH=src $(PYTHON) -m deploydesk_gateway.commands spend
+
+live-blocks:
+	@PYTHONPATH=src $(PYTHON) -m deploydesk_gateway.commands blocks
+
+live-unblock:
+	@PYTHONPATH=src $(PYTHON) -m deploydesk_gateway.commands unblock
+
+live-ask:
+	@PYTHONPATH=src $(PYTHON) -m deploydesk_gateway.ask
 
 # why: Only CONFIRM=1 permits this human-run target to call a paid judge.
 loop-judge:
