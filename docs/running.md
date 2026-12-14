@@ -148,7 +148,8 @@ In `.env`, set these values:
 Answer review is optional, and off by default. In answer review, a second model, the answer-review
 model, reads each checked draft before it goes out. To switch it on, also set `REVIEWER_MODEL` and
 `REVIEWER_API_KEY`. By default, answer review can add two calls to the answer-review model, and
-ask the answer model for one revision.
+ask the answer model for one revision. On `/query/stream`, each request must also ask for it, as
+the streaming example after step 6 shows.
 
 **Step 3.** Load the policy documents:
 
@@ -309,7 +310,21 @@ curl --fail --no-buffer --request POST http://localhost:8000/query/stream \
   records that a look-up returned.
 - **If the last line has `"event": "run_failed"`:** the run stopped with an error. Its `reason`
   and `error_type` say what kind.
-- **If curl reports error `401`, `429` or `503`:** read it as in step 6. No line was sent.
+- **If curl reports error `401`, `429` or `503`:** read it as in step 6. No line was sent. A 503
+  whose `detail` holds `answer_review_unavailable` means an answer-review setting is wrong, such
+  as a missing `REVIEWER_API_KEY`.
+- **If curl reports error `422`:** run the command without `--fail`, and read the reason in
+  `detail`. No line was sent, and no model was called.
+  - `question_too_long`: the question is longer than `QUESTION_MAX_CHARS`, 500 characters by
+    default.
+  - `answer_review_not_configured`: the request asked for answer review, but `REVIEWER_MODEL` is
+    blank.
+
+**To run answer review on one streamed question,** set `REVIEWER_MODEL` and `REVIEWER_API_KEY` in
+`.env`, and start the server again. Then add `"answer_review":true` to the JSON:
+`--data '{"question":"...","answer_review":true}'`. It costs more: by default, up to two calls to
+the answer-review model and one more draft. Without the field, the route never calls the
+answer-review model.
 
 **Optional: see the questions and answers in the server's log.** Use this with made-up data
 only.

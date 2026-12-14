@@ -32,6 +32,7 @@ from deploydesk.config import (
     configured_live_eval_output_cost_per_mtok,
     configured_llm_api_key,
     configured_llm_model,
+    configured_question_max_chars,
     configured_rate_limit_requests,
     configured_rate_limit_window_seconds,
     configured_retrieve_k,
@@ -797,6 +798,30 @@ def test_configured_rate_limit_values_default_to_safe_http_limits(
 
     assert configured_rate_limit_requests() == 30
     assert configured_rate_limit_window_seconds() == 60
+
+
+@pytest.mark.parametrize(("value", "expected"), [(None, 500), ("250", 250)])
+def test_configured_question_max_chars_uses_default_or_setting(
+    monkeypatch: pytest.MonkeyPatch, value: str | None, expected: int,
+) -> None:
+    """Use 500 code points by default and honor a valid override."""
+
+    if value is None:
+        monkeypatch.delenv("QUESTION_MAX_CHARS", raising=False)
+    else:
+        monkeypatch.setenv("QUESTION_MAX_CHARS", value)
+    assert configured_question_max_chars() == expected
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc"])
+def test_configured_question_max_chars_rejects_invalid_values(
+    monkeypatch: pytest.MonkeyPatch, value: str,
+) -> None:
+    """Name the setting when its value is not a positive integer."""
+
+    monkeypatch.setenv("QUESTION_MAX_CHARS", value)
+    with pytest.raises(ValueError, match="QUESTION_MAX_CHARS"):
+        configured_question_max_chars()
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "not-int"])

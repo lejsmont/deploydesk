@@ -155,6 +155,7 @@ class _AnswerGraphState(TypedDict):
     validation_verdicts: list[ValidationVerdict]
     reviews: list[AnswerReview]
     reviewer_client: LLMClient | None
+    skip_answer_review: bool
     review_route: Literal["end", "generate", "abstain"] | None
     review_revision: bool
     reviewed_draft: Answer | None
@@ -275,6 +276,7 @@ def answer_with_trace(
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
     proposal_store: ProposalStore | None = None,
     reviewer_client: LLMClient | None = None,
+    skip_answer_review: bool = False,
     listener: StepEventListener | None = None,
 ) -> AnswerRun:
     """Answer a billing-support question through the compiled graph and return its trace.
@@ -291,8 +293,10 @@ def answer_with_trace(
         tool_registry: Read-only tool implementations keyed by allowlisted name.
         proposal_store: Where a pending proposal is saved when the question asks to
             change an account.
-        reviewer_client: Optional injected reviewer. Otherwise the reviewer setting
-            selects a separate client only after a checked draft reaches review.
+        reviewer_client: Optional client for the answer-review model. When omitted, the graph
+            builds one from ``REVIEWER_MODEL`` after a checked draft reaches answer review.
+        skip_answer_review: When true, the checked draft goes out without answer review. The
+            graph reads no answer-review setting, and ignores ``reviewer_client``.
         listener: Optional pair of the caller's question id and a callback. The graph
             calls it in event order and logs any exception it raises before continuing.
             The callback runs inside the request, and its time counts toward the request's limit.
@@ -321,6 +325,7 @@ def answer_with_trace(
         tool_registry=tool_registry,
         proposal_store=proposal_store,
         reviewer_client=reviewer_client,
+        skip_answer_review=skip_answer_review,
         events=events,
     )
 
@@ -799,6 +804,7 @@ def _run_answer_graph(
     tool_registry: ToolRegistry,
     proposal_store: ProposalStore | None,
     reviewer_client: LLMClient | None,
+    skip_answer_review: bool,
     events: StepEvents | None,
 ) -> AnswerRun:
     """Invoke the compiled support graph with per-request dependencies.
@@ -814,7 +820,8 @@ def _run_answer_graph(
         tool_registry: Read-only tool implementations keyed by allowlisted name.
         proposal_store: Where a pending proposal is saved. The default opens
             PostgreSQL only when a question asks to change an account.
-        reviewer_client: Injected reviewer, or None to use optional reviewer settings.
+        reviewer_client: The answer-review model's client, if the caller built one.
+        skip_answer_review: Whether the checked draft goes out without answer review.
         events: The event clock and listener for this question, if supplied.
 
     Returns:
@@ -838,6 +845,7 @@ def _run_answer_graph(
         "tool_registry": tool_registry,
         "proposal_store": proposal_store or PostgresProposalStore(),
         "reviewer_client": reviewer_client,
+        "skip_answer_review": skip_answer_review,
         "chunks": [],
         "tool_results": [],
         "tool_calls": [],
@@ -1268,20 +1276,24 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
         raise RuntimeError("review node did not receive a checked draft")
     events = state.get("step_events")
     if events is not None:
-        # why: Answer review is on once the caller passes its client or REVIEWER_MODEL is set.
-        # A set-up that then fails still counts as on.
+        # why: Answer review is on when the caller passes a client, or when REVIEWER_MODEL is set
+        # and the caller doesn't skip it. A set-up that then fails still counts as on: it was tried.
         events.result.review_on = True
     try:
-        client = state["reviewer_client"]
-        if client is None:
+        # why: The streaming route's switch must hold whatever REVIEWER_MODEL says, so skipping
+        # wins over a passed client and over the setting.
+        skip = state["skip_answer_review"]
+        client = None if skip else state["reviewer_client"]
+        if client is None and not skip:
             settings = configured_reviewer_llm_settings()
-            if settings is None:
-                if events is not None:
-                    events.result.review_on = False
-                return {**_complete_answer(
-                    state, answer, state["validation_verdicts"], state["escalation_reason"]
-                ), "review_route": "end"}
-            client = build_llm_client(settings)
+            if settings is not None:
+                client = build_llm_client(settings)
+        if client is None:
+            if events is not None:
+                events.result.review_on = False
+            return {**_complete_answer(
+                state, answer, state["validation_verdicts"], state["escalation_reason"]
+            ), "review_route": "end"}
         result = review_answer(
             state["question"], state["chunks"], state["tool_results"], answer,
             client=client, calls=state["calls"], failed_look_ups=_failed_look_ups(state["tool_calls"]),

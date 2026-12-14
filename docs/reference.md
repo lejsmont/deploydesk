@@ -146,6 +146,7 @@ site's page "Limits and cost" shows the defaults, never your own settings.
 | `RATE_LIMIT_REQUESTS` | optional | `30` | How many requests one API key may make in each window. The next one gets HTTP 429, with a `Retry-After` header. Each running copy of the service keeps its own count, in memory. |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | `60` | The length of that window, in seconds. |
 | `RETRIEVE_K` | optional | `8` | The most chunks the web service gives the answer model for each question. Changing it can change the evidence, and so the answers. It must be a positive whole number. Otherwise `POST /query` answers 503. Only the web service reads it: `python3 -m src.cli` uses `--k`, which must be positive too, and scoring runs and `make loop-answer` always use `8`. |
+| `QUESTION_MAX_CHARS` | optional | `500` | The longest question that `POST /query/stream` accepts. It counts Unicode code points in the question as sent, so spaces count. A longer question gets HTTP 422 with the reason `question_too_long`, before any model call. It must be a positive whole number. Otherwise `POST /query/stream` answers 503. `POST /query` has no such limit. |
 | `LOG_ANSWER_TEXT` | optional | `false` | Only `true` adds text to each HTTP request log line: `question_text`, `answer_text`, and the answer's `citations`. The `passages` field gets the text of each chunk DeployDesk gave the answer model. It also adds `tool_evidence`: each look-up's argument values, and the matching account record, read again when the request ends. Capital letters and spaces around `true` don't matter. `make loop-read-logs` needs it on. Keep it off for real customer data. |
 | `PORT` | optional | `8080` | The port that the container's web server listens on. The local `uvicorn src.app:app` command uses port 8000 instead. |
 
@@ -191,11 +192,13 @@ provider with another model is allowed.
 The answer-review model is the second language model, used only in answer review.
 [Optional answer review](#optional-answer-review) explains that step. A wrong value in this table
 doesn't stop the question. DeployDesk skips answer review instead, and the trace, the record of
-what happened to one question, gives the reason.
+what happened to one question, gives the reason. The exception is a `POST /query/stream` request
+that asks for answer review: it gets HTTP 503 before the run, with the reason
+`answer_review_unavailable`.
 
 | Setting | Required? | Default | What it does |
 | --- | --- | --- | --- |
-| `REVIEWER_MODEL` | optional; must be blank for `make loop-answer` and `make loop-retest` | blank, so answer review is off | The answer-review model's id. When it is set, each draft that passes DeployDesk's own checks goes to answer review. Those checks cover its format, its citations and the account facts they can read. |
+| `REVIEWER_MODEL` | optional; must be blank for `make loop-answer` and `make loop-retest` | blank, so answer review is off | The answer-review model's id. When it is set, each draft that passes DeployDesk's own checks goes to answer review. Those checks cover its format, its citations and the account facts they can read. `POST /query/stream` is the exception: it runs answer review only for a request that asks for it. |
 | `REVIEWER_PROVIDER` | optional | `anthropic` | How DeployDesk sends requests to the answer-review model: `anthropic`, or `openai` for any provider that accepts OpenAI's request format. |
 | `REVIEWER_API_KEY` | when `REVIEWER_MODEL` is set | none | The API key sent only to the answer-review model's provider. It never falls back to another key. |
 | `REVIEWER_BASE_URL` | optional | the provider's own address | The address that answer review requests go to. Set it for a provider that accepts OpenAI's request format. |
@@ -309,6 +312,14 @@ can read, before it goes out. It is off by default.
 repeat that comparison with another model or output limit, or to read individual critiques. Leave it
 off for the prompt loop: `make loop-answer` and `make loop-retest` refuse to run while
 `REVIEWER_MODEL` is set.
+
+**On `POST /query/stream`,** a request also has to ask: answer review runs only when its body
+holds `"answer_review": true`. Without that field, the route never calls the answer-review model,
+whatever `REVIEWER_MODEL` says. A request that asks is refused before any model call:
+
+- with HTTP 422 and the reason `answer_review_not_configured`, when `REVIEWER_MODEL` is blank;
+- with HTTP 503 and the reason `answer_review_unavailable`, when its other settings or its client
+  fail.
 
 **What the answer-review model reads:** the question, the retrieved policy text, the account
 look-up results, each failed look-up with its outcome, and the draft.

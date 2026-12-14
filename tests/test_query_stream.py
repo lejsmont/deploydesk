@@ -17,6 +17,7 @@ from httpx import Response
 from pydantic import TypeAdapter
 from starlette.types import Message, Send
 
+from deploydesk import answer as answer_module
 from deploydesk import app as app_module
 from deploydesk import query_stream
 from deploydesk.answer import answer_with_trace
@@ -34,6 +35,7 @@ from deploydesk.proposals import ProposalPersistenceError
 from deploydesk.query_stream import RunFailed, RunFinished
 from deploydesk.schema import AnswerRun, StepEvent
 from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
+from tests.test_answer_review import ScriptedClient, _draft, _retrieve, _review
 from tests.test_step_events import hash_index as _shared_hash_index
 
 # why: Share the step event tests' index. Binding only the fixture keeps pytest from collecting
@@ -193,6 +195,205 @@ def test_query_stream_shares_the_buffered_query_rate_limit(monkeypatch: pytest.M
     assert response.status_code == 429
     assert response.json() == {"detail": "Rate limit exceeded"}
     assert int(response.headers["Retry-After"]) > 0
+
+
+def test_query_stream_answer_review_field_switches_answer_review(
+    indexed_stream: None, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only an explicit request for answer review builds and calls the answer-review model."""
+
+    reviewer = ScriptedClient([_review("accept")])
+    build_reviewer = Mock(return_value=reviewer)
+    monkeypatch.setattr(app_module, "build_llm_client", build_reviewer)
+    monkeypatch.setattr(answer_module, "build_llm_client", build_reviewer)
+    monkeypatch.setenv("REVIEWER_API_KEY", "review-key")
+    client = TestClient(app)
+    request = {"question": _POLICY_QUESTION.question}
+
+    monkeypatch.setenv("REVIEWER_MODEL", "")
+    unconfigured = _finished_lines(client.post(_PATH, json=request, headers=_HEADERS))
+    monkeypatch.setenv("REVIEWER_MODEL", "review-example")
+    missing = _finished_lines(client.post(_PATH, json=request, headers=_HEADERS))
+    assert _review_on(missing) is False
+    assert len(reviewer.prompts) == 0
+    assert [_without(line, "at", "question_id", "request_id") for line in missing] == [
+        _without(line, "at", "question_id", "request_id") for line in unconfigured
+    ]
+
+    off = _finished_lines(client.post(_PATH, json={**request, "answer_review": False}, headers=_HEADERS))
+    assert _review_on(off) is False
+    assert len(reviewer.prompts) == 0
+    build_reviewer.assert_not_called()
+
+    on = _finished_lines(client.post(_PATH, json={**request, "answer_review": True}, headers=_HEADERS))
+    assert _review_on(on) is True
+    assert len(reviewer.prompts) == 1
+    build_reviewer.assert_called_once()
+
+
+@pytest.fixture
+def query_setup(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, Mock, ScriptedClient]:
+    """Track whether a request reads the data version, builds the client, or drafts an answer."""
+
+    answerer = ScriptedClient([_draft()])
+    factory = Mock(return_value=(answerer, _SETTINGS))
+    data_version = Mock(return_value="")
+    monkeypatch.setitem(app.dependency_overrides, app_module.get_llm_client_factory, lambda: factory)
+    monkeypatch.setitem(app.dependency_overrides, app_module.get_retriever, lambda: _retrieve)
+    monkeypatch.setattr(app_module, "_request_data_version", data_version)
+    return factory, data_version, answerer
+
+
+def test_query_stream_refuses_answer_review_without_an_answer_review_model(
+    query_setup: tuple[Mock, Mock, ScriptedClient],
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Refuse answer review before preparing the run when the answer-review model is blank."""
+
+    monkeypatch.setenv("REVIEWER_MODEL", "")
+    question = _POLICY_QUESTION.question
+    response = TestClient(app).post(_PATH, json={"question": question, "answer_review": True}, headers=_HEADERS)
+
+    _assert_unstreamed(response, 422)
+    assert response.json() == {"detail": {"reason": "answer_review_not_configured"}}
+    _assert_query_not_prepared(query_setup)
+    _assert_refusal_log(caplog, "answer_review_not_configured", question)
+
+
+@pytest.mark.parametrize("error_type", [ValueError, RuntimeError], ids=["settings", "client"])
+def test_query_stream_refuses_answer_review_when_setup_fails(
+    query_setup: tuple[Mock, Mock, ScriptedClient], error_type: type[Exception],
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Reject broken answer review when requested and ignore its settings when off."""
+
+    monkeypatch.setenv("REVIEWER_MODEL", "review-example")
+    monkeypatch.setenv("REVIEWER_API_KEY", "" if error_type is ValueError else "review-key")
+    build_reviewer = Mock(side_effect=RuntimeError("internal provider error"))
+    monkeypatch.setattr(app_module, "build_llm_client", build_reviewer)
+    route_settings = Mock(wraps=app_module.configured_reviewer_llm_settings)
+    graph_settings = Mock(wraps=answer_module.configured_reviewer_llm_settings)
+    monkeypatch.setattr(app_module, "configured_reviewer_llm_settings", route_settings)
+    monkeypatch.setattr(answer_module, "configured_reviewer_llm_settings", graph_settings)
+    client = TestClient(app)
+    question = "When is payment due?"
+
+    failed = client.post(_PATH, json={"question": question, "answer_review": True}, headers=_HEADERS)
+    _assert_unstreamed(failed, 503)
+    log = _unavailable_log(caplog, "answer_review_unavailable")
+    assert log.error_type == error_type.__name__
+    assert question not in caplog.text
+    assert "internal provider error" not in failed.text + caplog.text
+    _assert_query_not_prepared(query_setup)
+    route_settings.assert_called_once()
+    assert build_reviewer.call_count == (1 if error_type is RuntimeError else 0)
+
+    route_settings.reset_mock()
+    build_reviewer.reset_mock()
+    response = client.post(_PATH, json={"question": question, "answer_review": False}, headers=_HEADERS)
+    assert _review_on(_finished_lines(response)) is False
+    assert len(query_setup[2].prompts) == 1
+    route_settings.assert_not_called()
+    graph_settings.assert_not_called()
+    build_reviewer.assert_not_called()
+
+
+def test_query_stream_question_length_limit(
+    query_setup: tuple[Mock, Mock, ScriptedClient],
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Count Unicode code points and spaces before setting up either model or reading the data version."""
+
+    question = "  When is payment due? 📅 "
+    client = TestClient(app)
+    monkeypatch.setenv("QUESTION_MAX_CHARS", str(len(question) - 1))
+    reviewer_factory = Mock()
+    monkeypatch.setitem(app.dependency_overrides, app_module.get_reviewer_client_factory, lambda: reviewer_factory)
+
+    too_long = client.post(_PATH, json={"question": question, "answer_review": True}, headers=_HEADERS)
+    _assert_unstreamed(too_long, 422)
+    assert too_long.json() == {"detail": {"reason": "question_too_long"}}
+    reviewer_factory.assert_not_called()
+    _assert_query_not_prepared(query_setup)
+    _assert_refusal_log(caplog, "question_too_long", question)
+
+    monkeypatch.setenv("QUESTION_MAX_CHARS", str(len(question)))
+    response = client.post(_PATH, json={"question": question}, headers=_HEADERS)
+    assert _finished_lines(response)[-1]["answer"]["text"] == "Payment is due in ten days."
+    assert len(query_setup[2].prompts) == 1
+
+
+def test_query_stream_invalid_question_length_limit(
+    query_setup: tuple[Mock, Mock, ScriptedClient],
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An invalid limit gets a warning and an HTTP error before the run is prepared."""
+
+    monkeypatch.setenv("QUESTION_MAX_CHARS", "abc")
+    response = TestClient(app).post(_PATH, json={"question": _POLICY_QUESTION.question}, headers=_HEADERS)
+
+    _assert_unstreamed(response, 503)
+    _unavailable_log(caplog, "invalid_question_max_chars")
+    _assert_query_not_prepared(query_setup)
+
+
+def test_query_stream_checks_key_and_rate_limit_before_question_length(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A missing key or spent request budget takes priority over an overlong question."""
+
+    monkeypatch.setenv("QUESTION_MAX_CHARS", "1")
+    monkeypatch.setenv("RATE_LIMIT_REQUESTS", "1")
+    client = TestClient(app)
+    request = {"question": _POLICY_QUESTION.question, "answer_review": True}
+
+    assert client.post(_PATH, json=request).status_code == 401
+    assert client.post(_PATH, json=request, headers=_HEADERS).status_code == 422
+    assert client.post(_PATH, json=request, headers=_HEADERS).status_code == 429
+    _assert_refusal_log(caplog, "question_too_long", request["question"])
+
+
+def _finished_lines(response: Response) -> list[dict]:
+    assert response.status_code == 200
+    lines = [json.loads(line) for line in response.text.splitlines()]
+    assert lines[-1]["event"] == "run_finished"
+    return lines
+
+
+def _review_on(lines: list[dict]) -> bool:
+    (review,) = (line for line in lines if line["event"] == "step_finished" and line["step"] == "review")
+    return review["result"]["review_on"]
+
+
+def _assert_unstreamed(response: Response, status: int) -> None:
+    assert response.status_code == status
+    assert response.headers["Content-Type"] == "application/json"
+    assert "X-Request-Id" not in response.headers
+
+
+def _assert_query_not_prepared(query_setup: tuple[Mock, Mock, ScriptedClient]) -> None:
+    factory, data_version, answerer = query_setup
+    factory.assert_not_called()
+    data_version.assert_not_called()
+    assert answerer.prompts == []
+
+
+def _assert_refusal_log(caplog: pytest.LogCaptureFixture, reason: str, question: str) -> None:
+    (log,) = [
+        row for row in caplog.records
+        if row.name == "deploydesk.app" and row.message == "http_query_refused"
+    ]
+    assert (log.levelno, log.reason) == (logging.INFO, reason)
+    assert question not in str(vars(log))
+
+
+def _unavailable_log(caplog: pytest.LogCaptureFixture, reason: str) -> logging.LogRecord:
+    (log,) = [
+        row for row in caplog.records
+        if row.name == "deploydesk.app" and row.message == "http_query_unavailable"
+    ]
+    assert (log.levelno, log.reason) == (logging.WARNING, reason)
+    return log
 
 
 def test_query_stream_factory_value_error_returns_503_before_streaming(

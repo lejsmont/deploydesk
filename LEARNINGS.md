@@ -4532,3 +4532,19 @@ This fixes the fault the T2 entry above found in the service's log.
 - **A printed line holds no level.** It holds the message alone, or a JSON object of the message and
   its fields, with no `severity` field. So Cloud Logging finds a line by `jsonPayload.event`, but not
   by its Python level.
+
+## 2026-12-14 — T3: answer review per request, and a question's length limit
+
+- **A prompt that holds another changes with it.** The repair prompt for a revision holds the whole
+  revision prompt. So one sentence added to `answer_revision.txt` changed 72 snapshots: 36 revision
+  prompts and 36 repair prompts. The T3 prompt's check counted only the first kind. The right check
+  is that each changed snapshot differs from its old text by the new sentence alone.
+- **A request for answer review builds its client before the reply starts.** So a wrong
+  answer-review setting gets HTTP 503 with a reason, instead of a run whose review is skipped.
+  Without the request, the graph never reads `REVIEWER_MODEL`, so a wrong setting doesn't matter.
+- **One body model for each route.** If a route's dependencies declare two body models, FastAPI
+  expects the body nested under their parameter names. So the streaming route reads its own body
+  model in its own dependency, and both routes share a plain function for the rest. A test posts
+  the plain body.
+- **The prompt version changed, but the reference run of 2026-12-12 still holds.** It ran with
+  answer review off, so it never used the revision prompt.

@@ -30,7 +30,9 @@ from deploydesk.config import (
     configured_answerer_llm_settings,
     configured_database_url,
     configured_embedding_mode,
+    configured_question_max_chars,
     configured_retrieve_k,
+    configured_reviewer_llm_settings,
     configured_vector_store,
     load_local_env,
 )
@@ -87,6 +89,17 @@ class QueryRequest(BaseModel):
     """
 
     question: str = Field(min_length=1)
+
+
+class QueryStreamRequest(QueryRequest):
+    """Request body for ``POST /query/stream``, which sends each step event as it happens.
+
+    Attributes:
+        answer_review: Whether answer review reads the checked draft. Off when missing, whatever
+            ``REVIEWER_MODEL`` says.
+    """
+
+    answer_review: bool = False
 
 
 class HealthResponse(BaseModel):
@@ -168,6 +181,20 @@ def get_llm_client_factory() -> Callable[[], tuple[LLMClient, LLMSettings]]:
     return get_llm_client
 
 
+def get_reviewer_client_factory() -> Callable[[], LLMClient | None]:
+    """Return a function that builds the answer-review model's client when called.
+
+    The function returns None when ``REVIEWER_MODEL`` is blank. It raises ValueError or
+    RuntimeError when the settings or the client can't be used.
+    """
+
+    def build_reviewer_client() -> LLMClient | None:
+        settings = configured_reviewer_llm_settings()
+        return None if settings is None else build_llm_client(settings)
+
+    return build_reviewer_client
+
+
 def get_retriever() -> Retriever:
     """Return the retrieval dependency used by the HTTP answer route."""
 
@@ -222,6 +249,17 @@ def get_retrieve_k() -> int:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+def get_question_max_chars() -> int:
+    """Return the streaming route's question length limit, or raise HTTP 503 if it is invalid."""
+
+    load_local_env()
+    try:
+        return configured_question_max_chars()
+    except ValueError as exc:
+        logger.warning("http_query_unavailable", extra={"reason": "invalid_question_max_chars"})
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 def get_health_checker() -> Callable[[], HealthResponse]:
     """Return the selected-store readiness checker for dependency overrides."""
 
@@ -246,6 +284,85 @@ def _prepare_query(
     chroma_dir: Annotated[Path, Depends(get_chroma_dir)],
     k: Annotated[int, Depends(get_retrieve_k)],
 ) -> _PreparedQuery:
+    """Prepare a ``POST /query`` request. Answer review follows ``REVIEWER_MODEL``, as before."""
+
+    return _build_query(request.question, client_factory, retriever, tool_registry, proposal_store, chroma_dir, k)
+
+
+def _refused_query(reason: str) -> HTTPException:
+    """Log the reason, and return the HTTP error for a request the service won't run as asked."""
+
+    logger.info("http_query_refused", extra={"reason": reason})
+    # why: The body is well formed, but the service won't run it as asked. The reason word tells
+    # the gateway which refusal it got.
+    return HTTPException(status_code=422, detail={"reason": reason})
+
+
+def _check_stream_request(
+    request: QueryStreamRequest,
+    max_chars: Annotated[int, Depends(get_question_max_chars)],
+    reviewer_client_factory: Annotated[Callable[[], LLMClient | None], Depends(get_reviewer_client_factory)],
+) -> tuple[str, LLMClient | None]:
+    """Check the question's length, and build the answer-review model's client if asked, before
+    the run is prepared.
+
+    Returns:
+        The question, and the answer-review model's client, or None when answer review is off.
+
+    Raises:
+        HTTPException: 422 with ``question_too_long`` or ``answer_review_not_configured``; 503 with
+            ``answer_review_unavailable`` when its settings or client fail.
+    """
+
+    if len(request.question) > max_chars:
+        raise _refused_query("question_too_long")
+    if not request.answer_review:
+        return request.question, None
+    try:
+        reviewer_client = reviewer_client_factory()
+    except (ValueError, RuntimeError) as exc:
+        logger.warning(
+            "http_query_unavailable",
+            extra={"reason": "answer_review_unavailable", "error_type": type(exc).__name__},
+        )
+        raise HTTPException(status_code=503, detail={"reason": "answer_review_unavailable"}) from exc
+    if reviewer_client is None:
+        raise _refused_query("answer_review_not_configured")
+    return request.question, reviewer_client
+
+
+def _prepare_stream_query(
+    checked: Annotated[tuple[str, LLMClient | None], Depends(_check_stream_request)],
+    client_factory: Annotated[Callable[[], tuple[LLMClient, LLMSettings]], Depends(get_llm_client_factory)],
+    retriever: Annotated[Retriever, Depends(get_retriever)],
+    tool_registry: Annotated[ToolRegistry, Depends(get_tool_registry)],
+    proposal_store: Annotated[ProposalStore, Depends(get_proposal_store)],
+    chroma_dir: Annotated[Path, Depends(get_chroma_dir)],
+    k: Annotated[int, Depends(get_retrieve_k)],
+) -> _PreparedQuery:
+    """Prepare a ``POST /query/stream`` request, once its length and answer review checks pass."""
+
+    question, reviewer_client = checked
+    return _build_query(
+        question, client_factory, retriever, tool_registry, proposal_store, chroma_dir, k,
+        # why: No client means the caller left answer review off, so the graph must not read
+        # REVIEWER_MODEL either.
+        skip_answer_review=reviewer_client is None, reviewer_client=reviewer_client,
+    )
+
+
+def _build_query(
+    question: str,
+    client_factory: Callable[[], tuple[LLMClient, LLMSettings]],
+    retriever: Retriever,
+    tool_registry: ToolRegistry,
+    proposal_store: ProposalStore,
+    chroma_dir: Path,
+    k: int,
+    *,
+    skip_answer_review: bool = False,
+    reviewer_client: LLMClient | None = None,
+) -> _PreparedQuery:
     """Do the work that both query routes need before their reply starts.
 
     Make the request id, read the prompt and data versions, and build the answer model's client
@@ -269,7 +386,7 @@ def _prepare_query(
         # why: Every gate-terminal request finishes before generation, so model configuration is unnecessary.
         client = None
         answer_provider = answer_model = ""
-        if not terminates_at_gate(request.question):
+        if not terminates_at_gate(question):
             client, settings = client_factory()
             answer_provider, answer_model = settings.provider, settings.model
     except (ProposalPersistenceError, ValueError) as exc:
@@ -288,17 +405,19 @@ def _prepare_query(
     def run(listener: StepEventListener | None) -> AnswerRun:
         try:
             result = answer_with_trace(
-                request.question,
+                question,
                 client=client,
                 k=k,
                 chroma_dir=chroma_dir,
                 retriever=retriever,
                 tool_registry=tool_registry,
                 proposal_store=proposal_store,
+                reviewer_client=reviewer_client,
+                skip_answer_review=skip_answer_review,
                 listener=listener,
             )
             log_request_trace(
-                query=request.question,
+                query=question,
                 run=result,
                 # why: The log records milliseconds. Check the log reader if the unit changes.
                 latency_ms=(time.perf_counter() - started) * 1000,
@@ -353,16 +472,18 @@ def post_query(
 
 
 @app.post("/query/stream", dependencies=[Depends(require_api_key)])
-def post_query_stream(query: Annotated[_PreparedQuery, Depends(_prepare_query)]) -> QueryStreamResponse:
+def post_query_stream(query: Annotated[_PreparedQuery, Depends(_prepare_stream_query)]) -> QueryStreamResponse:
     """Answer a support question over HTTP, sending each step event as it happens.
 
     Args:
-        query: What ``_prepare_query`` made for this request. A failure while preparing it gets
-            503 before any line is sent.
+        query: What ``_prepare_stream_query`` made for this request.
 
     Returns:
         A reply of JSON lines: one for each step event, then ``run_finished`` or ``run_failed``.
         ``query_stream.py`` defines the lines.
+
+    Raises:
+        HTTPException: The checks and preparation can return 422 or 503 before any line is sent.
     """
 
     return QueryStreamResponse(query.metadata, query.run)

@@ -633,15 +633,22 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
       revision may hand off a question that the first draft answered, and live mode lets a code
       holder switch answer review on.
   - Done when (each asserted):
-    - [ ] a test runs one question with the field off and on, on a service with an answer-review
-      model, and counts the answer-review model's calls: none, then at least one
-    - [ ] a test asks for answer review on a service without an answer-review model, and sees the
-      refusal with no model call
-    - [ ] a test sends a question one character over the limit, and sees the refusal with no model
-      call; one at the limit is answered
-    - [ ] the prompt edit in the history file, and only the snapshots of prompts built from
-      `answer_revision.txt` changed
-    - [ ] `make check` green
+    - [x] a test runs one question with the field off and on, on a service with an answer-review
+      model, and counts the answer-review model's calls: none, then at least one —
+      `test_query_stream_answer_review_field_switches_answer_review`: 0, 0 and 1 calls with the
+      field missing, false and true
+    - [x] a test asks for answer review on a service without an answer-review model, and sees the
+      refusal with no model call —
+      `test_query_stream_refuses_answer_review_without_an_answer_review_model`
+    - [x] a test sends a question one character over the limit, and sees the refusal with no model
+      call; one at the limit is answered — `test_query_stream_question_length_limit`
+    - [x] the prompt edit in the history file, and only the snapshots of prompts built from
+      `answer_revision.txt` changed — `change-0008`, an `outside_edit` row. 72 snapshots changed:
+      36 revision prompts, and 36 repair prompts that hold the revision prompt. Each differs from
+      its old text by the new sentence alone, checked against `069ae68` on 2026-12-14
+    - [x] `make check` green — exit 0 on 2026-12-14, with statement coverage at 99.36% and 87/87
+      diagrams passing, run on `069ae68` plus this task's files only. The working tree's
+      uncommitted edit to `site/index.html` from T1 still fails 3 tests in `tests/test_demo_home.py`
     - [ ] committed
 
 - [ ] **T4 — A live ticket request is kept nowhere**
@@ -1148,7 +1155,7 @@ builds, Claude Code reviews and writes the docs, and you commit.
     - [x] `make check` green — exit 0 on 2026-12-14, with statement coverage at 99.35% and 87/87
       diagrams passing, run on `d461d37` plus this fix's files only. The working tree's
       uncommitted edit to `site/index.html` from T1 still fails 3 tests in `tests/test_demo_home.py`
-    - [ ] committed
+    - [x] committed — `069ae68`
 
 ---
 

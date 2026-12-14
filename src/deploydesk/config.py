@@ -26,6 +26,9 @@ DEFAULT_EMBEDDING_MODE: EmbeddingMode = "hash"
 # why: The local-model measurement put the wanted refund chunk at rank 10 while this setting
 # returns eight chunks. Re-run the frozen 53-case set before changing this load-bearing count.
 DEFAULT_RETRIEVE_K = 8
+# why: Agreed at kickoff on 2026-12-13. The cost reservation in dev/live-mode/inventory.md assumes
+# a question of at most 500 characters; work it out again before raising this limit.
+DEFAULT_QUESTION_MAX_CHARS = 500
 # why: Re-measure the busiest legitimate request count per API key during one window and the
 # rejected-request count before changing this limit.
 DEFAULT_RATE_LIMIT_REQUESTS = 30
@@ -636,7 +639,8 @@ def configured_reviewer_llm_settings() -> LLMSettings | None:
         ValueError: A selected reviewer has no key, invalid reply room, or invalid JSON.
 
     Assumes:
-        The answer graph reads these settings only after an eligible draft passes code checks.
+        The graph reads these settings after a draft passes its checks, unless its caller skips
+        answer review. The streaming route reads them before a run that asks for answer review.
     """
 
     if not _configured_optional_text("REVIEWER_MODEL"):
@@ -749,6 +753,19 @@ def configured_rate_limit_requests() -> int:
     """
 
     return _configured_positive_int("RATE_LIMIT_REQUESTS", DEFAULT_RATE_LIMIT_REQUESTS)
+
+
+def configured_question_max_chars() -> int:
+    """Return the longest question the streaming route accepts, in Unicode code points.
+
+    Returns:
+        Positive integer from ``QUESTION_MAX_CHARS``, defaulting to 500.
+
+    Raises:
+        ValueError: If ``QUESTION_MAX_CHARS`` is not a positive integer.
+    """
+
+    return _configured_positive_int("QUESTION_MAX_CHARS", DEFAULT_QUESTION_MAX_CHARS)
 
 
 def configured_rate_limit_window_seconds() -> int:

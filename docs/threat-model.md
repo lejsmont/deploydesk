@@ -123,7 +123,7 @@ that each link supports its claim.
 | `LLM07:2025 System Prompt Leakage` | A caller may try to obtain the prompt | The [prompt renderer](../src/deploydesk/prompting.py) has no field for a key | **N/A for a confidential prompt** |
 | `LLM08:2025 Vector and Embedding Weaknesses` | Search decides what the answer model sees | [Known search models](../src/deploydesk/embeddings.py); checked load records | **N/A for separating customers** |
 | `LLM09:2025 Misinformation` | Policy claims that chunks don't support | [Citation checks](../src/deploydesk/answer.py); the judge model afterwards | The judge model's check is offline |
-| `LLM10:2025 Unbounded Consumption` | Requests use capacity and money | The [API key and budget](../src/deploydesk/auth.py); limits for each question | Wrong keys, MCP and `/health` have no budget |
+| `LLM10:2025 Unbounded Consumption` | Requests use capacity and money | The [API key and budget](../src/deploydesk/auth.py); limits for each question, and on a streamed question's length | Wrong keys, MCP and `/health` have no budget; `/query` has no length limit |
 
 ### `LLM01:2025 Prompt Injection`
 
@@ -498,6 +498,11 @@ Controls:
   `RATE_LIMIT_WINDOW_SECONDS`. A request over it gets status 429 and a `Retry-After` header:
   [`test_post_query_rate_limit_returns_retry_after_for_authenticated_key`](../tests/test_app.py),
   [`test_per_key_rate_limiter_allows_request_after_window_expires`](../tests/test_auth.py).
+- **A length limit on streamed questions.** `POST /query/stream` refuses a question over
+  `QUESTION_MAX_CHARS`, 500 characters by default, with status 422, before any model call. It
+  runs answer review, which adds model calls, only when the request asks:
+  [`test_query_stream_question_length_limit`](../tests/test_query_stream.py),
+  [`test_query_stream_answer_review_field_switches_answer_review`](../tests/test_query_stream.py).
 - **Limits for each question:** by default, 1 search, at most 3 look-ups, 2 drafts with up to 2
   repairs each, and 2 answer-review calls. The second draft is a revision, which only answer
   review asks for. The limits on look-ups, repairs and revisions are each a setting with a
@@ -520,6 +525,7 @@ What stays open:
 - A request with a wrong key gets status 401 before the budget counts it, so guesses at the key
   have no limit.
 - MCP has no request budget, so a local client can create many ticket requests.
+- `POST /query` has no length limit. Only its key and budget limit a long question.
 - `/health` needs no key and has no budget. With PostgreSQL, the deployed store, each call reads
   the load record and runs one small query.
 - The budget lives in one process. The documented deployment runs one instance,

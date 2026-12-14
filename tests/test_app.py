@@ -39,6 +39,7 @@ from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Proposal, ProposalAuditEvent, ProposalDetail
+from tests.test_answer_review import ScriptedClient, _draft, _retrieve, _review
 
 API_KEY_HEADERS = {"X-API-Key": "test-api-key"}
 TEST_LLM_SETTINGS = LLMSettings(
@@ -454,6 +455,34 @@ def test_post_query_with_valid_api_key_returns_same_answer_as_cli_loop(tmp_path:
         8,
         tmp_path / "chroma",
     )
+
+
+@pytest.mark.parametrize("extra_fields", [{}, {"answer_review": False}], ids=["omitted", "false"])
+def test_post_query_still_uses_configured_answer_review(
+    monkeypatch: pytest.MonkeyPatch, extra_fields: dict[str, bool],
+) -> None:
+    """Use the configured answer-review model even when the streaming switch is sent as false."""
+
+    monkeypatch.setenv("REVIEWER_MODEL", "review-example")
+    monkeypatch.setenv("REVIEWER_API_KEY", "review-key")
+    monkeypatch.setenv("QUESTION_MAX_CHARS", "1")
+    answerer = ScriptedClient([_draft()])
+    reviewer = ScriptedClient([_review("accept")])
+    build_reviewer = Mock(return_value=reviewer)
+    monkeypatch.setattr(answer_module, "build_llm_client", build_reviewer)
+    monkeypatch.setitem(
+        app.dependency_overrides, app_module.get_llm_client_factory, lambda: lambda: (answerer, TEST_LLM_SETTINGS),
+    )
+    monkeypatch.setitem(app.dependency_overrides, app_module.get_retriever, lambda: _retrieve)
+
+    response = TestClient(app).post(
+        "/query", json={"question": "When is payment due?", **extra_fields}, headers=API_KEY_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["text"] == "Payment is due in ten days."
+    build_reviewer.assert_called_once()
+    assert len(reviewer.prompts) == 1
 
 
 @pytest.mark.parametrize("needs_escalation", [False, True], ids=["answered", "handed-off"])

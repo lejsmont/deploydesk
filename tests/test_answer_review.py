@@ -544,6 +544,34 @@ def test_configured_reviewer_is_built_and_called_without_injected_client(
     assert run.trace.final_decision == "answered"
 
 
+def test_skip_answer_review_ignores_supplied_client_and_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pass the checked draft through even when the caller provides a client."""
+
+    settings = Mock()
+    build_client = Mock()
+    monkeypatch.setattr(answer_module, "configured_reviewer_llm_settings", settings)
+    monkeypatch.setattr(answer_module, "build_llm_client", build_client)
+    reviewer = ScriptedClient([])
+    events: list[StepEvent] = []
+    run = answer_with_trace(
+        "When is payment due?", client=ScriptedClient([_draft()]), retriever=_retrieve,
+        skip_answer_review=True, reviewer_client=reviewer, listener=("test-question", events.append),
+    )
+
+    assert run.trace.final_decision == "answered"
+    assert run.answer.text == "Payment is due in ten days."
+    assert run.trace.reviews == []
+    assert reviewer.prompts == []
+    settings.assert_not_called()
+    build_client.assert_not_called()
+    (review,) = (
+        event for event in events if isinstance(event, StepFinishedEvent) and event.step == "review"
+    )
+    assert review.result.review_on is False
+
+
 def test_reviewer_setup_failure_returns_checked_answer_with_skip_in_trace_and_log(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:
