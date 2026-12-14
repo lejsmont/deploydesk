@@ -4516,3 +4516,19 @@ When a check passes, ask which files it read and when.
 - **A prompt blocked its own suggestion.** The T2 prompt suggested moving `hash_index` to
   `tests/conftest.py`, but didn't list the file it would move from. So the new tests import the
   fixture from `tests/test_step_events.py`. A prompt that suggests moving code lists both files.
+
+## 2026-12-14 — F1: the service's log shows each failed request
+
+This fixes the fault the T2 entry above found in the service's log.
+
+- **A test of log records can't see what prints.** pytest's `caplog` checks a record's level and
+  fields before any handler formats them. The fault lay in the format and the root logger's level,
+  so `caplog` tests passed while the service printed nothing. `tests/test_service_logging.py` runs
+  the service's own setup in a fresh process, and reads standard error. Under pytest the root logger
+  already has handlers, so `logging.basicConfig` does nothing there.
+- **Each 503 line moved to WARNING; INFO stayed off.** Turning INFO on for `deploydesk.app` would
+  also print each 401 and 429. Cloud Run's own request log already records those, and a flood would
+  print a line for each.
+- **A printed line holds no level.** It holds the message alone, or a JSON object of the message and
+  its fields, with no `severity` field. So Cloud Logging finds a line by `jsonPayload.event`, but not
+  by its Python level.

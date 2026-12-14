@@ -38,7 +38,7 @@ from deploydesk.data_version import verified_data_version
 from deploydesk.embeddings import configured_embedder, configured_embedding_model
 from deploydesk.ingest import DEFAULT_CHROMA_DIR, read_index_load_record
 from deploydesk.llm import LLMClient, build_llm_client
-from deploydesk.obs import log_request_trace
+from deploydesk.obs import configure_service_logging, log_request_trace
 from deploydesk.proposals import (
     OPERATOR_ID_PATTERN,
     PostgresProposalStore,
@@ -67,10 +67,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     # why: The /health route never loads .env itself. Loading it here gives /health the same
     # settings as /query from the first request.
     load_local_env()
-    # why: Enable only the request INFO line; other application and library INFO logs
-    # stay off to keep unrelated output out of the request log stream.
-    logging.basicConfig(format="%(message)s")
-    logging.getLogger("deploydesk.obs").setLevel(logging.INFO)
+    configure_service_logging()
     yield
 
 
@@ -139,7 +136,7 @@ def get_llm_client() -> tuple[LLMClient, LLMSettings]:
         settings = configured_answerer_llm_settings()
         return build_llm_client(settings), settings
     except ValueError as exc:
-        logger.info(
+        logger.warning(
             "http_query_unavailable",
             extra={"reason": _llm_config_reason(str(exc))},
         )
@@ -152,7 +149,7 @@ def get_llm_client() -> tuple[LLMClient, LLMSettings]:
             ),
         ) from exc
     except RuntimeError as exc:
-        logger.info(
+        logger.warning(
             "http_query_unavailable",
             extra={"reason": "llm_client_unavailable", "error_type": type(exc).__name__},
         )
@@ -218,7 +215,7 @@ def get_retrieve_k() -> int:
     try:
         return configured_retrieve_k()
     except ValueError as exc:
-        logger.info(
+        logger.warning(
             "http_query_unavailable",
             extra={"reason": "invalid_retrieve_k"},
         )
@@ -320,7 +317,7 @@ def _prepare_query(
 
 
 def _log_answer_dependency_failure(exc: Exception) -> None:
-    logger.info(
+    logger.warning(
         "http_query_unavailable",
         extra={"reason": "answer_dependency_failed", "error_type": type(exc).__name__},
     )
@@ -417,11 +414,14 @@ def approve_proposal(
     except ProposalLifecycleError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ProposalPersistenceError as exc:
-        logger.info(
+        logger.warning(
             "http_proposal_unavailable",
-            extra={"operation": "approve", "error_type": type(exc).__name__},
+            extra={"operation": "approve", "reason": "ticket_request_store_unavailable",
+                   "error_type": type(exc).__name__},
         )
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    # why: This stays at INFO, because the history table already keeps the billing specialist's
+    # decision.
     logger.info(
         "proposal_approved",
         extra={"action": proposal.action, "status": proposal.status},
@@ -461,11 +461,14 @@ def reject_proposal(
     except ProposalLifecycleError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ProposalPersistenceError as exc:
-        logger.info(
+        logger.warning(
             "http_proposal_unavailable",
-            extra={"operation": "reject", "error_type": type(exc).__name__},
+            extra={"operation": "reject", "reason": "ticket_request_store_unavailable",
+                   "error_type": type(exc).__name__},
         )
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    # why: This stays at INFO, because the history table already keeps the billing specialist's
+    # decision.
     logger.info(
         "proposal_rejected",
         extra={"action": proposal.action, "status": proposal.status},
@@ -500,9 +503,10 @@ def get_proposal(
     except ProposalNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Proposal not found") from exc
     except ProposalPersistenceError as exc:
-        logger.info(
+        logger.warning(
             "http_proposal_unavailable",
-            extra={"operation": "read", "error_type": type(exc).__name__},
+            extra={"operation": "read", "reason": "ticket_request_store_unavailable",
+                   "error_type": type(exc).__name__},
         )
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -525,9 +529,10 @@ def get_health(
     health = health_checker()
     if not health.ready:
         response.status_code = 503
-        logger.info(
+        logger.warning(
             "http_health_degraded",
             extra={
+                "reason": "store_not_ready",
                 "vector_store": health.vector_store,
                 "store_connected": health.store_connected,
                 "detail": health.detail,
@@ -556,9 +561,10 @@ def check_store_health() -> HealthResponse:
                 f"{vector_store_name} store contains no corpus rows; run src.ingest"
             )
     except Exception as exc:
-        logger.info(
+        logger.warning(
             "http_health_probe_failed",
             extra={
+                "reason": "store_probe_failed",
                 "vector_store": _safe_vector_store_name(),
                 "error_type": type(exc).__name__,
                 "detail": _readiness_detail(exc),

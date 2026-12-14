@@ -1212,11 +1212,14 @@ def test_post_query_retrieve_k_comes_from_env(
     )
 
 
-def test_post_query_rejects_missing_or_wrong_api_key_before_dependencies() -> None:
+def test_post_query_rejects_missing_or_wrong_api_key_before_dependencies(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Assert unauthenticated requests cannot initialize the support-loop dependencies."""
 
     build_llm_client = Mock()
     app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
+    caplog.set_level(logging.INFO, logger="deploydesk.auth")
 
     try:
         missing_key = TestClient(app).post(
@@ -1236,6 +1239,10 @@ def test_post_query_rejects_missing_or_wrong_api_key_before_dependencies() -> No
     assert wrong_key.status_code == 401
     assert wrong_key.json() == {"detail": "Invalid API key"}
     build_llm_client.assert_not_called()
+    assert [(record.reason, record.levelno) for record in caplog.records
+            if record.message == "http_auth_rejected"] == [
+        ("missing_api_key", logging.INFO), ("invalid_api_key", logging.INFO),
+    ]
 
 
 def test_post_query_rejects_non_ascii_api_key_before_dependencies() -> None:
@@ -1300,10 +1307,12 @@ def test_post_query_invalid_rate_limit_returns_503_before_model(
 
 def test_post_query_rate_limit_returns_retry_after_for_authenticated_key(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Assert a valid key is throttled with a retry deadline after its request budget."""
 
     monkeypatch.setenv("RATE_LIMIT_REQUESTS", "2")
+    caplog.set_level(logging.INFO, logger="deploydesk.auth")
     client = Mock()
     app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (client, TEST_LLM_SETTINGS)
 
@@ -1323,6 +1332,8 @@ def test_post_query_rate_limit_returns_retry_after_for_authenticated_key(
     assert responses[-1].json() == {"detail": "Rate limit exceeded"}
     assert responses[-1].headers["Retry-After"] == "60"
     client.generate.assert_not_called()
+    (record,) = [row for row in caplog.records if row.message == "http_rate_limited"]
+    assert record.levelno == logging.INFO
 
 
 def test_get_health_reports_selected_store_readiness_without_api_key(

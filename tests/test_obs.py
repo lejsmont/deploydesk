@@ -23,6 +23,7 @@ from deploydesk.schema import (
     TraceToolCall,
 )
 from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
+from prompt_loop.read_logs import _saved_answer
 
 
 @pytest.mark.parametrize("setting", [None, "false", "true", " TRUE ", "1", "invalid"])
@@ -182,6 +183,7 @@ import logging.config
 import sys
 import warnings
 from pathlib import Path
+from unittest.mock import patch
 from uvicorn.config import LOGGING_CONFIG
 from deploydesk.config import load_local_env
 # why: A child process does not inherit pytest's temporary env-file default.
@@ -193,17 +195,25 @@ from deploydesk.app import app, log_request_trace
 assert logging.getLogger().handlers == root_handlers
 assert logging.getLogger("deploydesk.obs").level == request_level
 warnings.warn("Synthetic dependency warning", UserWarning)
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, ModelCallTotals
 run = AnswerRun(
     answer=Answer(text="Synthetic answer", citations=[], needs_escalation=True),
-    trace=AnswerTrace(retrieved_chunk_ids=[], tool_calls=[], final_decision="escalated"),
+    trace=AnswerTrace(
+        retrieved_chunk_ids=[], tool_calls=[], final_decision="escalated",
+        model_calls={"draft": ModelCallTotals(), "repair": ModelCallTotals(), "review": ModelCallTotals()},
+    ),
 )
 async def request():
     async with app.router.lifespan_context(app):
         logging.getLogger("unrelated_library").info("unrelated INFO event")
-        log_request_trace(query="Synthetic question", run=run, latency_ms=1.0,
-                      request_id="test-request", prompt_version="test-version",
-                      answer_provider="", answer_model="")
+        logger = logging.getLogger("deploydesk.obs")
+        # why: Compare what the log builder handed to logging with what its handler printed.
+        with patch.object(logger, "info", wraps=logger.info) as emit:
+            log_request_trace(query="Synthetic question", run=run, latency_ms=1.0,
+                          request_id="test-request", prompt_version="test-version",
+                          answer_provider="", answer_model="")
+        emit.assert_called_once()
+        print(emit.call_args.args[0])
 asyncio.run(request())
 """
     environment = {**os.environ, "LOG_ANSWER_TEXT": "true" if enabled else "false"}
@@ -215,23 +225,27 @@ asyncio.run(request())
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    lines = result.stderr.splitlines()
     payloads = []
-    for line in lines:
+    for line in result.stderr.splitlines(keepends=True):
         try:
-            payloads.append(json.loads(line))
+            payload = json.loads(line)
         except json.JSONDecodeError:
             assert "Synthetic question" not in line
             assert "Synthetic answer" not in line
-    assert len(payloads) == 1
-    payload = payloads[0]
+        else:
+            payloads.append((line, payload))
+    ((printed, payload),) = payloads
+    assert printed == result.stdout
     assert "Synthetic dependency warning" in result.stderr
     assert "unrelated INFO event" not in result.stderr
     assert payload["event"] == "request_completed"
-    assert result.stdout == ""
     if enabled:
         assert payload["question_text"] == "Synthetic question"
         assert payload["answer_text"] == "Synthetic answer"
+        saved = _saved_answer(payload, "test-revision")
+        assert saved.case_id == "log-test-request"
+        assert saved.question == "Synthetic question"
+        assert saved.answer.text == "Synthetic answer"
     else:
         assert "Synthetic question" not in result.stderr
         assert "Synthetic answer" not in result.stderr

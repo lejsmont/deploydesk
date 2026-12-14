@@ -1,4 +1,4 @@
-"""Write one JSON log line for each question answered over HTTP.
+"""Set up the web service's logging, and write one JSON line for each question answered over HTTP.
 
 This module owns the fields of that line. The question and answer text, the chunks and the
 look-up records appear only when LOG_ANSWER_TEXT is on. Answer review's drafts and reasons never
@@ -16,6 +16,55 @@ from deploydesk.schema import AnswerRun, AnswerTrace, TraceToolCall
 from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
 
 logger = logging.getLogger(__name__)
+
+# why: Formatting adds `message` and `asctime` to a record, so neither is a field the caller passed.
+_STANDARD_LOG_FIELDS = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
+
+
+class _ServiceLogFormatter(logging.Formatter):
+    """Print a record's message as it is, or as one JSON object when the call passed fields.
+
+    The JSON object holds the message as ``event``, beside each field passed with ``extra=``. A
+    traceback still follows on the lines after it.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Return the printed line, followed by any traceback, as the standard formatter would."""
+
+        try:
+            plain = super().format(record)
+        except Exception:
+            # why: A broken message or traceback must leave a printable line.
+            return record.msg if isinstance(record.msg, str) else "Log message could not be formatted"
+        try:
+            fields = {key: value for key, value in vars(record).items() if key not in _STANDARD_LOG_FIELDS}
+            if fields:
+                line = json.dumps(
+                    {**fields, "event": record.message},
+                    sort_keys=True, separators=(",", ":"), default=str, allow_nan=False,
+                )
+                # why: The standard formatter puts the traceback after the message.
+                return line + plain[len(record.message):]
+        except Exception:
+            # why: Bad fields, such as a list that contains itself, must leave the message visible.
+            return plain
+        return plain
+
+
+def configure_service_logging() -> None:
+    """Set up the web service's logging at startup.
+
+    Add a handler that writes to standard error, only when the root logger has none. Turn on INFO
+    for the request line alone. Other lines print at WARNING or above, as JSON when they carry
+    fields.
+    """
+
+    handler = logging.StreamHandler()
+    handler.setFormatter(_ServiceLogFormatter())
+    logging.basicConfig(handlers=[handler])
+    # why: Of the INFO lines, only the request line prints. Cloud Run's request log already records
+    # each 401 and 429, and a flood would otherwise print a line for each.
+    logger.setLevel(logging.INFO)
 
 
 def log_request_trace(

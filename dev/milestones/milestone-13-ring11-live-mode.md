@@ -613,7 +613,7 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
       statement coverage at 99.42%, run on `b855186` plus this task's files only. The working tree
       also held an uncommitted edit to `site/index.html` from T1, which fails 3 tests in
       `tests/test_demo_home.py` until the storyboard matches it. No prompt file changed
-    - [ ] committed
+    - [x] committed — `0d61963`
 
 - [ ] **T3 — Answer review per request, and a question's length limit**
   - Tool: Codex builds; Claude Code reviews.
@@ -1134,12 +1134,20 @@ builds, Claude Code reviews and writes the docs, and you commit.
       on it.
   - Decided on 2026-12-14: a fix of its own, after T2.
   - Done when (each asserted):
-    - [ ] a test runs the service's own logging setup in a fresh process, and a line with fields
-      prints them as one JSON object
-    - [ ] the request line prints exactly as before, so the prompt loop's log reader still reads it
-    - [ ] under that setup, each route's 503 writes a line at WARNING or above, with its reason
-    - [ ] the other INFO lines stay off, and 401 and 429 still log at INFO
-    - [ ] `make check` green
+    - [x] a test runs the service's own logging setup in a fresh process, and a line with fields
+      prints them as one JSON object —
+      `test_service_logging_formats_extra_fields_and_preserves_messages`
+    - [x] the request line prints exactly as before, so the prompt loop's log reader still reads it
+      — `test_http_startup_emits_request_json_without_test_logging_setup` in `tests/test_obs.py`
+    - [x] under that setup, each route's 503 writes a line at WARNING or above, with its reason —
+      `test_service_logs_each_unavailable_path_to_stderr`
+    - [x] the other INFO lines stay off, and 401 and 429 still log at INFO —
+      `test_service_does_not_print_auth_rejections_or_rate_limits`, and in `tests/test_app.py`
+      `test_post_query_rejects_missing_or_wrong_api_key_before_dependencies` and
+      `test_post_query_rate_limit_returns_retry_after_for_authenticated_key`
+    - [x] `make check` green — exit 0 on 2026-12-14, with statement coverage at 99.35% and 87/87
+      diagrams passing, run on `d461d37` plus this fix's files only. The working tree's
+      uncommitted edit to `site/index.html` from T1 still fails 3 tests in `tests/test_demo_home.py`
     - [ ] committed
 
 ---

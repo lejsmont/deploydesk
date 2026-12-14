@@ -937,6 +937,11 @@ The last two reply "DeployDesk won't run this request. A billing specialist must
   their text. It adds each look-up's argument values and the account record, which `tools.py` finds
   again when the request ends. Without the setting, the line holds only the look-up arguments'
   names.
+- **Other log lines:** each 503 writes a line at WARNING with its reason, for example
+  `http_query_unavailable` with `llm_client_unavailable`. A line written with fields prints as one
+  JSON object, with its message as `event`. Cloud Logging finds it by `jsonPayload.event`. The
+  service's other INFO lines print nothing, because Cloud Run's own request log already records
+  each 401 and 429.
 - **Exact fields:** [schema.py](../src/deploydesk/schema.py) defines the returned answer and the
   trace. [obs.py](../src/deploydesk/obs.py) picks the log line's fields. This page doesn't repeat
   them.
@@ -2166,7 +2171,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/__init__.py) | Marks the package. |
-| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. `/query/stream` sends the same answer, with each step event first, through `query_stream.py`. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it reads `.env` without replacing a value already in the environment. It adds a handler that writes to standard error if none exists, and sets `deploydesk.obs` to INFO. Importing it configures no logging. |
+| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. `/query/stream` sends the same answer, with each step event first, through `query_stream.py`. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it reads `.env` without replacing a value already in the environment, and sets up logging through `obs.py`. Importing it configures no logging. |
 | [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings, and the limits on look-ups, repairs and revisions, with their ceilings, into `AnswerLimits`. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and most commands call it when they start. A command can name the only settings to load: `make demo-hosting-check OPEN=1` loads two addresses, and leaves the demo site's service token in the file. |
@@ -2192,7 +2197,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`audit.py`](../src/deploydesk/audit.py) | Creates the history table, and adds one row per event. No code path updates or deletes a row. |
 | [`governance.py`](../src/deploydesk/governance.py) | The setup command that creates the ticket request and history tables in PostgreSQL. |
 | [`mcp_server.py`](../src/deploydesk/mcp_server.py) | Runs the local stdio MCP server. It offers search and the two reads, and saves ticket requests through `proposals.py`. It offers no approval. |
-| [`obs.py`](../src/deploydesk/obs.py) | It writes the HTTP request line and owns the approved fields for it and the answer-graph trace line. Only when configured, it adds the question and answer text, the chunks and the look-up records. Otherwise it never copies look-up argument values. |
+| [`obs.py`](../src/deploydesk/obs.py) | It writes the HTTP request line and owns the approved fields for it and the answer-graph trace line. Only when configured, it adds the question and answer text, the chunks and the look-up records. Otherwise it never copies look-up argument values. At startup, it sets up the service's logging: other lines print at WARNING or above, each as one JSON object when it carries fields. |
 | [`schema.py`](../src/deploydesk/schema.py) | The typed shapes for answers, citations, traces, step events, look-up results, saved evaluation records, and ticket requests. It also holds the shared loader of question ids, and the rule that names a missed or unneeded handoff. |
 
 ### Offline commands: `src/deploydesk/offline/`
