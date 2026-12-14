@@ -5,6 +5,8 @@
   Don't invent build/lint/run commands; if a needed one is missing, add it to the
   Makefile/pyproject (and `docs/running.md`) rather than fabricating an invocation — or say so.
 - Canonical layout: `src/deploydesk/` (request code, shared helpers, and `offline/` commands) ·
+  `src/deploydesk_gateway/` (live mode's gateway: its own package, libraries and image,
+  `gateway.Dockerfile`) ·
   `src/*.py` (stable command shims) · `tests/` mirroring `src/` (pytest) ·
   `improvement_loop/` (the coding-agent loop, parked: CI doesn't run it and no test keeps it
   working; its modules, `tests/`, and `data/loop/` + `data/proposals/` +
@@ -14,7 +16,8 @@
   review_tools/, reviews/) ·
   `docs/` (ARCHITECTURE.md, adr/, threat-model.md).
   `deploydesk` never imports `improvement_loop` or `prompt_loop`; both loops reuse `deploydesk`,
-  and `prompt_loop` never imports `improvement_loop`. See ADR-0028 and ADR-0043.
+  and `prompt_loop` never imports `improvement_loop`. `deploydesk` and `deploydesk_gateway` never
+  import each other. See ADR-0028, ADR-0043 and ADR-0069.
 - `AGENTS.md` — single source of truth (architecture, standards, review checklist).
   Tool-specific agent files (e.g. `CLAUDE.md`) stay thin: import this file and add only
   their tool-specific role. Never duplicate AGENTS.md content into them.
@@ -28,11 +31,11 @@
 Python project. Canonical commands are Makefile targets (backed by pyproject config);
 they live here, never in tool-specific agent files.
 - `make check` — the quality gate: Python lock check + lint (**ruff**) + type-check (**mypy**) + tests (**pytest**)
-  with a 98.50% floor on statement coverage of `src/deploydesk/` and `prompt_loop/` + diagrams +
-  the demo site's browser checks.
+  with a 98.50% floor on statement coverage of `src/deploydesk/`, `src/deploydesk_gateway/` and
+  `prompt_loop/` + diagrams + the demo site's browser checks.
 - `make test` · `make lint` · `make typecheck` · `make diagrams` · `make demo-site-check` — the individual steps.
-- `make install` installs DeployDesk and its development tools from `uv.lock`. `make lock` updates
-  `uv.lock`; `make lock-check` checks it against `pyproject.toml`.
+- `make install` installs DeployDesk, the gateway's libraries and its development tools from
+  `uv.lock`. `make lock` updates `uv.lock`; `make lock-check` checks it against `pyproject.toml`.
 - `make secrets-scan` scans every commit on every local branch and tag; `make history-scan` runs it and lists committed `.env*`, `*.log`, large blobs, and `evals/results/` paths.
 - `make review-scan` — advisory review: unused code, similar code, untested lines, sentences over
   25 words and likely passives.

@@ -1105,6 +1105,46 @@ opens every page in a real browser, plays the recorded questions, and compares w
 the data files. [The threat model](threat-model.md#the-demo-site) says what the site never receives,
 and what stays open.
 
+### Live mode's gateway
+
+In live mode, a visitor asks the demo site a question and watches DeployDesk answer it as it runs.
+The page never reaches DeployDesk itself. It calls `/live/` on its own origin, and the site's Worker
+passes the request on to the **gateway**. The gateway is a small service with its own package,
+`src/deploydesk_gateway/`, and its own image, from `gateway.Dockerfile`. The gateway and
+DeployDesk share no code. The gateway calls the live service's `POST /query/stream` over HTTP, with
+the live service's API key ([ADR-0069](adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md)).
+
+| Route | What it answers |
+| --- | --- |
+| `GET /live/status` | Whether live mode is on |
+| `POST /live/code` | Whether the gateway accepts an access code, and the allowance the code has left |
+| `POST /live/run` | DeployDesk's lines for one question, unchanged, then one line of the gateway's own, `gateway_finished`, with the run's cost and the allowance left |
+
+A run's checks come in this order. Each refusal is `{"reason": "<word>"}`, with no part of the
+request:
+
+1. the Worker's secret header: `forbidden`;
+2. the switch: `switched_off`;
+3. the request's origin: `origin_not_allowed`;
+4. the visitor's address, which the Worker passes on: `visitor_address_missing`, or
+   `too_many_attempts` while a block on it lasts;
+5. a query string, which could hold a code: `code_in_address`;
+6. the access code, read from the body: `request_too_large` or `code_not_accepted`;
+7. the question's length and the other fields: `question_too_long` or `invalid_request`;
+8. the code's rate of runs: `too_many_runs`;
+9. the reservation, in one Firestore transaction: `allowance_used_up`, `monthly_limit_reached` or
+   `reservation_failed`.
+
+A failed read of Firestore refuses the request with `store_unavailable`. After the reservation, the
+gateway calls the live service. If the live service answers with anything but 200, the run costs
+nothing, and the visitor gets `live_service_unavailable`. However the run ends, the gateway settles
+the reservation before its last line.
+
+The gateway keeps the access codes' hashes, the switch and the blocks in memory. It reads one again
+from Firestore only when a request needs it and its copy is older than `GATEWAY_REFRESH_SECONDS`. It
+counts failed attempts and each code's runs in memory too, so it runs as one instance. Its settings
+are in [the reference](reference.md). A worked live run comes here once live mode has run for real.
+
 ### Worked request 1: a policy answer over HTTP
 
 ```mermaid
@@ -2246,6 +2286,27 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`governance.py`](../src/governance.py) | `python3 -m src.governance`, also through `make migrate-governance` |
 | [`mcp_server.py`](../src/mcp_server.py) | `python3 -m src.mcp_server`, also through `make mcp`; an MCP client usually starts it |
 
+### Live mode's gateway: `src/deploydesk_gateway/`
+
+The gateway's own package, which [Live mode's gateway](#live-modes-gateway) describes. It imports
+nothing from `deploydesk`, and `deploydesk` imports nothing from it.
+`tests/test_agentic_flow_has_no_loop_imports.py` checks both. Its image, built from
+`gateway.Dockerfile`, installs only the libraries of the `gateway` group in `pyproject.toml`.
+
+| File | What it does |
+| --- | --- |
+| [`__init__.py`](../src/deploydesk_gateway/__init__.py) | Marks the package. |
+| [`app.py`](../src/deploydesk_gateway/app.py) | Serves the three routes, and runs a request's checks in order. When it starts, it reads the settings and picks the store. |
+| [`settings.py`](../src/deploydesk_gateway/settings.py) | Reads every setting from the environment, once, and stops the gateway on a missing or invalid one, naming it. It holds money as whole millionths of a dollar. |
+| [`limits.py`](../src/deploydesk_gateway/limits.py) | Keeps the copies of the access codes, the switch and the blocks, and reads each again when it is old. It counts failed attempts and each code's runs, starts a block, and writes the warning. It hashes a visitor's address with the gateway's secret. |
+| [`store.py`](../src/deploydesk_gateway/store.py) | The store interface, the store in memory, and the function that makes an access code. |
+| [`firestore.py`](../src/deploydesk_gateway/firestore.py) | The Firestore store, with one transaction for each reservation and each settling. |
+| [`cost.py`](../src/deploydesk_gateway/cost.py) | Works out a run's reservation from DeployDesk's limits on model calls and output tokens, and prices the tokens in DeployDesk's lines. Its small models read only the fields it prices. |
+| [`relay.py`](../src/deploydesk_gateway/relay.py) | Calls the live service, passes its lines on as they arrive, settles the reservation however the run ends, and sends the last line. |
+| [`clock.py`](../src/deploydesk_gateway/clock.py) | The one source of time: UTC for stored dates, and a clock that only moves forward for windows and deadlines. |
+| [`failures.py`](../src/deploydesk_gateway/failures.py) | A refusal's status and fixed reason, and the error for a failed read of the store. |
+| [`logs.py`](../src/deploydesk_gateway/logs.py) | Writes the gateway's log lines as JSON, from fields that hold no request text. |
+
 ### Prompt loop: `prompt_loop/`
 
 The prompt loop's own package. It imports DeployDesk's code, and DeployDesk never imports it.
@@ -2360,6 +2421,8 @@ design.
   - [the site open to anyone, on its own domain](adr/0066-the-demo-site-is-open-on-its-own-domain.md),
     which replaced part of the first;
   - [step events streamed over HTTP, one line of JSON each](adr/0067-deploydesk-streams-step-events-as-lines-of-json.md);
-  - [the live service, with its own index and no ticket requests kept](adr/0068-the-live-service-searches-its-own-index-and-keeps-no-ticket-requests.md).
+  - [the live service, with its own index and no ticket requests kept](adr/0068-the-live-service-searches-its-own-index-and-keeps-no-ticket-requests.md);
+  - [a gateway that checks each access code and reserves the run's cost first](adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md),
+    which replaced part of the first.
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).

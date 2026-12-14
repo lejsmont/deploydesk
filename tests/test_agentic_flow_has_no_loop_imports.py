@@ -126,3 +126,16 @@ def test_new_prompt_loop_improvement_import_is_found(tmp_path: Path, source: str
     assert _loop_import_offenders(
         (tmp_path / "prompt_loop").rglob("*.py"), root=tmp_path, package="improvement_loop",
     ) == ["prompt_loop/nested/helper.py"]
+
+
+@pytest.mark.parametrize(("source", "other"), [
+    ("deploydesk", "deploydesk_gateway"),
+    ("deploydesk_gateway", "deploydesk"),
+])
+def test_gateway_and_deploydesk_do_not_import_each_other(source: str, other: str) -> None:
+    """Keep each server's image free of the other server's libraries."""
+
+    offenders = _loop_import_offenders(
+        (PROJECT_ROOT / "src" / source).rglob("*.py"), root=PROJECT_ROOT, package=other,
+    )
+    assert not offenders, f"{source} imports {other}: {offenders}"

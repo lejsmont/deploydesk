@@ -107,3 +107,23 @@ docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	147	40 day
 docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	157	40 days	Decision: synthetic renewal question used in the worked example
 docs/adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md	202	24 hours	Decision: quoted from Anthropic's structured outputs documentation, which says that a compiled schema is kept for 24 hours; not measured here
 docs/adr/0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md	158	$0.028774	Source: dev/demo-site/recording-runs.jsonl
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	44	$0.1020	Decision: a run's reservation with answer review off, worked out by reservation_cost() in src/deploydesk_gateway/cost.py from the suggested values in .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	45	$0.3640	Decision: a run's reservation with answer review on, worked out by reservation_cost() in src/deploydesk_gateway/cost.py from the suggested values in .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	46	$8	Source: .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	53	15 minutes	Source: .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	165	5 seconds	Source: .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	166	10 minutes	Source: .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	167	$0.1020	Decision: a run's reservation with answer review off, worked out by reservation_cost() in src/deploydesk_gateway/cost.py from the suggested values in .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	168	$1.00	Decision: the allowance agreed at kickoff, in dev/milestones/milestone-13-ring11-live-mode.md
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	168	$0.8980	Decision: the $1.00 allowance less one reservation of $0.1020, in the worked example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	173	$2	Source: .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	173	$10	Source: .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	174	$0.1020	Decision: a run's reservation with answer review off, worked out by reservation_cost() in src/deploydesk_gateway/cost.py from the suggested values in .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	181	$0.1020	Decision: a run's reservation with answer review off, worked out by reservation_cost() in src/deploydesk_gateway/cost.py from the suggested values in .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	183	$0.000022	Decision: the stand-in's cost in test_gateway_waits_for_upstream_200_and_streams_each_line_as_it_arrives, in tests/gateway/test_relay.py: 1 input and 2 output tokens at the suggested answer model prices
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	205	$0.1020	Decision: a run's reservation with answer review off, worked out by reservation_cost() in src/deploydesk_gateway/cost.py from the suggested values in .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	205	$0.3640	Decision: a run's reservation with answer review on, worked out by reservation_cost() in src/deploydesk_gateway/cost.py from the suggested values in .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	205	$1.00	Decision: the allowance agreed at kickoff, in dev/milestones/milestone-13-ring11-live-mode.md
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	207	$0.3640	Decision: a run's reservation with answer review on, worked out by reservation_cost() in src/deploydesk_gateway/cost.py from the suggested values in .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	214	5 seconds	Source: .env.example
+docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	215	5 seconds	Source: .env.example

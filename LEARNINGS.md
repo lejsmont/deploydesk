@@ -4561,3 +4561,34 @@ This fixes the fault the T2 entry above found in the service's log.
   store says true, so their replies match a service with a database.
 - **The approval routes refuse in a dependency of their own.** It sits beside the key check, so a
   test that replaces the database store can't skip the refusal.
+
+## 2026-12-14 — T5: the gateway checks each access code and reserves the run's cost
+
+- **No setting of the gateway has a default in the code.** A typo must never leave the gateway
+  running without a limit, and a default would let a missing limit pass. So decision 24 changed:
+  `.env.example` holds each suggested value, and the tests read them from there through the
+  `gateway_env` fixture in `tests/conftest.py`. The suggested values have one home, and a test fails
+  when one no longer gives the behavior agreed at kickoff. `make gateway-image-check` relies on the
+  same rule: an image started with no settings must stop and name the first one.
+- **A new package under `src/` changes two checks that list the code.** The scan for model calls
+  in `tests/test_prompt_snapshots.py` found the gateway's HTTP call, and the coverage list in
+  `tests/test_tooling.py` no longer matched the Makefile. The T5 prompt's change list named
+  neither, so both failed in review. A prompt that adds a package under `src/` names those two
+  tests in its change list.
+- **A run settles in the month that it reserved in.** The reservation keeps its UTC month, so a run
+  that starts on the last evening of a month and ends after midnight corrects that month's
+  spending, not the next one's.
+- **A wrong access code reads nothing.** The gateway checks a code against its copy of the codes in
+  memory, refreshed every few seconds. So guessing costs no read of Firestore, and a block holds
+  before any read too. The price is that a revoked code works for up to `GATEWAY_REFRESH_SECONDS`.
+- **A store in memory hid a write that could never finish.** After a timeout, the run settled
+  under `asyncio.timeout(0)`. The store in memory settles without waiting, so its tests passed.
+  Firestore's settle waits on the network, so it would have failed on every timeout, and logged
+  `gateway_settlement_failed` at ERROR. A test store whose settle waits once found it. Now a cost
+  equal to the reservation writes nothing, since the reservation already charged it. A test of a
+  deadline gives its stand-in store a settle that waits, as Firestore's does.
+- **A test ties a name that the gateway can't import to its source.** The gateway prices the step
+  `review` at the answer-review model's prices. `tests/gateway/test_cost.py` checks that name
+  against DeployDesk's storyboard. So a renamed step fails a test, and the gateway never prices it
+  as an answer model call.
+- **Details are in [ADR-0069](docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md).**

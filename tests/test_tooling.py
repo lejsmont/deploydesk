@@ -120,7 +120,7 @@ def test_make_install_syncs_development_tools_from_current_lock() -> None:
 
 
 def test_check_runs_application_tests_once_with_a_coverage_floor() -> None:
-    """The application gate requires 98.50% coverage of the review scan's source files."""
+    """Require 98.50% statement coverage across DeployDesk, the gateway and the prompt loop."""
 
     makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
     command = makefile.split("check: TEST_COMMAND = ", 1)[1].split("\n\n", 1)[0]
@@ -132,7 +132,7 @@ def test_check_runs_application_tests_once_with_a_coverage_floor() -> None:
     assert command.count("-m pytest -q") == 1
     coverage_run = "-m coverage run --source=src,prompt_loop -m pytest -q"
     coverage_report = (
-        "-m coverage report --include='src/deploydesk/*,prompt_loop/*' "
+        "-m coverage report --include='src/deploydesk/*,src/deploydesk_gateway/*,prompt_loop/*' "
         "--omit='prompt_loop/tests/*' --fail-under=98.50 --precision=2"
     )
     assert coverage_run in command

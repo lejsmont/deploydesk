@@ -355,21 +355,24 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
 
 24. **The gateway's limits are settings, and a bad one stops it** (added 2026-12-13), as the limits on
     one question became in F2 of milestone 12 (ADR-0060).
-    - Settings, read from the environment of the gateway's Cloud Run service, each with a default in
-      the code: the monthly ceiling; the allowance a new code gets when you give none; a code's runs
-      and the window they are counted in; the failed attempts from one address, their window, and
-      how long a block lasts; the failed attempts from all addresses that raise the warning, and
-      their window; the input tokens that a run's reservation counts for each model call, 10,000 by
-      default (added 2026-12-13, from T0); a question's length, which DeployDesk's streaming route
-      also reads; how often the gateway reads the codes, the switch and the blocks again; the
-      gateway's timeout; and the prices, with their date. Changing one is a new revision of the service.
+    - Settings, read from the environment of the gateway's Cloud Run service. None has a default in
+      the code: `.env.example` holds each one's suggested value, and the deploy command sets every
+      one. The settings: the monthly ceiling; a code's runs and the window they are counted in; the
+      failed attempts from one address, their window, and how long a block lasts; the failed
+      attempts from all addresses that raise the warning, and their window; the input tokens that a
+      run's reservation counts for each model call, 10,000 suggested (added 2026-12-13, from T0); a
+      question's length, which DeployDesk's streaming route also reads; how often the gateway reads
+      the codes, the switch and the blocks again; the gateway's timeout; and the prices, with their
+      date. Changing one is a new revision of the service. (Changed 2026-12-14: each setting had a
+      default in the code, and the list held the allowance a new code gets when you give none. The
+      gateway never reads that one, because your command creates codes: see T6.)
     - Kept in Firestore, and changed by your commands with no deploy: the switch, the codes with
       each code's allowance, and the blocks in force.
     - A missing, blank or invalid limit stops the gateway when it starts, with an error that names
       the setting. A typo must never leave the gateway running without a limit. Where a value of 0
       would mean no limit, 0 is refused.
     - Each setting is listed in `.env.example`, `docs/reference.md` and `docs/running.md`, with its
-      default.
+      suggested value.
 
 **Agreed before the kickoff:**
 - access codes only, each with a dollar allowance that a run's measured cost uses up, entered in a
@@ -437,8 +440,8 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
 - "Limits and cost" shows what a live run may cost, once T12 has measured one (T10).
 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:** the numbers below are
-the settings' defaults (decision 24). These are the suggestions made before the kickoff. Where one
-differs from "Agreed at kickoff" above, the agreed choice holds.
+the settings' suggested values in `.env.example` (decision 24). These are the suggestions made
+before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed choice holds.
 - **The monthly ceiling.** Suggested: $8.
 - **Each code's allowance.** Suggested: $1.00.
 - **The rate of runs for one code.** Suggested: 5 runs in 10 minutes.
@@ -576,7 +579,7 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
 
 ### DeployDesk
 
-- [ ] **T2 — The streaming route**
+- [x] **T2 — The streaming route**
   - Tool: Codex builds; Claude Code reviews and writes the ADR.
   - Why: decisions 10 and 14. Live mode can't wait for the last step, and ADR-0055 left the way
     to carry events open.
@@ -615,7 +618,7 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
       `tests/test_demo_home.py` until the storyboard matches it. No prompt file changed
     - [x] committed — `0d61963`
 
-- [ ] **T3 — Answer review per request, and a question's length limit**
+- [x] **T3 — Answer review per request, and a question's length limit**
   - Tool: Codex builds; Claude Code reviews.
   - Why: decisions 11 and 12. A code holder switches answer review on for one run, and a long
     question costs more.
@@ -651,7 +654,7 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
       uncommitted edit to `site/index.html` from T1 still fails 3 tests in `tests/test_demo_home.py`
     - [x] committed — `7833f8a`
 
-- [ ] **T4 — A live ticket request is kept nowhere**
+- [x] **T4 — A live ticket request is kept nowhere**
   - Tool: Codex builds; Claude Code reviews and writes the ADR.
   - Why: decision 13. The live service has no database, and a live visitor's request for a change
     must not wait for a billing specialist who will never see it.
@@ -679,7 +682,7 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
     - [x] `make check` green — exit 0 on 2026-12-14, with statement coverage at 99.36%, run on
       `9a0e0b7` plus this task's files only. The working tree's uncommitted edits under `site/`
       still fail 3 tests in `tests/test_demo_home.py`
-    - [ ] committed
+    - [x] committed — `08878be`
 
 ### The gateway
 
@@ -718,34 +721,56 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
     - The ADR records the gateway, the codes, the reservation, the switch, and the route through the
       site's Worker. Its Decision stays within 450 words.
   - Done when (each asserted):
-    - [ ] a test for each refusal reason, each before any call to DeployDesk
-    - [ ] for each setting of decision 24: a test of its default, a test that a valid value changes
-      what the gateway does, and a test that a missing or invalid value stops the gateway at start
-      with an error naming the setting
-    - [ ] a test sends wrong codes from one address until it is blocked: the next request is refused
+    - [x] a test for each refusal reason, each before any call to DeployDesk —
+      `test_refusals_stop_before_deploydesk` for six of them, and a test of its own for each of the
+      rest, such as `test_twenty_overlapping_runs_admit_three`. Each asserts that the stand-in live
+      service got no request
+    - [x] for each setting of decision 24: a test that `.env.example`'s value gives the behavior
+      agreed at kickoff, a test that another valid value changes what the gateway does, and a test
+      that a missing or invalid value stops the gateway at start with an error naming the setting —
+      `test_each_bad_setting_stops_gateway_startup`, for each of the 24 settings missing, blank and
+      invalid. Every setting's suggested and other value are in a test in `tests/gateway/`, such as
+      `test_monthly_ceiling_controls_spending_to_the_millionth` and
+      `test_changing_address_hash_secret_changes_the_saved_block_id`
+    - [x] a test sends wrong codes from one address until it is blocked: the next request is refused
       with `too_many_attempts`, even with a right code, the store counts no read for it, and another
-      address still gets through
-    - [ ] a test sends a wrong code, and sees no read of the store
-    - [ ] two IPv6 addresses in one /64 share one count, in a test
-    - [ ] a test sends a visitor's address on a request without the secret header, and sees it
-      counted nowhere
-    - [ ] a test sends wrong codes from many addresses past the warning's count: the gateway logs
-      the warning once for its window, and a code holder from another address still runs
-    - [ ] a test restarts the gateway during a block, and the block holds
-    - [ ] an unknown code and a revoked code get the same refusal
-    - [ ] a burst test: 20 runs at once against the store in memory, with a ceiling that holds 3
+      address still gets through — `test_block_starts_once_and_refuses_without_reading`
+    - [x] a test sends a wrong code, and sees no read of the store —
+      `test_wrong_code_costs_no_store_read_with_fresh_copies`
+    - [x] two IPv6 addresses in one /64 share one count, in a test — `test_ip_groups_share_a_count`
+    - [x] a test sends a visitor's address on a request without the secret header, and sees it
+      counted nowhere — `test_missing_worker_secret_cannot_add_failed_attempts`
+    - [x] a test sends wrong codes from many addresses past the warning's count: the gateway logs
+      the warning once for its window, and a code holder from another address still runs —
+      `test_many_addresses_raise_one_warning_per_window`
+    - [x] a test restarts the gateway during a block, and the block holds —
+      `test_block_survives_restart_and_expires_at_its_end`
+    - [x] an unknown code and a revoked code get the same refusal —
+      `test_revoked_and_unknown_get_same_reply_and_run_rechecks_fresh_cache`
+    - [x] a burst test: 20 runs at once against the store in memory, with a ceiling that holds 3
       reservations, and a rate and an allowance that let all 20 through. Exactly 3 run, the rest are
       refused with `monthly_limit_reached`, and the month's total never passes the ceiling. The same
-      test with the allowance instead of the ceiling, refused with `allowance_used_up`
-    - [ ] a test makes the store's transaction give up, and sees the run refused
-    - [ ] a test with unknown tokens, and one with a stream that breaks, each keeping the whole
-      reservation as spent
-    - [ ] a test plants a code and a question in every route's request, captures every log line,
-      and finds neither
-    - [ ] a request without the secret header, or with a wrong one, is refused before any other
+      test with the allowance instead of the ceiling, refused with `allowance_used_up` —
+      `test_twenty_overlapping_runs_admit_three`, once for each
+    - [x] a test makes the store's transaction give up, and sees the run refused —
+      `test_gateway_reservation_failure_stops_the_run`, and
+      `test_firestore_sdk_retries_then_never_starts_a_run_when_retries_run_out` with Firestore's own
+      retries
+    - [x] a test with unknown tokens, and one with a stream that breaks, each keeping the whole
+      reservation as spent — `test_unmeasurable_stream_keeps_the_whole_reservation`, one case each
+    - [x] a test plants a code and a question in every route's request, captures every log line,
+      and finds neither — `test_gateway_logs_keep_request_contents_out`
+    - [x] a request without the secret header, or with a wrong one, is refused before any other
       check; a request from another origin is refused; a missing secret stops the gateway at start
-    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
-    - [ ] `make check` green
+      — `test_gateway_secret_precedes_any_store_read_or_address_use`,
+      `test_configured_local_origin_and_missing_origin_go_through`, and
+      `test_each_bad_setting_stops_gateway_startup` for `GATEWAY_WORKER_SECRET`
+    - [x] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place — ADR-0069;
+      `make diagrams`: 93/93 diagrams pass, on 2026-12-14
+    - [x] `make check` green — exit 0 on 2026-12-14, with statement coverage at 99.28%, and 98.42%
+      for the gateway, run on `08878be` plus this task's files only. The working tree also held
+      uncommitted edits to four `site/` pages from T1, which fail 4 tests in
+      `tests/test_demo_home.py` and `tests/test_demo_testing.py` until they are finished
     - [ ] committed
 
 - [ ] **T5a — The site's Worker passes live requests on**
@@ -781,7 +806,8 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
     try, so each is yours.
   - Locked:
     - `make live-code-create ALLOWANCE=<dollars> LABEL=<text>` prints the new code once, and its id.
-      Without `ALLOWANCE`, the code gets the default allowance setting.
+      Both are required; `docs/running.md` suggests $1.00, the allowance agreed at kickoff.
+      (Changed 2026-12-14: without `ALLOWANCE`, the code got a default allowance setting.)
     - `make live-code-revoke ID=<id>` revokes a code at once.
     - `make live-switch STATE=on|off` turns live mode on or off.
     - `make live-spend` prints the month's spending, the ceiling, and each code's id, label,

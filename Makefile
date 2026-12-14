@@ -142,13 +142,23 @@ install:
 	venv=$$("$(PYTHON)" -c 'import sys; sys.prefix != sys.base_prefix or sys.exit("Create .venv or set PYTHON to a virtual environment interpreter before running make install."); print(sys.prefix)'); \
 	uv_version=$$("$(PYTHON)" -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "uv"))'); \
 	"$(PYTHON)" -m pip --require-virtualenv install --no-deps "uv==$$uv_version"; \
-	UV_PROJECT_ENVIRONMENT="$$venv" "$(PYTHON)" -m uv sync --locked --extra dev --no-active --no-python-downloads --python "$(PYTHON)"
+	UV_PROJECT_ENVIRONMENT="$$venv" "$(PYTHON)" -m uv sync --locked --extra dev --group gateway --no-active --no-python-downloads --python "$(PYTHON)"
 
 lock:
 	$(PYTHON) -m uv lock
 
 lock-check:
 	$(PYTHON) -m uv lock --check
+
+.PHONY: gateway-image-check
+gateway-image-check:
+	docker build --file gateway.Dockerfile --tag deploydesk-gateway:local .
+	@set -eu; \
+	status=0; \
+	output=$$(docker run --rm --network none deploydesk-gateway:local 2>&1) || status=$$?; \
+	printf '%s\n' "$$output"; \
+	test "$$status" -ne 0; \
+	case "$$output" in *'Missing or invalid gateway setting GATEWAY_MONTHLY_CEILING_USD'*) ;; *) exit 1 ;; esac
 
 test-pgvector: export DATABASE_URL := $(PGVECTOR_DATABASE_URL)
 index-parity: export DATABASE_URL := $(PGVECTOR_CONTAINER_DATABASE_URL)
@@ -253,7 +263,7 @@ check: TEST_COMMAND = @set -eu; \
 	trap 'rm -rf "$$coverage_dir"' EXIT; \
 	COVERAGE_FILE="$$coverage_dir/.coverage"; export COVERAGE_FILE; \
 	$(PYTHON) -m coverage run --source=src,prompt_loop -m pytest -q; \
-	$(PYTHON) -m coverage report --include='src/deploydesk/*,prompt_loop/*' --omit='prompt_loop/tests/*' --fail-under=98.50 --precision=2
+	$(PYTHON) -m coverage report --include='src/deploydesk/*,src/deploydesk_gateway/*,prompt_loop/*' --omit='prompt_loop/tests/*' --fail-under=98.50 --precision=2
 
 check: lock-check lint typecheck test diagrams demo-site-check
 

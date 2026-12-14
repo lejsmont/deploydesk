@@ -1339,7 +1339,7 @@ make lint
 make lock-check
 # Check the types, with mypy
 make typecheck
-# Run the tests of DeployDesk and the prompt loop, including the browser tests
+# Run the tests of DeployDesk, live mode's gateway and the prompt loop, including the browser tests
 make test
 # Check the Mermaid diagrams in Markdown and .mmd files, new ones included
 make diagrams
@@ -1462,6 +1462,53 @@ under `docs/`. When a figure appears a different number of times in a file, its 
 are blank. So someone checks each of them again. Fill each blank row with `Source: <file>` or
 `Decision: <reason>`. Then copy the draft over `dev/review_tools/figures.tsv`.
 `python3 -m dev.review_tools.figures --check` checks the figure list on its own.
+
+### 1d. Live mode's gateway
+
+Live mode's gateway is the service that the demo site's live mode calls. It checks each access code
+and reserves each run's cost before it calls DeployDesk.
+[ADR-0069](adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md) says
+why. `make check` runs its tests, with its store in memory and a stand-in for DeployDesk's live
+service. They need no Google Cloud project.
+
+To check the gateway's container image too, start Docker, then run:
+
+```bash
+# Build the gateway's image, and check that it stops at start when a setting is missing
+make gateway-image-check
+```
+
+It passes when the gateway stops and names `GATEWAY_MONTHLY_CEILING_USD`, the first setting it
+reads. It pushes nothing.
+
+The gateway reads its settings only from its own environment, never from `.env`. Each one is
+required, and none has a default in the code. A missing, blank or invalid one stops the gateway
+when it starts, with an error that names it. `.env.example` holds the suggested values:
+
+- `GATEWAY_MONTHLY_CEILING_USD`: `8.00`
+- `GATEWAY_RUNS_PER_CODE`: `5`, within `GATEWAY_RUN_WINDOW_SECONDS`: `600`
+- `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS`: `5`, within `GATEWAY_FAILED_ATTEMPT_WINDOW_SECONDS`:
+  `900`
+- `GATEWAY_BLOCK_SECONDS`: `3600`
+- `GATEWAY_WARNING_FAILED_ATTEMPTS`: `50`, within `GATEWAY_WARNING_WINDOW_SECONDS`: `900`
+- `GATEWAY_RESERVED_INPUT_TOKENS_PER_CALL`: `10000`
+- `QUESTION_MAX_CHARS`: `500`, the same limit that DeployDesk uses
+- `GATEWAY_REFRESH_SECONDS`: `5`
+- `GATEWAY_TIMEOUT_SECONDS`: `180`
+- `GATEWAY_ANSWER_MODEL_INPUT_PRICE_USD`: `2.00`, and `GATEWAY_ANSWER_MODEL_OUTPUT_PRICE_USD`:
+  `10.00`
+- `GATEWAY_ANSWER_REVIEW_MODEL_INPUT_PRICE_USD`: `4.00`, and
+  `GATEWAY_ANSWER_REVIEW_MODEL_OUTPUT_PRICE_USD`: `20.00`
+- `GATEWAY_PRICES_DATE`: the date you checked the four prices, as `YYYY-MM-DD`
+- `GATEWAY_ALLOWED_ORIGIN`: `https://deploydesk.dev`
+- `GATEWAY_STORE`: `firestore`
+- `GATEWAY_IDENTITY_TOKEN`: `on`
+- `GATEWAY_WORKER_SECRET` and `GATEWAY_ADDRESS_HASH_SECRET`: no suggested value. Make up two
+  different secrets, each at least 32 characters long.
+- `GATEWAY_LIVE_SERVICE_URL` and `GATEWAY_LIVE_SERVICE_API_KEY`: no suggested value. They are the
+  live service's address and its `API_KEY`.
+
+[The reference](reference.md#live-modes-gateway) says what each one does.
 
 ---
 

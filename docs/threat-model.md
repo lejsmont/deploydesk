@@ -123,7 +123,7 @@ that each link supports its claim.
 | `LLM07:2025 System Prompt Leakage` | A caller may try to obtain the prompt | The [prompt renderer](../src/deploydesk/prompting.py) has no field for a key | **N/A for a confidential prompt** |
 | `LLM08:2025 Vector and Embedding Weaknesses` | Search decides what the answer model sees | [Known search models](../src/deploydesk/embeddings.py); checked load records | **N/A for separating customers** |
 | `LLM09:2025 Misinformation` | Policy claims that chunks don't support | [Citation checks](../src/deploydesk/answer.py); the judge model afterwards | The judge model's check is offline |
-| `LLM10:2025 Unbounded Consumption` | Requests use capacity and money | The [API key and budget](../src/deploydesk/auth.py); limits for each question, and on a streamed question's length | Wrong keys, MCP and `/health` have no budget; `/query` has no length limit |
+| `LLM10:2025 Unbounded Consumption` | Requests use capacity and money | The [API key and budget](../src/deploydesk/auth.py); limits for each question, and on a streamed question's length; the [gateway's reservation](../src/deploydesk_gateway/store.py) for each live run | Wrong keys, MCP and `/health` have no budget; `/query` has no length limit |
 
 ### `LLM01:2025 Prompt Injection`
 
@@ -214,6 +214,11 @@ Controls:
   for a request from MCP. Each later event keeps the name that the billing specialist gave, and
   the result: [`audit.py`](../src/deploydesk/audit.py),
   [`test_approve_treats_injected_request_text_as_fixture_data_not_a_second_action`](../tests/test_proposals.py).
+- **The gateway's log holds no request text.** Live mode's gateway writes one line for each
+  request, with its outcome, the access code's id, the reservation and the cost. The visitor's
+  address appears only as a hash keyed with a secret of the gateway's. No line holds an access
+  code, a question, an answer or a secret:
+  [`test_gateway_logs_keep_request_contents_out`](../tests/gateway/test_app.py).
 
 What stays open:
 
@@ -523,6 +528,17 @@ Controls:
   [`test_graph_deadline_stops_before_call_through_terminal_abstain`](../tests/test_request_calls.py).
   If an answer-review call doesn't fit, the checked draft goes out without review:
   [`test_reviewer_deadline_skip_is_counted_separately_from_reviewer_failure`](../tests/test_answer_review.py).
+- **A reservation before each live run.** Before live mode's gateway calls the live service, it
+  reserves the most the run can cost, in one Firestore transaction. The reservation comes from the
+  access code's allowance and from the month's total, which may not pass
+  `GATEWAY_MONTHLY_CEILING_USD`. When 20 runs start together
+  with room for 3, exactly 3 run:
+  [`test_twenty_overlapping_runs_admit_three`](../tests/gateway/test_app.py). A run whose cost
+  the gateway can't measure keeps its whole reservation:
+  [`test_unmeasurable_stream_keeps_the_whole_reservation`](../tests/gateway/test_relay.py).
+- **Wrong access codes block an address.** After `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS` failed
+  attempts in its window, the gateway refuses that address for `GATEWAY_BLOCK_SECONDS`, before it
+  reads a code: [`test_block_starts_once_and_refuses_without_reading`](../tests/gateway/test_limits.py).
 
 What stays open:
 
@@ -536,6 +552,10 @@ What stays open:
 - The budget lives in one process. The documented deployment runs one instance,
   `--max-instances 1`, which the application doesn't enforce. Before raising it, keep the request
   count in storage that every instance shares.
+- A live run that costs more than its reservation can take the month's total past the ceiling.
+  The gateway logs `gateway_cost_over_reservation` when that happens.
+- The gateway counts each access code's runs in its own memory too, so it must also run as one
+  instance.
 
 ## The prompt loop's review server
 

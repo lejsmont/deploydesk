@@ -34,3 +34,26 @@ def failed_ticket_save_message(monkeypatch: pytest.MonkeyPatch) -> str:
         "The ticket request couldn't be saved, and no account change was made. "
         "Raise a technical support ticket that says DeployDesk can't save ticket requests."
     )
+
+
+@pytest.fixture
+def gateway_env() -> dict[str, str]:
+    """Read the gateway's suggested settings from `.env.example`, and fill its four blank ones for tests."""
+
+    from pathlib import Path
+
+    example = Path(__file__).resolve().parents[1] / ".env.example"
+    values = dict(
+        line.split("=", 1) for line in example.read_text().splitlines()
+        if line.startswith(("GATEWAY_", "QUESTION_MAX_CHARS="))
+    )
+    assert {name for name, value in values.items() if not value} == {
+        "GATEWAY_WORKER_SECRET", "GATEWAY_ADDRESS_HASH_SECRET", "GATEWAY_LIVE_SERVICE_URL",
+        "GATEWAY_LIVE_SERVICE_API_KEY",
+    }
+    return values | {
+        "GATEWAY_WORKER_SECRET": "worker-only-test-value-" * 2,
+        "GATEWAY_ADDRESS_HASH_SECRET": "address-test-value-" * 2,
+        "GATEWAY_LIVE_SERVICE_URL": "http://upstream.test",
+        "GATEWAY_LIVE_SERVICE_API_KEY": "upstream-only-test-value",
+    }

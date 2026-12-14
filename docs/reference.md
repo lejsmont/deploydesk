@@ -42,6 +42,8 @@ Not every command reads `.env`, so check where yours gets its settings:
   server again.
 - **The Docker container** gets the file through `docker run --env-file .env`, and doesn't read it
   itself.
+- **Live mode's gateway** reads only its own environment, never `.env`. See
+  [its settings](#live-modes-gateway).
 
 A few more rules:
 
@@ -147,7 +149,7 @@ site's page "Limits and cost" shows the defaults, never your own settings.
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | `60` | The length of that window, in seconds. |
 | `RETRIEVE_K` | optional | `8` | The most chunks the web service gives the answer model for each question. Changing it can change the evidence, and so the answers. It must be a positive whole number. Otherwise `POST /query` answers 503. Only the web service reads it: `python3 -m src.cli` uses `--k`, which must be positive too, and scoring runs and `make loop-answer` always use `8`. |
 | `TICKET_REQUEST_STORE` | optional | `postgres` | Where the web service keeps ticket requests. `postgres` saves each one, with its history, in the database that `DATABASE_URL` names. `none` keeps no ticket request, for the live service: the step events show it, and the reply says it isn't kept and gives no id. With `none`, the `/proposals/` routes answer HTTP 404 with the reason `ticket_requests_not_kept`. Another value makes `/query`, `/query/stream` and the `/proposals/` routes answer 503. The terminal program, MCP, the recording command and scoring runs don't read it. |
-| `QUESTION_MAX_CHARS` | optional | `500` | The longest question that `POST /query/stream` accepts. It counts Unicode code points in the question as sent, so spaces count. A longer question gets HTTP 422 with the reason `question_too_long`, before any model call. It must be a positive whole number. Otherwise `POST /query/stream` answers 503. `POST /query` has no such limit. |
+| `QUESTION_MAX_CHARS` | optional | `500` | The longest question that `POST /query/stream` accepts. It counts Unicode code points in the question as sent, so spaces count. A longer question gets HTTP 422 with the reason `question_too_long`, before any model call. It must be a positive whole number. Otherwise `POST /query/stream` answers 503. `POST /query` has no such limit. Live mode's gateway reads the same setting, and there it is required. |
 | `LOG_ANSWER_TEXT` | optional | `false` | Only `true` adds text to each HTTP request log line: `question_text`, `answer_text`, and the answer's `citations`. The `passages` field gets the text of each chunk DeployDesk gave the answer model. It also adds `tool_evidence`: each look-up's argument values, and the matching account record, read again when the request ends. Capital letters and spaces around `true` don't matter. `make loop-read-logs` needs it on. Keep it off for real customer data. |
 | `PORT` | optional | `8080` | The port that the container's web server listens on. The local `uvicorn src.app:app` command uses port 8000 instead. |
 
@@ -247,6 +249,40 @@ to fill in each value.
 | `DEMO_WORKERS_DEV_URL` | only for `make demo-hosting-check OPEN=1` | none | The Worker's other address, which must not serve the site: `https://<worker>.<account>.workers.dev`, with nothing after it. `<worker>` is the `name` in `dev/demo-design/hosting/wrangler.json`, and `<account>` is the name before `.workers.dev` in the account's subdomain. Before any request, the check stops if the address has another form. |
 | `CF_ACCESS_CLIENT_ID` | for `make demo-hosting-check` without `OPEN=1` | none | The Client ID of the Access service token that lets the check past the login. |
 | `CF_ACCESS_CLIENT_SECRET` | for `make demo-hosting-check` without `OPEN=1` | none | That service token's Client Secret. The check sends it to curl on its standard input, and never prints it. |
+
+### Live mode's gateway
+
+The gateway reads these from its own environment, never from `.env`. Each one is required: a
+missing, blank or invalid one stops the gateway when it starts, with an error that names it. None
+has a default in the code, so each row gives the value that `.env.example` suggests. Every number
+must be above zero. Counts and token numbers are whole numbers.
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `GATEWAY_MONTHLY_CEILING_USD` | yes | none | The most live mode may spend in one calendar month, in UTC, in dollars, to at most 6 decimal places. A run starts only when its reservation still fits under it. Otherwise it gets HTTP 503 with the reason `monthly_limit_reached`. Suggested: `8.00`. |
+| `GATEWAY_RUNS_PER_CODE` | yes | none | How many runs one access code may start within `GATEWAY_RUN_WINDOW_SECONDS`. One more gets HTTP 429 with the reason `too_many_runs`. Suggested: `5`. |
+| `GATEWAY_RUN_WINDOW_SECONDS` | yes | none | The window for each access code's runs, in seconds. Suggested: `600`. |
+| `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS` | yes | none | How many failed attempts from one address, within `GATEWAY_FAILED_ATTEMPT_WINDOW_SECONDS`, block it. A failed attempt is a refused access code, or a body the gateway can't read. An IPv6 address counts by its first 64 bits. Suggested: `5`. |
+| `GATEWAY_FAILED_ATTEMPT_WINDOW_SECONDS` | yes | none | The window for one address's failed attempts, in seconds. Suggested: `900`. |
+| `GATEWAY_BLOCK_SECONDS` | yes | none | How long a block lasts, in seconds. A blocked address gets HTTP 429 with the reason `too_many_attempts`, before the gateway reads its access code. Suggested: `3600`. |
+| `GATEWAY_WARNING_FAILED_ATTEMPTS` | yes | none | How many failed attempts from all addresses, within `GATEWAY_WARNING_WINDOW_SECONDS`, write the warning `gateway_failed_attempts_warning` to the log, once for each window. The warning blocks no one. Suggested: `50`. |
+| `GATEWAY_WARNING_WINDOW_SECONDS` | yes | none | The warning's window, in seconds. Suggested: `900`. |
+| `GATEWAY_RESERVED_INPUT_TOKENS_PER_CALL` | yes | none | The input tokens that a run's reservation counts for each model call. [ADR-0069](adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md) works out what a run reserves with the suggested values. Suggested: `10000`. |
+| `QUESTION_MAX_CHARS` | yes, for the gateway | none in the gateway | The longest question the gateway accepts, counted as `POST /query/stream` counts it. A longer one gets HTTP 422 with the reason `question_too_long`. DeployDesk reads the same setting, with its own default. Suggested: `500`. |
+| `GATEWAY_REFRESH_SECONDS` | yes | none | How old the gateway's copy of the access codes, the switch or the blocks may get before a request reads it again from Firestore. A revoked access code works for up to this long. Suggested: `5`. |
+| `GATEWAY_TIMEOUT_SECONDS` | yes | none | The most one run may take, from the call to the live service to the gateway's last line. Keep it longer than the live service's `REQUEST_DEADLINE_SECONDS`. Suggested: `180`. |
+| `GATEWAY_ANSWER_MODEL_INPUT_PRICE_USD` | yes | none | The answer model's price for a million input tokens. Suggested: `2.00`, for `claude-sonnet-5-5`. |
+| `GATEWAY_ANSWER_MODEL_OUTPUT_PRICE_USD` | yes | none | The answer model's price for a million output tokens. Suggested: `10.00`. |
+| `GATEWAY_ANSWER_REVIEW_MODEL_INPUT_PRICE_USD` | yes | none | The answer-review model's price for a million input tokens. The gateway uses it for the step `review`. Suggested: `4.00`, for `claude-opus-5-5`. |
+| `GATEWAY_ANSWER_REVIEW_MODEL_OUTPUT_PRICE_USD` | yes | none | The answer-review model's price for a million output tokens. Suggested: `20.00`. |
+| `GATEWAY_PRICES_DATE` | yes | none | The date you typed the prices, as `YYYY-MM-DD`. The gateway's last line and its log lines carry it. `.env.example` holds the date of its suggested prices. |
+| `GATEWAY_ALLOWED_ORIGIN` | yes | none | The one origin a browser's request may come from. A request from another origin gets HTTP 403 with the reason `origin_not_allowed`. A request with no origin, such as one from a command, goes on to the other checks. It must use `https`, except `http://localhost` and `http://127.0.0.1`, with or without a port. Suggested: `https://deploydesk.dev`. |
+| `GATEWAY_STORE` | yes | none | `firestore` keeps the access codes, the spending, the switch and the blocks in the default Firestore database of the Google Cloud project. `memory` keeps them in the gateway's memory until it stops, for tests and your computer. Suggested: `firestore`. |
+| `GATEWAY_IDENTITY_TOKEN` | yes | none | `on` sends a Google identity token for `GATEWAY_LIVE_SERVICE_URL` with each call, as a private Cloud Run service needs. `off` sends none, for a live service on your computer. Suggested: `on`. |
+| `GATEWAY_WORKER_SECRET` | yes | none | The value of the `X-Gateway-Secret` header that the site's Worker sends, at least 32 characters. A request without it gets HTTP 403 with the reason `forbidden`, before any other check. |
+| `GATEWAY_ADDRESS_HASH_SECRET` | yes | none | The key for the hash of a visitor's address, which the blocks and the log lines hold instead of the address. At least 32 characters, and different from the Worker's secret. A new key makes every saved block miss its address. |
+| `GATEWAY_LIVE_SERVICE_URL` | yes | none | The live service's address, `http` or `https`, with no query. The gateway calls `POST /query/stream` under it. |
+| `GATEWAY_LIVE_SERVICE_API_KEY` | yes | none | The live service's `API_KEY`, which the gateway sends as `X-API-Key`. |
 
 ### Parked self-improvement loop
 
@@ -782,13 +818,14 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 
 | Command | What it does | Costs money? |
 | --- | --- | --- |
-| `make install` | Installs DeployDesk and its development tools, at the versions in `uv.lock`, into the virtual environment of the `Makefile`'s Python. Stops when `uv.lock` doesn't match `pyproject.toml`, or when that Python isn't in a virtual environment. CI and the Docker image install from the same file. | no |
-| `make check` | The standard check: the lock-file check, lint, type checks, the tests, the diagrams and the demo site's browser checks, in that order. The tests cover DeployDesk and the prompt loop, including the figure list and the links. They must run enough of that code to pass the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. CI runs it on every push and pull request. | no |
-| `make test` | Runs the tests of DeployDesk and the prompt loop, without the coverage floor. | no |
+| `make install` | Installs DeployDesk, the libraries of live mode's gateway and the development tools, at the versions in `uv.lock`, into the virtual environment of the `Makefile`'s Python. Stops when `uv.lock` doesn't match `pyproject.toml`, or when that Python isn't in a virtual environment. CI and the Docker image install from the same file. | no |
+| `make check` | The standard check: the lock-file check, lint, type checks, the tests, the diagrams and the demo site's browser checks, in that order. The tests cover DeployDesk, live mode's gateway and the prompt loop, including the figure list and the links. They must run enough of that code to pass the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. CI runs it on every push and pull request. | no |
+| `make test` | Runs the tests of DeployDesk, live mode's gateway and the prompt loop, without the coverage floor. | no |
 | `make lint` | Checks the code style, with ruff. | no |
 | `make typecheck` | Checks the types in `src/`, `prompt_loop/` and the review tools, with mypy. | no |
 | `make lock-check` | Fails when `uv.lock` no longer matches `pyproject.toml`. | no |
 | `make lock` | Refreshes `uv.lock`, the Python dependency lock file, after a dependency change. Then `make install` installs the versions it names. | no |
+| `make gateway-image-check` | Builds the gateway's image from `gateway.Dockerfile`, then starts it once with no settings and no network. It passes when the gateway stops at start and names `GATEWAY_MONTHLY_CEILING_USD`, the first setting it reads. It needs Docker, and pushes nothing. | no |
 | `make diagrams` | Checks the Mermaid diagrams in `README.md`, the Markdown files under `docs/`, and `.mmd` files, including new files that Git doesn't track yet. It skips the files that `.gitignore` names. It needs the diagram checker's libraries, from `npm ci --prefix dev/skills/mermaid-c4`. | no |
 | `make demo-layout-check` | Opens each wireframe of the demo site, in `dev/demo-design/wireframes/`, at 320, 768 and 1440 pixels wide. Fails when a page scrolls sideways at any of them. It needs the diagram checker's libraries, from `npm ci --prefix dev/skills/mermaid-c4`. `make check` doesn't run it. | no |
 | `make demo-site-check` | Opens every page under `site/` in Chrome, at 320, 768 and 1440 pixels wide, in light and dark mode. A page fails on sideways scrolling, a keyboard stop with no focus ring, or motion when the visitor's computer asks for less. It fails on a fault that axe-core's accessibility checks find, a console error, a failed request, or a file the content security policy blocks. It fails on a layout shift while a recording plays, apart from the parts below the answer, when it shows. The home page also fails when its download is over 150 kB with Brotli. In Chrome's phone view, 320 and 375 pixels wide, the menu may take at most two rows. Then the command compares what each page shows with the recordings and the data files, and tries its controls and links. [Test option 1](running.md#test-option-1--the-standard-check) gives the order, and what it checks on "How DeployDesk is built". [Test option 19](running.md#test-option-19--play-the-demo-sites-home-page-and-measure-it) covers the home page. [Test option 20](running.md#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records) covers Policies and Account records. [Test option 21](running.md#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) covers the deep dive "Search the policies", and [test option 22](running.md#test-option-22--check-three-more-deep-dives-against-their-recordings), [test option 23](running.md#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings) and [test option 24](running.md#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings) cover nine more. [Test option 25](running.md#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file) covers the prompt loop's page. [Test option 26](running.md#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports) covers "How DeployDesk is tested", and [test option 27](running.md#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings) covers "Limits and cost". Before the command opens the pages, each check must fail on a page, a list or data made to fail it. It needs the diagram checker's libraries, and axe-core from `npm ci --prefix dev/demo-site/checks`. `make check` runs it. | no |

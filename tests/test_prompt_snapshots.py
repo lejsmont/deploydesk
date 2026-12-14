@@ -90,6 +90,10 @@ def _model_call_sites(root: Path = ROOT) -> Counter[tuple[str, str, str]]:
 
     sites: Counter[tuple[str, str, str]] = Counter()
     for path, tree in _production_sources(root):
+        # why: The gateway's .stream() calls read HTTP and Firestore, not a model.
+        # test_provider_sdks_are_imported_only_by_the_model_adapter checks that it imports none.
+        if path.is_relative_to(Path("src/deploydesk_gateway")):
+            continue
         parents = {
             child: parent
             for parent in ast.walk(tree)
@@ -158,14 +162,15 @@ def test_new_model_call_is_found_by_inventory_scan(tmp_path: Path, package: str)
     })
 
 
-def test_provider_sdks_are_imported_only_by_the_model_adapter(tmp_path: Path) -> None:
+@pytest.mark.parametrize("module_path", ["src/example.py", "src/deploydesk_gateway/example.py"])
+def test_provider_sdks_are_imported_only_by_the_model_adapter(tmp_path: Path, module_path: str) -> None:
     """Keep new SDK call paths in the one module covered by the call inventory."""
 
     assert _provider_importers() == {"src/deploydesk/llm.py"}
-    module = tmp_path / "src" / "example.py"
-    module.parent.mkdir()
+    module = tmp_path / module_path
+    module.parent.mkdir(parents=True)
     module.write_text("from openai import OpenAI\n", encoding="utf-8")
-    assert _provider_importers(tmp_path) == {"src/example.py"}
+    assert _provider_importers(tmp_path) == {module_path}
 
 
 def _assert_saved_prompts_match(actual: str) -> None:
