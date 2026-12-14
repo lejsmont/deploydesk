@@ -17,4 +17,6 @@
 4. Same result every run — stub/mock LLM and network calls.
 
 ## Stack
-pytest; tests in `tests/` mirroring `src/`.
+pytest; tests in `tests/` mirroring `src/`. A fixture that two test modules use lives in
+`tests/conftest.py`. A helper function or class that two test modules use lives in a module of its
+own under `tests/`, as `tests/documentation_text.py` does.
