@@ -178,6 +178,18 @@ def test_http_default_proposal_dependencies_defer_database_access() -> None:
     assert isinstance(app_module.get_governance_store(), PostgresProposalStore)
 
 
+@pytest.mark.parametrize("setting", [None, "postgres"])
+def test_http_proposal_store_uses_postgres_when_selected(
+    setting: str | None, monkeypatch: pytest.MonkeyPatch, no_ticket_database: Mock,
+) -> None:
+    """Use the database store by default or on request, and defer database access."""
+
+    if setting is not None:
+        monkeypatch.setenv("TICKET_REQUEST_STORE", setting)
+    assert isinstance(app_module.get_proposal_store(), PostgresProposalStore)
+    no_ticket_database.assert_not_called()
+
+
 @pytest.mark.parametrize("action", ["reject", "read"])
 def test_http_unknown_proposal_returns_404(action: str) -> None:
     """Return the public not-found message for rejection and history reads."""
@@ -275,6 +287,8 @@ def test_http_startup_loads_env_before_first_health_request(
 
 class InMemoryProposalStore:
     """Proposal-store test double that retains proposals and audit events for assertions."""
+
+    keeps_proposals = True
 
     def __init__(self) -> None:
         """Initialize empty persistent-recording collections."""
@@ -937,6 +951,41 @@ def test_post_query_returns_unavailable_when_proposal_persistence_fails(
         if record.name == "deploydesk.app" and record.message == "http_query_unavailable"
     ]
     build_llm_client.assert_not_called()
+
+
+@pytest.mark.parametrize(("method", "suffix"), [("POST", "/approve"), ("POST", "/reject"), ("GET", "")])
+@pytest.mark.parametrize(("setting", "status", "detail", "event", "level", "reason"), [
+    ("none", 404, {"reason": "ticket_requests_not_kept"}, "http_proposal_refused", logging.INFO,
+     "ticket_requests_not_kept"),
+    ("mongo", 503, "TICKET_REQUEST_STORE must be one of: postgres, none", "http_proposal_unavailable",
+     logging.WARNING, "invalid_ticket_request_store"),
+])
+def test_proposal_routes_refuse_before_building_store(
+    method: str, suffix: str, setting: str, status: int, detail: object,
+    event: str, level: int, reason: str, monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture, no_ticket_database: Mock,
+) -> None:
+    """Check the key first, then refuse access before the database store is built."""
+
+    monkeypatch.setenv("TICKET_REQUEST_STORE", setting)
+    governance_store = Mock(side_effect=AssertionError("Unexpected governance store construction"))
+    # why: FastAPI reads the dependency's signature. The mock itself would add query parameters.
+    monkeypatch.setitem(app.dependency_overrides, app_module.get_governance_store, lambda: governance_store())
+    caplog.set_level(logging.INFO, logger="deploydesk.app")
+    client = TestClient(app)
+    path = f"/proposals/{uuid4()}{suffix}"
+    body = {"actor": "billing-test"} if method == "POST" else None
+
+    unauthenticated = client.request(method, path, json=body)
+    response = client.request(method, path, json=body, headers=API_KEY_HEADERS)
+
+    assert unauthenticated.status_code == 401
+    assert response.status_code == status
+    assert response.json() == {"detail": detail}
+    (record,) = [row for row in caplog.records if row.name == "deploydesk.app" and row.message == event]
+    assert (record.levelno, record.reason) == (level, reason)
+    governance_store.assert_not_called()
+    no_ticket_database.assert_not_called()
 
 
 @pytest.mark.parametrize("operation", ["approve", "reject", "read"])

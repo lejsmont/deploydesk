@@ -185,6 +185,15 @@ INVALID_SHAPE_REASON = "The response does not match the required shape: "
 INVALID_JSON_REASON = "The response is not valid JSON."
 DECLINE_REPLY = "I can't answer this question. {reason} A billing specialist must answer it."
 CODE_HANDOFF_REPLY = "DeployDesk won't run this request. A billing specialist must answer it."
+SAVED_TICKET_REQUEST_REPLY = (
+    "DeployDesk created a pending proposal for a human billing specialist. "
+    "No account change has been made."
+)
+RUN_ONLY_TICKET_REQUEST_REPLY = (
+    "DeployDesk wrote a ticket request for a billing specialist. "
+    "This service keeps no ticket requests, because it is for demonstration only. "
+    "No account change has been made."
+)
 DECLINE_REASONS = {
     "blank_question": "The question is blank.",
     "empty_search": "The policy search found nothing for it.",
@@ -291,8 +300,8 @@ def answer_with_trace(
             the settings once for the question.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
-        proposal_store: Where a pending proposal is saved when the question asks to
-            change an account.
+        proposal_store: Builds the ticket request when the question asks to change an
+            account. By default, PostgreSQL keeps the ticket request for approval.
         reviewer_client: Optional client for the answer-review model. When omitted, the graph
             builds one from ``REVIEWER_MODEL`` after a checked draft reaches answer review.
         skip_answer_review: When true, the checked draft goes out without answer review. The
@@ -818,8 +827,8 @@ def _run_answer_graph(
         limits: Look-ups and revisions per question and repairs per draft.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
-        proposal_store: Where a pending proposal is saved. The default opens
-            PostgreSQL only when a question asks to change an account.
+        proposal_store: Builds ticket requests and says whether they are kept. The default
+            opens PostgreSQL only when a question asks to change an account.
         reviewer_client: The answer-review model's client, if the caller built one.
         skip_answer_review: Whether the checked draft goes out without answer review.
         events: The event clock and listener for this question, if supplied.
@@ -934,8 +943,9 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
         logger.info("answer_escalated", extra={"reason": escalation_reason})
         return _complete_answer(state, _escalation_answer(CODE_HANDOFF_REPLY), [], escalation_reason)
     write_call = select_write_tool_call(question)
+    store = state["proposal_store"]
     try:
-        proposal = state["proposal_store"].create_pending(
+        proposal = store.create_pending(
             action=write_call.name,
             args=write_call.args,
             rationale=WRITE_PROPOSAL_RATIONALE,
@@ -943,22 +953,18 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
     except ProposalPersistenceError:
         logger.info("proposal_persistence_failed", extra={"reason": "database_error"})
         raise
-    logger.info(
-        "answer_escalated",
-        extra={"reason": "state_changing_request", "proposal_id": str(proposal.id)},
-    )
+    # why: A billing specialist can only use the id if the store keeps the ticket request.
+    log_fields = {"reason": "state_changing_request"}
+    if store.keeps_proposals:
+        log_fields["proposal_id"] = str(proposal.id)
+        answer = _escalation_answer(SAVED_TICKET_REQUEST_REPLY, proposal_id=proposal.id)
+    else:
+        answer = _escalation_answer(RUN_ONLY_TICKET_REQUEST_REPLY)
+    logger.info("answer_escalated", extra=log_fields)
     events = state.get("step_events")
     if events is not None:
         events.result.ticket_request = TicketRequestContent(action=proposal.action, details=proposal.args)
-    return _complete_answer(
-        state,
-        _escalation_answer(
-            "DeployDesk created a pending proposal for a human billing specialist. "
-            "No account change has been made.",
-            proposal_id=proposal.id,
-        ),
-        [], escalation_reason,
-    )
+    return _complete_answer(state, answer, [], escalation_reason)
 
 
 def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "abstain", "end"]:

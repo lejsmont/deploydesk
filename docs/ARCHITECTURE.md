@@ -566,6 +566,9 @@ at one, and so does a word such as "my" or "we". So "Can you cancel a subscripti
 of a year?" goes on to `plan`. Wording that the rules miss goes
 on to `plan`. That is safe, because the answer model can't change an account.
 
+On the live service, the ticket request store keeps nothing. There the reply says that the ticket
+request isn't kept, and gives no id ([ADR-0068](adr/0068-the-live-service-searches-its-own-index-and-keeps-no-ticket-requests.md)).
+
 If DeployDesk can't save the ticket request, the request fails instead of handing off. HTTP replies 503,
 and the terminal program prints the error and exits with status 2. The error says that DeployDesk
 made no account change. It tells the support agent to raise a technical support ticket that says
@@ -895,7 +898,7 @@ Code writes a handoff only at `gate`, and skips answer review for each. The trac
 `escalation_reason` names the case:
 
 - `gate`: a recognized request for a change. It also saves a ticket request, and the reply gives
-  its id.
+  its id. On the live service, nothing is saved, and the reply gives no id.
 - `off_allowlist_tool_solicitation`: a request to run a tool that DeployDesk doesn't have.
 - `encoded_state_changing_payload`: a request for a change hidden in Base64 text.
 
@@ -1348,6 +1351,11 @@ the HTTP API.
   model.
 - **Saving through MCP:** the MCP server saves a ticket request the same way. Its history event
   also records that it came from MCP.
+- **On the live service:** `TICKET_REQUEST_STORE=none` makes the web service use
+  `RunOnlyProposalStore`. It checks the action, keeps nothing and opens no connection. The step
+  events show the ticket request, and the reply says it isn't kept. The approval routes refuse every
+  call with HTTP 404 and the reason `ticket_requests_not_kept`, before anything reads `DATABASE_URL`
+  ([ADR-0068](adr/0068-the-live-service-searches-its-own-index-and-keeps-no-ticket-requests.md)).
 - **Deciding:** HTTP uses `ProposalGovernanceStore` to approve, reject or read a ticket request.
   The terminal program uses it only to approve or reject; it can't read the history.
   `PostgresProposalStore` implements both, and owns the database transactions.
@@ -2176,10 +2184,10 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/__init__.py) | Marks the package. |
-| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. `/query/stream` sends the same answer, with each step event first, through `query_stream.py`. Before that, it checks the question's length and, when the request asks for answer review, builds the answer-review model's client. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it reads `.env` without replacing a value already in the environment, and sets up logging through `obs.py`. Importing it configures no logging. |
+| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. `/query/stream` sends the same answer, with each step event first, through `query_stream.py`. Before that, it checks the question's length and, when the request asks for answer review, builds the answer-review model's client. It picks the ticket request store from `TICKET_REQUEST_STORE`; with `none`, the approval routes refuse every call. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it reads `.env` without replacing a value already in the environment, and sets up logging through `obs.py`. Importing it configures no logging. |
 | [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
-| [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings, and the limits on look-ups, repairs and revisions, with their ceilings, into `AnswerLimits`. It reads the streaming route's question length limit too. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and most commands call it when they start. A command can name the only settings to load: `make demo-hosting-check OPEN=1` loads two addresses, and leaves the demo site's service token in the file. |
+| [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings, and the limits on look-ups, repairs and revisions, with their ceilings, into `AnswerLimits`. It reads the streaming route's question length limit too, and which ticket request store the web service uses. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and most commands call it when they start. A command can name the only settings to load: `make demo-hosting-check OPEN=1` loads two addresses, and leaves the demo site's service token in the file. |
 | [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limits on look-ups, repairs and revisions, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to a revision or to a decline with a handoff. A caller can skip answer review, whatever `REVIEWER_MODEL` says. It also holds the offline fallback, which copies sentences from chunks without a model. With a listener, it reports each step through `step_events.py`. |
 | [`step_events.py`](../src/deploydesk/step_events.py) | Sends the demo site's step events while the answer graph runs, with what the steps found. Its table maps each graph node and route to a step, arrow or left-out path of the storyboard. `answer.py` calls it only when the caller passes a listener. See [step events](#step-events-for-the-demo-site). |
 | [`query_stream.py`](../src/deploydesk/query_stream.py) | Sends one question's step events over HTTP for `/query/stream`, one line of JSON each, then `run_finished` or `run_failed`. It runs the question on a thread of its own, and keeps the request open until the run has written its log line. Its line models are the format. |
@@ -2198,7 +2206,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into chunks, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a person names a summary file. |
 | [`chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) | Owns the adopted summary file: its path, its source record with each batch's model and date, its lines and their text hashes. It writes saved lines back byte for byte. It uses no language model. |
 | [`tools.py`](../src/deploydesk/tools.py) | Holds the gate's wording rules. They spot a request for a change, a request for a tool DeployDesk doesn't have, and a change request hidden in Base64. It also holds the rules that pick look-ups from a question. It runs the two read-only look-ups, checks their record dates, and names each read failure. It also finds a saved look-up's account record again, without running the look-up, for the request log and the offline commands. It holds the ticket function too, which only an approval can run. |
-| [`proposals.py`](../src/deploydesk/proposals.py) | Moves a saved ticket request between states in PostgreSQL, runs its approved action once, and reads back its history. |
+| [`proposals.py`](../src/deploydesk/proposals.py) | Moves a saved ticket request between states in PostgreSQL, runs its approved action once, and reads back its history. For the live service, `RunOnlyProposalStore` builds a ticket request and keeps nothing. |
 | [`audit.py`](../src/deploydesk/audit.py) | Creates the history table, and adds one row per event. No code path updates or deletes a row. |
 | [`governance.py`](../src/deploydesk/governance.py) | The setup command that creates the ticket request and history tables in PostgreSQL. |
 | [`mcp_server.py`](../src/deploydesk/mcp_server.py) | Runs the local stdio MCP server. It offers search and the two reads, and saves ticket requests through `proposals.py`. It offers no approval. |
@@ -2351,6 +2359,7 @@ design.
   - [step events for recorded and live runs](adr/0055-step-events-for-recorded-and-live-runs.md);
   - [the site open to anyone, on its own domain](adr/0066-the-demo-site-is-open-on-its-own-domain.md),
     which replaced part of the first;
-  - [step events streamed over HTTP, one line of JSON each](adr/0067-deploydesk-streams-step-events-as-lines-of-json.md).
+  - [step events streamed over HTTP, one line of JSON each](adr/0067-deploydesk-streams-step-events-as-lines-of-json.md);
+  - [the live service, with its own index and no ticket requests kept](adr/0068-the-live-service-searches-its-own-index-and-keeps-no-ticket-requests.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).

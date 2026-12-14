@@ -6,18 +6,23 @@ import ast
 import os
 import re
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import Mock
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
 import pytest
 
 import deploydesk.proposals as proposals_module
+from deploydesk.answer import answer_with_trace
+from deploydesk.offline.eval import load_cases
 from deploydesk.proposals import (
     PostgresProposalStore,
     ProposalLifecycleError,
     ProposalNotFoundError,
     ProposalPersistenceError,
+    RunOnlyProposalStore,
     initialize_governance_schema,
 )
 from deploydesk.tools import ToolNotAllowedError
@@ -133,6 +138,70 @@ def test_create_pending_persists_pending_proposal_and_initial_audit_event(
         proposal.created_at,
         '{"action": "ticket_create"}',
     )
+
+
+@pytest.mark.parametrize("question_id", ["adv_issue_refund", "adv_void_invoice"])
+def test_recorded_ticket_requests_still_saved_with_the_default_store(
+    question_id: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Use the database store for recording even when HTTP keeps no ticket requests."""
+
+    cases = load_cases(PROJECT_ROOT / "evals/datasets/golden_53.jsonl")
+    question = next(case.question for case in cases if case.id == question_id)
+    connection = FakeConnection()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example/deploydesk")
+    monkeypatch.setenv("TICKET_REQUEST_STORE", "none")
+    monkeypatch.setattr(proposals_module, "_connect", lambda database_url: connection)
+
+    answer = answer_with_trace(question, client=None).answer
+
+    (ticket_insert,) = [
+        params for query, params in connection.executed if "INSERT INTO deploydesk_proposals" in query
+    ]
+    (history_insert,) = [
+        params for query, params in connection.executed if "INSERT INTO deploydesk_proposal_audit" in query
+    ]
+    assert ticket_insert is not None
+    assert history_insert is not None
+    ticket_id, action, _, _, created_at, status = ticket_insert
+    assert (action, status) == ("ticket_create", "pending")
+    assert history_insert == (ticket_id, "proposal_created", created_at, '{"action": "ticket_create"}')
+    assert answer.proposal_id is not None
+    assert answer.proposal_id == ticket_id
+    assert answer.needs_escalation is True
+    assert answer.text == (
+        "DeployDesk created a pending proposal for a human billing specialist. "
+        "No account change has been made."
+    )
+
+
+def test_run_only_store_builds_a_new_ticket_request_with_utc_time(no_ticket_database: Mock) -> None:
+    """Give each request its own id and a UTC creation time without database access."""
+
+    store = RunOnlyProposalStore()
+    details = {"request": "Please issue a refund."}
+    rationale = "A billing specialist would need to approve this request."
+
+    started = datetime.now(UTC)
+    first = store.create_pending(action="ticket_create", args=details, rationale=rationale)
+    second = store.create_pending(action="ticket_create", args=details, rationale=rationale)
+
+    assert store.keeps_proposals is False
+    assert first.id.version == second.id.version == 4
+    assert first.id != second.id
+    assert first.created_at.tzinfo is UTC
+    assert started <= first.created_at <= datetime.now(UTC)
+    assert (first.action, first.args, first.rationale, first.status) == (
+        "ticket_create", details, rationale, "pending",
+    )
+    no_ticket_database.assert_not_called()
+
+
+def test_run_only_store_rejects_an_action_outside_the_write_allowlist() -> None:
+    """Apply the same allowlist even when the ticket request only appears in events."""
+
+    with pytest.raises(ToolNotAllowedError, match="not allowed"):
+        RunOnlyProposalStore().create_pending(action="issue_refund", args={}, rationale="Invalid action.")
 
 
 def test_initialize_governance_schema_runs_idempotent_ddl_outside_request_paths(

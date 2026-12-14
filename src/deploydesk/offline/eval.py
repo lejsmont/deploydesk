@@ -140,6 +140,10 @@ class LiveEvalConfiguration:
 class _EvaluationProposalStore:
     """Stand-in proposal store for offline evals; it never touches a database."""
 
+    # why: This stands in for the database store, so a scoring run's reply matches a service
+    # that keeps ticket requests in PostgreSQL.
+    keeps_proposals = True
+
     def create_pending(
         self,
         *,

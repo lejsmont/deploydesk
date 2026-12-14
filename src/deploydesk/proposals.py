@@ -1,8 +1,8 @@
-"""Saves proposed account changes in PostgreSQL and runs the approved ones.
+"""Build ticket requests, and carry out the ones a billing specialist approves.
 
-A request to change an account is first stored as data that does nothing. An authorized
-operator then approves or rejects it; approval locks the pending row, runs its allowlisted
-fixture action once, and adds a full history that nobody can edit afterwards.
+PostgreSQL saves each ticket request with a history that the application only adds to. Approval
+locks the waiting row, and runs its allowed fixture action once. On the live service,
+``RunOnlyProposalStore`` keeps nothing, and only the run's events show the ticket request.
 """
 
 from __future__ import annotations
@@ -57,7 +57,12 @@ class ProposalConnection(Protocol):
 
 
 class ProposalStore(Protocol):
-    """What the answer graph calls to save a pending account change."""
+    """Build a ticket request for the answer graph, and say whether it can be read later.
+
+    ``keeps_proposals`` is false for a store that saves nothing. The reply then gives no id.
+    """
+
+    keeps_proposals: bool
 
     def create_pending(
         self,
@@ -66,7 +71,7 @@ class ProposalStore(Protocol):
         args: dict[str, str],
         rationale: str,
     ) -> Proposal:
-        """Persist one pending proposal and its first audit record."""
+        """Return a ticket request for an action on the write allowlist."""
 
 
 class ProposalGovernanceStore(Protocol):
@@ -119,8 +124,46 @@ def initialize_governance_schema(
     logger.info("governance_schema_initialized", extra={"operation": "initialize_schema"})
 
 
+class RunOnlyProposalStore:
+    """Build ticket requests for the live service, and keep none of them."""
+
+    keeps_proposals = False
+
+    def create_pending(
+        self,
+        *,
+        action: str,
+        args: dict[str, str],
+        rationale: str,
+    ) -> Proposal:
+        """Build a ticket request without saving it.
+
+        Args:
+            action: Name of the action requested.
+            args: Details to show with the action in the run.
+            rationale: Reason a billing specialist would need to approve the request.
+
+        Returns:
+            Ticket request with a new UUID and the current UTC time.
+
+        Raises:
+            ToolNotAllowedError: If the action is outside the write allowlist.
+        """
+
+        assert_write_tool(action)
+        return Proposal(
+            id=uuid4(),
+            action=action,
+            args=args,
+            rationale=rationale,
+            created_at=datetime.now(UTC),
+        )
+
+
 class PostgresProposalStore:
     """Persist, govern, and execute proposals in a pre-initialized PostgreSQL schema."""
+
+    keeps_proposals = True
 
     def __init__(
         self,

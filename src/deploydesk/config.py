@@ -20,6 +20,7 @@ from typing import Literal, cast
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 CHROMA_TELEMETRY_LOGGER = "chromadb.telemetry.product.posthog"
 VectorStoreName = Literal["chroma", "pgvector"]
+TicketRequestStoreName = Literal["postgres", "none"]
 EmbeddingMode = Literal["hash", "local"]
 DEFAULT_VECTOR_STORE: VectorStoreName = "chroma"
 DEFAULT_EMBEDDING_MODE: EmbeddingMode = "hash"
@@ -331,6 +332,25 @@ def configured_vector_store() -> VectorStoreName:
     if value == "pgvector":
         return "pgvector"
     raise ValueError("VECTOR_STORE must be one of: chroma, pgvector")
+
+
+def configured_ticket_request_store() -> TicketRequestStoreName:
+    """Return which store keeps the web service's ticket requests.
+
+    Returns:
+        ``none`` when ``TICKET_REQUEST_STORE`` says so, ignoring case and surrounding spaces, for
+        the live service. Otherwise ``postgres``, the default.
+
+    Raises:
+        ValueError: If ``TICKET_REQUEST_STORE`` names an unsupported store.
+    """
+
+    value = os.environ.get("TICKET_REQUEST_STORE", "postgres").strip().lower()
+    if value == "postgres":
+        return "postgres"
+    if value == "none":
+        return "none"
+    raise ValueError("TICKET_REQUEST_STORE must be one of: postgres, none")
 
 
 def configured_embedding_mode() -> EmbeddingMode:

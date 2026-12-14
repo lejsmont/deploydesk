@@ -10,6 +10,18 @@ os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 
 @pytest.fixture
+def no_ticket_database(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Leave the database URL unset and fail if a ticket request opens a connection."""
+
+    from deploydesk import proposals
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    connect = Mock(side_effect=AssertionError("Unexpected ticket database connection"))
+    monkeypatch.setattr(proposals, "_connect", connect)
+    return connect
+
+
+@pytest.fixture
 def failed_ticket_save_message(monkeypatch: pytest.MonkeyPatch) -> str:
     """Simulate a PostgreSQL outage and give the expected text for a failed save."""
 

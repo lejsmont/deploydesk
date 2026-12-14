@@ -649,7 +649,7 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
     - [x] `make check` green — exit 0 on 2026-12-14, with statement coverage at 99.36% and 87/87
       diagrams passing, run on `069ae68` plus this task's files only. The working tree's
       uncommitted edit to `site/index.html` from T1 still fails 3 tests in `tests/test_demo_home.py`
-    - [ ] committed
+    - [x] committed — `7833f8a`
 
 - [ ] **T4 — A live ticket request is kept nowhere**
   - Tool: Codex builds; Claude Code reviews and writes the ADR.
@@ -666,13 +666,19 @@ differs from "Agreed at kickoff" above, the agreed choice holds.
     - The ADR records the live service: its own index, no database, ticket requests kept nowhere,
       and why. Its Decision stays within 450 words.
   - Done when (each asserted):
-    - [ ] a test asks the recorded request `adv_issue_refund` with the second store and no
-      `DATABASE_URL`: the events hold the ticket request, and no connection is opened
-    - [ ] a test calls each approval route with the second store, and sees the refusal
-    - [ ] the recordings `adv_issue_refund` and `adv_void_invoice` still save their ticket request
-      with the default store
-    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
-    - [ ] `make check` green
+    - [x] a test asks the recorded request `adv_issue_refund` with the second store and no
+      `DATABASE_URL`: the events hold the ticket request, and no connection is opened —
+      `test_query_stream_ticket_request_kept_nowhere`
+    - [x] a test calls each approval route with the second store, and sees the refusal —
+      `test_proposal_routes_refuse_before_building_store`
+    - [x] the recordings `adv_issue_refund` and `adv_void_invoice` still save their ticket request
+      with the default store — `test_recorded_ticket_requests_still_saved_with_the_default_store`
+    - [x] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place — ADR-0068;
+      90/90 diagrams pass in `make check` on 2026-12-14, and `tests/test_adr_structure.py` passes
+      after the ADR's last wording fixes
+    - [x] `make check` green — exit 0 on 2026-12-14, with statement coverage at 99.36%, run on
+      `9a0e0b7` plus this task's files only. The working tree's uncommitted edits under `site/`
+      still fail 3 tests in `tests/test_demo_home.py`
     - [ ] committed
 
 ### The gateway

@@ -38,6 +38,7 @@ from deploydesk.config import (
     configured_retrieve_k,
     configured_reviewer_llm_settings,
     configured_reviewer_max_critique_chars,
+    configured_ticket_request_store,
     configured_vector_store,
     load_local_env,
     project_root_from,
@@ -451,6 +452,31 @@ def test_configured_vector_store_rejects_unknown_value(monkeypatch: pytest.Monke
 
     with pytest.raises(ValueError, match="VECTOR_STORE"):
         configured_vector_store()
+
+
+def test_configured_ticket_request_store_defaults_to_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep ticket requests in PostgreSQL when the setting is absent."""
+
+    monkeypatch.delenv("TICKET_REQUEST_STORE", raising=False)
+
+    assert configured_ticket_request_store() == "postgres"
+
+
+def test_configured_ticket_request_store_accepts_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Accept the demonstration setting with spaces and mixed case."""
+
+    monkeypatch.setenv("TICKET_REQUEST_STORE", " None ")
+
+    assert configured_ticket_request_store() == "none"
+
+
+def test_configured_ticket_request_store_rejects_unknown_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Name the setting and allowed values when the service cannot select a store."""
+
+    monkeypatch.setenv("TICKET_REQUEST_STORE", "mongo")
+
+    with pytest.raises(ValueError, match=r"TICKET_REQUEST_STORE.*postgres, none"):
+        configured_ticket_request_store()
 
 
 def test_configured_database_url_requires_nonblank_value(monkeypatch: pytest.MonkeyPatch) -> None:

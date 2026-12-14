@@ -4548,3 +4548,16 @@ This fixes the fault the T2 entry above found in the service's log.
   the plain body.
 - **The prompt version changed, but the reference run of 2026-12-12 still holds.** It ran with
   answer review off, so it never used the revision prompt.
+
+## 2026-12-14 — T4: a live ticket request is kept nowhere
+
+- **A log line's reason isn't the trace's.** For a request for a change, the `answer_escalated` log
+  line says `state_changing_request`, while the trace's `escalation_reason` says `gate`. The T4
+  prompt named the first as the trace's. Codex kept `gate`, and asked whether to add a new value.
+  No new value was needed: recordings, the player and the request log line all read `gate`. A
+  prompt that names a field's value copies it from the code or a test, not from a log line.
+- **Each ticket request store says whether it keeps what it builds.** The reply and the id follow
+  `keeps_proposals`, so the graph never asks which setting chose the store. The scoring runs' stand-in
+  store says true, so their replies match a service with a database.
+- **The approval routes refuse in a dependency of their own.** It sits beside the key check, so a
+  test that replaces the database store can't skip the refusal.

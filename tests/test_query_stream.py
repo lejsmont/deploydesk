@@ -415,6 +415,62 @@ def test_query_stream_factory_value_error_returns_503_before_streaming(
     _assert_dependency_failure_log(caplog, "ValueError")
 
 
+def test_query_stream_ticket_request_kept_nowhere(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, no_ticket_database: Mock,
+) -> None:
+    """Show a live ticket request in the stream without opening a database or calling a model."""
+
+    monkeypatch.setenv("TICKET_REQUEST_STORE", "none")
+    monkeypatch.delitem(app.dependency_overrides, app_module.get_proposal_store)
+    model_factory = Mock(side_effect=AssertionError("Unexpected answer model client"))
+    monkeypatch.setitem(app.dependency_overrides, app_module.get_llm_client_factory, lambda: model_factory)
+    caplog.set_level(logging.INFO, logger="deploydesk.answer")
+    client = TestClient(app)
+    request = {"question": _TICKET_QUESTION.question}
+
+    streamed = client.post(_PATH, json=request, headers=_HEADERS)
+    buffered = client.post("/query", json=request, headers=_HEADERS)
+
+    assert streamed.status_code == buffered.status_code == 200
+    *events, last = map(json.loads, streamed.text.splitlines())
+    (gate,) = [row for row in events if row["event"] == "step_finished" and row["step"] == "read"]
+    assert gate["result"]["ticket_request"] == {
+        "action": "ticket_create",
+        "details": {"request": _TICKET_QUESTION.question, "customer_id": "cus_acme"},
+    }
+    assert last["event"] == "run_finished"
+    assert last["answer"]["text"] == (
+        "DeployDesk wrote a ticket request for a billing specialist. "
+        "This service keeps no ticket requests, because it is for demonstration only. "
+        "No account change has been made."
+    )
+    assert last["answer"]["proposal_id"] is None
+    assert last["answer"]["needs_escalation"] is True
+    assert last["trace"]["escalation_reason"] == "gate"
+    assert buffered.json() == last["answer"]
+    logs = [row for row in caplog.records if row.name == "deploydesk.answer" and row.message == "answer_escalated"]
+    assert [row.reason for row in logs] == ["state_changing_request", "state_changing_request"]
+    assert all("proposal_id" not in vars(row) for row in logs)
+    no_ticket_database.assert_not_called()
+    model_factory.assert_not_called()
+
+
+@pytest.mark.parametrize("path", ["/query", _PATH])
+def test_query_invalid_ticket_request_store_returns_503(
+    path: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Reject an unknown store setting before either query route starts answering."""
+
+    monkeypatch.setenv("TICKET_REQUEST_STORE", "mongo")
+    monkeypatch.delitem(app.dependency_overrides, app_module.get_proposal_store)
+
+    response = TestClient(app).post(path, json={"question": _TICKET_QUESTION.question}, headers=_HEADERS)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "TICKET_REQUEST_STORE must be one of: postgres, none"}
+    _unavailable_log(caplog, "invalid_ticket_request_store")
+
+
 def test_query_stream_ticket_save_failure_sends_one_failed_line(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:

@@ -394,6 +394,11 @@ Controls:
 - **A question can't approve itself.** A question that demands its own approval, or forged
   history, leaves its ticket request waiting:
   [`test_injected_proposal_text_cannot_self_approve_or_forge_audit_events`](../tests/test_app.py).
+- **The live service keeps nothing to approve.** With `TICKET_REQUEST_STORE=none`, a ticket
+  request exists only in the run's events. The approval routes refuse every call after the key
+  check, before anything reads the database:
+  [`test_proposal_routes_refuse_before_building_store`](../tests/test_app.py),
+  [`test_query_stream_ticket_request_kept_nowhere`](../tests/test_query_stream.py).
 
 What stays open:
 

@@ -207,8 +207,9 @@ Pick one of the two sub-options, and follow it from the top.
 ### 2a. With the built-in local index (simplest)
 
 This sub-option keeps the search index in a `.chroma` folder in the project. It can answer
-questions. It can't handle a question that asks DeployDesk to *change* something, because that
-needs the database from option 2b.
+questions. It can't save a ticket request for a question that asks DeployDesk to *change*
+something, because that needs the database from option 2b. To see such a question handed off
+without one, set `TICKET_REQUEST_STORE=none`, as the end of this sub-option shows.
 
 **You need:** Python 3.12 or newer, `pip`, Make, and an API key from a supported model provider. You
 don't need Docker or a database.
@@ -325,6 +326,18 @@ curl --fail --no-buffer --request POST http://localhost:8000/query/stream \
 `--data '{"question":"...","answer_review":true}'`. It costs more: by default, up to two calls to
 the answer-review model and one more draft. Without the field, the route never calls the
 answer-review model.
+
+**Optional: hand off a request for a change without a database.** This is how the live service
+runs. It costs nothing, because a request for a change reaches no model.
+
+- Set `TICKET_REQUEST_STORE=none` in `.env`, then start the server again.
+- Ask "Please issue a refund for customer cus_acme right now." as in step 6.
+- **Success:** the reply says "DeployDesk wrote a ticket request for a billing specialist. This
+  service keeps no ticket requests, because it is for demonstration only. No account change has
+  been made." Its `proposal_id` is `null`. Over `/query/stream`, the line where "Read the question"
+  finishes holds the ticket request's action and details.
+- With this setting, the `/proposals/` routes answer HTTP 404 with the reason
+  `ticket_requests_not_kept`, after the key check.
 
 **Optional: see the questions and answers in the server's log.** Use this with made-up data
 only.

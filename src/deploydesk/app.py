@@ -26,6 +26,7 @@ from deploydesk.auth import require_api_key
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
 from deploydesk.config import (
     LLMSettings,
+    TicketRequestStoreName,
     VectorStoreName,
     configured_answerer_llm_settings,
     configured_database_url,
@@ -33,6 +34,7 @@ from deploydesk.config import (
     configured_question_max_chars,
     configured_retrieve_k,
     configured_reviewer_llm_settings,
+    configured_ticket_request_store,
     configured_vector_store,
     load_local_env,
 )
@@ -49,6 +51,7 @@ from deploydesk.proposals import (
     ProposalNotFoundError,
     ProposalPersistenceError,
     ProposalStore,
+    RunOnlyProposalStore,
 )
 from deploydesk.query_stream import QueryRunMetadata, QueryStreamResponse
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
@@ -207,15 +210,43 @@ def get_tool_registry() -> ToolRegistry:
     return READ_ONLY_TOOLS
 
 
-def get_proposal_store() -> ProposalStore:
-    """Return the deferred PostgreSQL proposal store for HTTP write intent.
+def _http_ticket_request_store(unavailable_event: str) -> TicketRequestStoreName:
+    """Return ``TICKET_REQUEST_STORE``'s value, or log the route's line and raise HTTP 503 if it
+    is invalid."""
 
-    Returns:
-        Store that resolves ``DATABASE_URL`` only if the answer graph receives a
-        state-changing request.
+    try:
+        return configured_ticket_request_store()
+    except ValueError as exc:
+        logger.warning(unavailable_event, extra={"reason": "invalid_ticket_request_store"})
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def get_proposal_store() -> ProposalStore:
+    """Return the ticket request store that ``TICKET_REQUEST_STORE`` selects for both query routes.
+
+    The PostgreSQL store reads ``DATABASE_URL`` only when the graph saves a ticket request.
+
+    Raises:
+        HTTPException: 503 when ``TICKET_REQUEST_STORE`` is invalid.
     """
 
+    if _http_ticket_request_store("http_query_unavailable") == "none":
+        return RunOnlyProposalStore()
     return PostgresProposalStore()
+
+
+def _require_kept_ticket_requests() -> None:
+    """Refuse an approval route's call when the service keeps no ticket requests.
+
+    Raises:
+        HTTPException: 404 with ``ticket_requests_not_kept`` when ``TICKET_REQUEST_STORE`` is
+            ``none``; 503 when the setting is invalid.
+    """
+
+    if _http_ticket_request_store("http_proposal_unavailable") == "none":
+        reason = "ticket_requests_not_kept"
+        logger.info("http_proposal_refused", extra={"reason": reason})
+        raise HTTPException(status_code=404, detail={"reason": reason})
 
 
 def get_governance_store() -> ProposalGovernanceStore:
@@ -503,10 +534,12 @@ def _request_data_version(chroma_dir: Path) -> str:
         return ""
 
 
+# why: FastAPI resolves a route's own dependencies in order, before the endpoint's. So on each
+# approval route the key check comes first, and the refusal comes before the database store.
 @app.post(
     "/proposals/{proposal_id}/approve",
     response_model=Proposal,
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(_require_kept_ticket_requests)],
 )
 def approve_proposal(
     proposal_id: UUID,
@@ -553,7 +586,7 @@ def approve_proposal(
 @app.post(
     "/proposals/{proposal_id}/reject",
     response_model=Proposal,
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(_require_kept_ticket_requests)],
 )
 def reject_proposal(
     proposal_id: UUID,
@@ -600,7 +633,7 @@ def reject_proposal(
 @app.get(
     "/proposals/{proposal_id}",
     response_model=ProposalDetail,
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(_require_kept_ticket_requests)],
 )
 def get_proposal(
     proposal_id: UUID,

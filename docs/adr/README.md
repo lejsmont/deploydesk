@@ -104,6 +104,7 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `replacement labels`, in ADRs 0017 and 0018 | The `status` and `replaced_by` fields stored with each chunk. They say whether the chunk's policy was replaced, and by which document. | |
 | `summary writer`, `chunk-summary command` | The command that writes the one checked summary line for each chunk | |
 | `discriminator corpus` | The policy documents and questions of the Ring 3 stage, built so that search can miss. Some questions share few words with the chunk that answers them. | |
+| `live service`, `deploydesk-live`, from ADR-0068 on | The Cloud Run service that live mode calls. It runs the same image as `deploydesk`, searches the index built into that image, and has no database. | |
 | `load record`, `completed-load record` | The record that each load of the policy documents keeps beside the chunks in its store. From ADR-0053 on, it also names the data version, when the load reads `data/` with its usual summary file. Otherwise it names `""`. | |
 | `parity check`, `make index-parity` | A check that searches each frozen 53 eval question in both stores, Chroma and pgvector, inside one container image. It fails when the 32 candidates differ, or come in another order. | |
 | `ingest`, `load` | Load the policy documents into a store. The self-improvement loop's `improve ingest` is a different command: it records the change an implementer left on its branch. | |
@@ -117,6 +118,7 @@ planned to take one real failure through the self-improvement loop, and the pers
 | --- | --- | --- |
 | `proposal`, in ADRs 0010, 0012, 0013 and 0040, and `pending proposal`, `write request`, `governed write` | A request to create a ticket, saved until a billing specialist decides. DeployDesk saves one for each plainly worded request to change an account. | ticket request |
 | `write path`, `write-path` | The steps for a request to change an account: save it, wait for approval, run it once, and log each step | |
+| `ticket request store`, `TICKET_REQUEST_STORE`, `RunOnlyProposalStore`, from ADR-0068 on | What keeps ticket requests: PostgreSQL by default. On the live service it keeps none, and only the run's events show the ticket request. | |
 | `operator`, in ADRs 0010 and 0040, and `actor` | The person who answers a handed-off question, and who approves or rejects a ticket request | billing specialist |
 
 ### Scoring answers
@@ -307,6 +309,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0065](0065-a-drafts-handoff-stands-when-answer-review-finds-too-little-evidence.md) | `A draft's handoff stands when answer review finds too little evidence` | When the checked draft hands off and answer review says "insufficient evidence", send the draft out as it is, on either reading. A draft that doesn't hand off still declines. |  |
 | [ADR-0066](0066-the-demo-site-is-open-on-its-own-domain.md) | `The demo site is open to anyone, on its own domain` | Serve the demo site at `deploydesk.dev` with no login, since its pages were reviewed. Let search engines index it. Each upload is public at once, and comes only from a clean commit. |  |
 | [ADR-0067](0067-deploydesk-streams-step-events-as-lines-of-json.md) | `DeployDesk streams a question's step events over HTTP, one line of JSON each` | Send each step event from `POST /query/stream` as one line of JSON as it happens, then a last line with the answer, the trace and the account records. The run goes on its own thread, and finishes and logs even when the reader leaves. |  |
+| [ADR-0068](0068-the-live-service-searches-its-own-index-and-keeps-no-ticket-requests.md) | `The live service searches its own index and keeps no ticket requests` | Run live mode's service from the same image, with its image's index and no database. Its ticket request store keeps nothing: the events show the ticket request, the reply says it isn't kept, and the approval routes refuse every call. |  |
 
 ADR-0029 has no Status or Date line. A `LEARNINGS.md` entry dated 2026-09-06 records the same
 decision and links to it.
