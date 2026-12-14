@@ -237,9 +237,9 @@ follow it. It needs a key and both prices, even when it only prints the cost.
 
 ### Demo site's hosting
 
-`make demo-upload` prints what it would upload. With `CONFIRM=1`, it puts `site/` on the demo
-site on Cloudflare, at its own domain. `make demo-hosting-check` checks the files there. Test option 14 in `docs/running.md` shows how
-to fill in each value.
+`make demo-upload` prints what it would upload. With `CONFIRM=1`, it puts `site/` and the Worker's
+script on the demo site on Cloudflare, at its own domain. `make demo-hosting-check` checks the files
+there. Test option 14 in `docs/running.md` shows how to fill in each value.
 
 | Setting | Required? | Default | What it does |
 | --- | --- | --- | --- |
@@ -249,6 +249,16 @@ to fill in each value.
 | `DEMO_WORKERS_DEV_URL` | only for `make demo-hosting-check OPEN=1` | none | The Worker's other address, which must not serve the site: `https://<worker>.<account>.workers.dev`, with nothing after it. `<worker>` is the `name` in `dev/demo-design/hosting/wrangler.json`, and `<account>` is the name before `.workers.dev` in the account's subdomain. Before any request, the check stops if the address has another form. |
 | `CF_ACCESS_CLIENT_ID` | for `make demo-hosting-check` without `OPEN=1` | none | The Client ID of the Access service token that lets the check past the login. |
 | `CF_ACCESS_CLIENT_SECRET` | for `make demo-hosting-check` without `OPEN=1` | none | That service token's Client Secret. The check sends it to curl on its standard input, and never prints it. |
+
+The Worker's script, `dev/demo-design/hosting/worker.mjs`, reads two settings of its own. You set
+them as the Worker's secrets in Cloudflare, never in `.env` or the repository. Without valid ones,
+every request under `/live/` gets HTTP 503 with the reason `gateway_not_set_up`, and the site's
+pages still load.
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `GATEWAY_URL` | for live mode | none | The gateway's Cloud Run address, with nothing after it: `https`, or `http` only for `localhost` and `127.0.0.1`, with or without a port. The Worker sends each request under `/live/` there, keeping its path and query. |
+| `GATEWAY_WORKER_SECRET` | for live mode | none | The same secret as the gateway's `GATEWAY_WORKER_SECRET`: at least 32 characters, printable ASCII only. The Worker sends it as `X-Gateway-Secret`. |
 
 ### Live mode's gateway
 
@@ -819,8 +829,8 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 | Command | What it does | Costs money? |
 | --- | --- | --- |
 | `make install` | Installs DeployDesk, the libraries of live mode's gateway and the development tools, at the versions in `uv.lock`, into the virtual environment of the `Makefile`'s Python. Stops when `uv.lock` doesn't match `pyproject.toml`, or when that Python isn't in a virtual environment. CI and the Docker image install from the same file. | no |
-| `make check` | The standard check: the lock-file check, lint, type checks, the tests, the diagrams and the demo site's browser checks, in that order. The tests cover DeployDesk, live mode's gateway and the prompt loop, including the figure list and the links. They must run enough of that code to pass the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. CI runs it on every push and pull request. | no |
-| `make test` | Runs the tests of DeployDesk, live mode's gateway and the prompt loop, without the coverage floor. | no |
+| `make check` | The standard check: the lock-file check, lint, type checks, the tests, the diagrams and the demo site's browser checks, in that order. The tests cover DeployDesk, live mode's gateway, the site's Worker script and the prompt loop, including the figure list and the links. They must run enough of the Python code to pass the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. CI runs it on every push and pull request. | no |
+| `make test` | Runs the tests of DeployDesk, live mode's gateway, the site's Worker script and the prompt loop, without the coverage floor. | no |
 | `make lint` | Checks the code style, with ruff. | no |
 | `make typecheck` | Checks the types in `src/`, `prompt_loop/` and the review tools, with mypy. | no |
 | `make lock-check` | Fails when `uv.lock` no longer matches `pyproject.toml`. | no |
@@ -833,7 +843,7 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 | `make demo-question-paths RESULTS=<file>` | Reads the scored eval rows of one `make eval-live` run, and lists the paths each question took. A path is, for example, a cited answer, a handoff or a ticket request. Writes the list to `dev/demo-design/question-paths.json`, with the file's name and SHA-256. Calls no model. | no |
 | `make demo-sample-run RESULTS=<file> QUESTION=<id> FIXTURES_COMMIT=<commit>` | Turns one question's scored eval row into the step events that the demo site's prototypes play back. Reads each look-up's account record again from `data/fixtures/` at the run's commit. Writes `dev/demo-design/prototypes/sample-run.json`. Stops on a route it can't rebuild from the row. Calls no model. | no |
 | `make demo-data` | Writes the demo site's data files to `site/data/`. They hold each policy document with its chunks and summary lines, and every file in `data/fixtures/`. They also hold the answer key of each recorded question that has one. Two more files are `manifest.json` and `limits.json`. The manifest names the data version, and the commit and date of the newest recording, so two runs write the same bytes. It also lists the id of every recording, in order. `limits.json` holds the code's default limits for one question. With each comes the setting that changes it, if one does, and that setting's ceiling, if it has one. Stops, and writes nothing, unless every recording has today's data version and names only chunks that exist. `make check` fails when the files differ from a fresh export. Calls no model. | no |
-| `make demo-upload` | Prints the Worker's name, its domain, the commit and the number of files in `site/`. With `CONFIRM=1`, uploads `site/` to the demo site on Cloudflare and attaches the domain, with the Wrangler version that `dev/demo-design/hosting/package.json` pins. Each upload also switches off the Worker's `workers.dev` address and its preview addresses. Refuses a checkout with any change, even a new file, and a data file in `site/data/` that differs from a fresh `make demo-data` export. Refuses a `wrangler.json` that doesn't name exactly one Custom Domain, with only a hostname as its pattern. Also refuses an `.env` file, a symbolic link or a file Git doesn't track, in `site/`. Shows Wrangler's output only when the upload fails. | no, on Cloudflare's free plan |
+| `make demo-upload` | Prints the Worker's name, its domain, the commit, the number of files in `site/` and the Worker's script. With `CONFIRM=1`, uploads `site/` and the script to the demo site on Cloudflare and attaches the domain, with the Wrangler version that `dev/demo-design/hosting/package.json` pins. Each upload also switches off the Worker's `workers.dev` address and its preview addresses. Refuses a checkout with any change, even a new file, and a data file in `site/data/` that differs from a fresh `make demo-data` export. Refuses a `wrangler.json` that doesn't name exactly one Custom Domain, with only a hostname as its pattern, or whose `main` doesn't name a file in `dev/demo-design/hosting/`. Also refuses an `.env` file, a symbolic link or a file Git doesn't track, in `site/`. Shows Wrangler's output only when the upload fails. | no, on Cloudflare's free plan |
 | `make demo-hosting-check` | Checks the site with curl. Plain HTTP must redirect to HTTPS. Over HTTPS, `www.` must redirect `/` and one file, with status 301 or 308, to the same path on the bare domain. By default, a request without a login must be redirected to the Access login page. With the Access service token, each file in `site/`, apart from `_headers`, must have status 200. It must have the `Cache-Control`, `Content-Security-Policy` and `X-Content-Type-Options` headers that `site/_headers` sets. It must have no `X-Robots-Tag` header, because search engines may index the site. Its type must be the one `site/_headers` sets or, where it sets none, suit its extension. `OPEN=1` checks a site without the login, and uses no token. Then each file must load without a login, and the Worker's `workers.dev` address must return 404. When no reply arrives, the check sends the same request again, at most twice more. It never repeats a request that got a reply, even a wrong one. Prints how Cloudflare compressed each file and how many requests it sent again, and no address or secret. | no |
 | `make demo-serve` | Serves `site/` at `http://127.0.0.1:8000`, to this machine only, with the headers that `site/_headers` sets. So a page runs under the same content security policy as on the demo site. Set `PORT=<number>` for another port. Stop it with Ctrl+C. | no |
 | `make demo-design-serve` | Serves `dev/demo-design/` at `http://127.0.0.1:8000`, to this machine only, so that a browser can open the prototypes and the sample deep dive. They read JSON files, which a page opened from disk can't. Set `PORT=<number>` for another port. Stop it with Ctrl+C. | no |

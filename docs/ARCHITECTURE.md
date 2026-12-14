@@ -1086,8 +1086,9 @@ code of DeployDesk's runs behind it. Its files come from three places:
 A recording reaches a visitor like this:
 
 1. The person runs `make demo-upload CONFIRM=1`. It stops unless the checkout is clean and committed,
-   and the files that `make demo-data` writes match a fresh export. Then it sends `site/` to a **Worker**: a named program
-   on Cloudflare's network, which here only sends files.
+   and the files that `make demo-data` writes match a fresh export. Then it sends `site/` and the Worker's script to a
+   **Worker**: a named program on Cloudflare's network. For a recording, it only sends files. Its
+   script runs only for live mode's requests, under `/live/`.
 2. A visitor opens the home page. `home.js` fetches the policies, the answer keys and the first
    question's recording, from `/data/recordings/`. When the visitor chooses another question, it fetches
    only that recording. The page's address can name a
@@ -1113,6 +1114,13 @@ passes the request on to the **gateway**. The gateway is a small service with it
 `src/deploydesk_gateway/`, and its own image, from `gateway.Dockerfile`. The gateway and
 DeployDesk share no code. The gateway calls the live service's `POST /query/stream` over HTTP, with
 the live service's API key ([ADR-0069](adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md)).
+
+The Worker's script, [`worker.mjs`](../dev/demo-design/hosting/worker.mjs), runs first only for
+`/live/*`, so a request for a file never runs it. It keeps the request's method, path, query and
+body, and of its headers only `Content-Type`, `Accept` and `Origin`. It adds `X-Gateway-Secret`, and
+`X-Visitor-Address` from Cloudflare's `CF-Connecting-IP`, so no request can name its own address. It
+streams the gateway's reply back as it arrives. Without valid settings it refuses with
+`gateway_not_set_up`, and when the gateway can't be reached, with `gateway_unavailable`.
 
 | Route | What it answers |
 | --- | --- |

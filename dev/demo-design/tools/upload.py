@@ -1,4 +1,4 @@
-"""Prepare a static folder upload; only CONFIRM=1 lets the pinned Wrangler deploy it.
+"""Prepare the site and Worker upload. Only CONFIRM=1 lets the pinned Wrangler deploy it.
 
 Credentials come from the usual local env loader and reach Wrangler through its environment.
 Failed deployments print Wrangler's stdout, then stderr, to explain what went wrong.
@@ -48,6 +48,22 @@ def custom_domain(config: object) -> str:
     if not isinstance(pattern, str) or not DOMAIN_NAME.fullmatch(pattern):
         raise ValueError(message)
     return pattern
+
+
+def _worker_script(config: object) -> Path:
+    message = "Set main in dev/demo-design/hosting/wrangler.json to a file in dev/demo-design/hosting/."
+    main = config.get("main") if isinstance(config, dict) else None
+    if not isinstance(main, str) or not main.strip() or Path(main).is_absolute():
+        raise ValueError(message)
+    try:
+        hosting = HOSTING.resolve()
+        script = (hosting / main).resolve(strict=True)
+        # why: A relative path or symbolic link can still point outside the hosting folder.
+        if script.is_relative_to(hosting) and script.is_file():
+            return HOSTING / script.relative_to(hosting)
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError(message) from None
+    raise ValueError(message)
 
 
 def _upload_files(folder: Path) -> list[Path]:
@@ -101,7 +117,7 @@ def _clean_commit(files: list[Path]) -> str:
 def main() -> int:
     """Print the upload plan and return 0, or deploy with CONFIRM=1 and return Wrangler's code.
 
-    The plan names the Worker's Custom Domain and the commit. Setup errors return 1.
+    The plan names the Worker's Custom Domain, script and commit. Setup errors return 1.
     Only Git runs without confirmation. A failed deployment prints Wrangler's stdout and stderr,
     then "Deploy: failed.". A successful deployment prints only "Deploy: passed." after the plan.
     """
@@ -112,6 +128,7 @@ def main() -> int:
         files = _upload_files(folder)
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
         domain = custom_domain(config)
+        script = _worker_script(config)
         commit = _clean_commit(files)
         if stale := compare_demo_data(folder / "data"):
             names = "\n".join(f"Stale site data: site/data/{name}." for name in stale)
@@ -140,6 +157,7 @@ def main() -> int:
     print(f"Domain: {domain}.")
     print(f"Commit: {commit}.")
     print(f"Files: {len(files)}.")
+    print(f"Script: {script.relative_to(ROOT).as_posix()}.")
     if not confirmed:
         print("To deploy, run make demo-upload CONFIRM=1.")
         return 0

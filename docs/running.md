@@ -1246,8 +1246,9 @@ It runs these steps in order, and stops at the first that fails:
 
 1. It checks that `uv.lock` matches `pyproject.toml`.
 2. It runs lint, with ruff, and type checks, with mypy.
-3. It runs the tests of DeployDesk and of `prompt_loop/`, the package for the prompt loop. It fails
-   if the tests leave too much of that code unrun; the `Makefile` sets that floor.
+3. It runs the tests of DeployDesk, of live mode's gateway, of the site's Worker script, and of
+   `prompt_loop/`, the package for the prompt loop. It fails if the tests leave too much of the
+   Python code unrun; the `Makefile` sets that floor. Node runs the Worker script's tests.
 4. It checks the diagrams.
 5. It runs `make demo-site-check`, which opens the demo site's pages in Chrome. First, each check
    must fail on a page made to fail it. Then every page in `site/` must pass every check, at 320,
@@ -1339,7 +1340,7 @@ make lint
 make lock-check
 # Check the types, with mypy
 make typecheck
-# Run the tests of DeployDesk, live mode's gateway and the prompt loop, including the browser tests
+# Run the tests: DeployDesk, the gateway, the Worker script, the prompt loop and the browser tests
 make test
 # Check the Mermaid diagrams in Markdown and .mmd files, new ones included
 make diagrams
@@ -2920,7 +2921,10 @@ Steps 4, 5, 9 and 10 are for a site whose pages aren't reviewed yet. They put Cl
 in front of it. Access lets in only the email addresses you list, and the check's **service token**: a
 key that lets a script past the login. Each visitor logs in with a one-time code sent to their address.
 
-This option uploads the files in `site/` and checks how Cloudflare sends them back.
+This option uploads the files in `site/`, with the Worker's script, and checks how Cloudflare sends
+the files back. The script, `dev/demo-design/hosting/worker.mjs`, runs only for live mode's
+requests, under `/live/`. Until you give the Worker its two settings, it refuses those requests,
+and the pages still load.
 `site/_headers` tells Cloudflare which headers to send with each file.
 
 While Access stands in front of the site, `make demo-hosting-check` checks four things:
@@ -3054,7 +3058,7 @@ Then commit every change, and see what the upload would send, without uploading 
 checkout with any change stops it, as step 7 lists:
 
 ```bash
-# Print the Worker's name, its domain, the commit and the number of files; uploads nothing
+# Print the Worker's name, its domain, the commit, the number of files and the script; uploads nothing
 make demo-upload
 ```
 
@@ -3065,11 +3069,12 @@ Worker: deploydesk-demo.
 Domain: deploydesk.dev.
 Commit: <commit>.
 Files: N.
+Script: dev/demo-design/hosting/worker.mjs.
 To deploy, run make demo-upload CONFIRM=1.
 ```
 
-**Step 7.** Upload the folder. The first upload creates the Worker and attaches the domain to it.
-A later upload replaces its files.
+**Step 7.** Upload the folder and the script. The first upload creates the Worker and attaches the
+domain to it. A later upload replaces its files and its script, and keeps its settings.
 
 Every upload also switches off the Worker's `workers.dev` address and its preview addresses,
 because `wrangler.json` sets `workers_dev` and `preview_urls` to `false`. Keep `workers_dev` there.
@@ -3077,11 +3082,12 @@ With `true`, the next upload switches that address back on, even if you disabled
 dashboard.
 
 ```bash
-# Upload site/ and attach the domain to the Worker
+# Upload site/ and the Worker's script, and attach the domain to the Worker
 make demo-upload CONFIRM=1
 ```
 
-- **Success:** the `Worker`, `Domain`, `Commit` and `Files` lines from step 6, then `Deploy: passed.` The Worker's page,
+- **Success:** the `Worker`, `Domain`, `Commit`, `Files` and `Script` lines from step 6, then
+  `Deploy: passed.` The Worker's page,
   **Workers & Pages › deploydesk-demo › Production**, then lists the domain under
   **Domains and routes**, as a **Custom domain**.
 - **If it stops:** one line says why, and Make's own failure line comes after it.
@@ -3095,6 +3101,8 @@ make demo-upload CONFIRM=1
   - `Set exactly one Custom Domain in dev/demo-design/hosting/wrangler.json. Use only its
     hostname as the pattern.`: `wrangler.json` must name one Custom Domain, whose `pattern` is
     the hostname alone, with no scheme, path or `*`.
+  - `Set main in dev/demo-design/hosting/wrangler.json to a file in dev/demo-design/hosting/.`:
+    restore `"main": "worker.mjs"` in `wrangler.json`, and `worker.mjs` itself from Git.
   - `CLOUDFLARE_API_TOKEN is missing` or `CLOUDFLARE_ACCOUNT_ID is missing`: do step 3.
   - `Wrangler isn't installed` or `Wrangler couldn't start`: do step 2.
   - `Deploy: failed.`, after Wrangler's own output: Wrangler's lines say why. For example, a

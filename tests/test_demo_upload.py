@@ -14,7 +14,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMIT = "a" * 40
-PLAN = f"Worker: deploydesk-demo.\nDomain: deploydesk.dev.\nCommit: {COMMIT}.\nFiles: 1.\n"
+PLAN = (
+    f"Worker: deploydesk-demo.\nDomain: deploydesk.dev.\nCommit: {COMMIT}.\nFiles: 1.\n"
+    "Script: dev/demo-design/hosting/worker.mjs.\n"
+)
 SPEC = importlib.util.spec_from_file_location("demo_upload", ROOT / "dev/demo-design/tools/upload.py")
 assert SPEC is not None and SPEC.loader is not None
 upload = importlib.util.module_from_spec(SPEC)
@@ -23,14 +26,21 @@ SPEC.loader.exec_module(upload)
 
 @pytest.fixture
 def setup_upload(tmp_path, monkeypatch):
-    """Return a sample folder and a process stand-in; replace the local env loader."""
+    """Create sample assets and a Worker script, with a stand-in for the upload process."""
     root = tmp_path / "repo"
     folder = root / "site"
     folder.mkdir(parents=True)
     (folder / "index.html").write_text("A page.")
+    hosting = root / "dev/demo-design/hosting"
+    hosting.mkdir(parents=True)
+    (hosting / "worker.mjs").touch()
+    config = hosting / "wrangler.json"
+    config.write_text(upload.CONFIG.read_text())
     binary = root / "wrangler"
     binary.touch()
     monkeypatch.setattr(upload, "ROOT", root)
+    monkeypatch.setattr(upload, "HOSTING", hosting)
+    monkeypatch.setattr(upload, "CONFIG", config)
     monkeypatch.setattr(upload, "WRANGLER", binary)
     monkeypatch.setattr(upload, "load_local_env", Mock())
     monkeypatch.setattr(upload, "_git_output", Mock(side_effect=["", "site/index.html\0", COMMIT + "\n"]))
@@ -141,17 +151,40 @@ def test_upload_invalid_custom_domain_refuses_before_wrangler(
     process.assert_not_called()
 
 
+@pytest.mark.parametrize("main", [None, "", 42, "missing.mjs", "folder", "../outside.mjs", "link.mjs", "/worker.mjs"])
+def test_upload_requires_main_to_name_a_file_in_hosting(setup_upload, monkeypatch, capsys, main):
+    """A `main` that names no file in the hosting folder stops the upload before Git or Wrangler runs."""
+
+    _, process = setup_upload
+    outside = upload.HOSTING.parent / "outside.mjs"
+    outside.touch()
+    (upload.HOSTING / "folder").mkdir()
+    (upload.HOSTING / "link.mjs").symlink_to(outside)
+    config = json.loads(upload.CONFIG.read_text())
+    if main is None:
+        config.pop("main")
+    else:
+        config["main"] = main
+    upload.CONFIG.write_text(json.dumps(config))
+    monkeypatch.setenv("CONFIRM", "1")
+    assert upload.main() == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Set main in dev/demo-design/hosting/wrangler.json to a file in dev/demo-design/hosting/.\n"
+    upload._git_output.assert_not_called()
+    upload.load_local_env.assert_not_called()
+    process.assert_not_called()
+
+
 @pytest.mark.parametrize("confirmation", ["", "0", "true", "yes"])
-def test_upload_without_confirmation_only_prints_plan(setup_upload, monkeypatch, capsys, tmp_path, confirmation):
-    """The plan names the Custom Domain and commit without loading credentials or Wrangler."""
+def test_upload_without_confirmation_only_prints_plan(setup_upload, monkeypatch, capsys, confirmation):
+    """The plan names the Custom Domain, commit and Worker script without running Wrangler."""
     folder, process = setup_upload
     upload.WRANGLER.unlink()
     monkeypatch.setenv("CONFIRM", confirmation)
-    config = tmp_path / "wrangler.json"
-    config.write_text(json.dumps({"name": "deploydesk-demo", "routes": [
+    upload.CONFIG.write_text(json.dumps({"name": "deploydesk-demo", "main": "worker.mjs", "routes": [
         {"pattern": "site.example", "custom_domain": True}, "other.example/*",
     ]}))
-    monkeypatch.setattr(upload, "CONFIG", config)
     assert upload.main() == 0
     assert capsys.readouterr().out == (
         PLAN.replace("deploydesk.dev", "site.example") + "To deploy, run make demo-upload CONFIRM=1.\n"
@@ -293,16 +326,17 @@ def test_upload_keeps_workers_dev_and_preview_urls_off():
 
 
 def test_wrangler_config_and_lock_use_one_exact_version():
-    """The static-only config exposes no version preview URLs or account details."""
+    """Keep the Worker's config as reviewed, with its script, its files and one pinned Wrangler."""
     hosting = ROOT / "dev/demo-design/hosting"
     config = json.loads((hosting / "wrangler.json").read_text())
     assert config == {
-        "name": "deploydesk-demo", "compatibility_date": "2026-10-23",
+        "name": "deploydesk-demo", "main": "worker.mjs", "compatibility_date": "2026-10-23",
         "workers_dev": False, "preview_urls": False, "send_metrics": False,
         "routes": [{"pattern": "deploydesk.dev", "custom_domain": True}],
-        "assets": {"directory": "../../../site"},
+        "assets": {"directory": "../../../site", "binding": "ASSETS", "run_worker_first": ["/live/*"]},
     }
     assert (hosting / config["assets"]["directory"]).resolve() == ROOT / "site"
+    assert (hosting / config["main"]).is_file()
     package = json.loads((hosting / "package.json").read_text())
     lock = json.loads((hosting / "package-lock.json").read_text())
     version = package["devDependencies"]["wrangler"]

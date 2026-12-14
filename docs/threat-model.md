@@ -539,6 +539,10 @@ Controls:
 - **Wrong access codes block an address.** After `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS` failed
   attempts in its window, the gateway refuses that address for `GATEWAY_BLOCK_SECONDS`, before it
   reads a code: [`test_block_starts_once_and_refuses_without_reading`](../tests/gateway/test_limits.py).
+  The address comes from Cloudflare's `CF-Connecting-IP`, which the site's Worker passes on. The
+  Worker drops any address or secret that a request brings, so a visitor can't spread guesses
+  over made-up addresses: "sends only allowed visitor headers and replaces the address and
+  secret" in [`worker.test.mjs`](../dev/demo-design/hosting/worker.test.mjs).
 
 What stays open:
 
@@ -631,15 +635,17 @@ below in [`test_review.py`](../prompt_loop/tests/test_review.py) and
 ## The demo site
 
 The demo site replays recordings to anyone who opens it. It is plain files, which Cloudflare sends.
-No code of DeployDesk's runs behind it. Its pages make no request to the service, the database or a
-model, and the content security policy below would block one. So a visitor can't ask DeployDesk
-anything there. What remains is what the files say, and what a
-visitor's browser does with them. [ADR-0066](adr/0066-the-demo-site-is-open-on-its-own-domain.md)
-explains why the site is open.
+No code of DeployDesk's runs behind it. The Worker's one script runs only for requests under
+`/live/`, and passes them on to live mode's gateway. Its pages make no request to the service, the
+database or a model, and the content security policy below would block one. So a visitor can't ask
+DeployDesk anything there. What remains is what the files say, and what a visitor's browser does
+with them. [ADR-0066](adr/0066-the-demo-site-is-open-on-its-own-domain.md) explains why the site is
+open.
 
 **What it serves.** Only the files in `site/`: the pages with their styles, scripts and fonts, the
-recordings, and other data files. `make demo-data` makes those from the policy documents, the account
-records, the answer keys and the code's limits. The company, its policies and its accounts are made up.
+recordings, and other data files. `make demo-data` makes those from the policy documents, the
+account records, the answer keys and the code's limits. The company, its policies and its accounts
+are made up. Under `/live/`, it serves only the gateway's replies.
 
 - **A check for keys, machine paths and prompt lines in each recording.** The command that records a
   question doesn't save a run with a match. A test checks every recording in `site/` again:

@@ -187,7 +187,7 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `player` | The part of the home page that shows a question moving through the steps | |
 | `listener`, in ADR-0055 | A question's id and a function that a caller gives DeployDesk, to receive each step event | |
 | `storyboard`, in ADR-0055 | The design file that names the player's 11 steps and the arrows between them | |
-| `Worker` | A named program on Cloudflare's network. The demo site's Worker only sends files. | |
+| `Worker` | A named program on Cloudflare's network. The demo site's Worker sends the site's files. From ADR-0069 on, its script also passes live mode's requests on to the gateway. | |
 | `gateway`, `deploydesk-gateway`, `deploydesk_gateway`, from ADR-0069 on | The small service between live mode's page and the live service. It checks each request's access code and limits, reserves the run's cost, and passes DeployDesk's lines on. | |
 | `access code`, `code`, for live mode | A random string the operator hands out, which a visitor types to ask live questions. The gateway keeps only its SHA-256. | |
 | `allowance`, for live mode, from ADR-0069 on | The dollars one access code may spend. ADR-0032's repair allowance is a different thing: how many repairs an answer may use. | |

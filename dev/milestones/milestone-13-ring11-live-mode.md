@@ -686,7 +686,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
 
 ### The gateway
 
-- [ ] **T5 — The gateway: codes, limits and the stream**
+- [x] **T5 — The gateway: codes, limits and the stream**
   - Tool: Codex builds; Claude Code reviews and writes the ADR; `dev/skills/security-audit.md`
     guides the review.
   - Why: decisions 3 to 8, 14, 16, 23 and 24. This is the only service a visitor's browser reaches,
@@ -771,7 +771,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       for the gateway, run on `08878be` plus this task's files only. The working tree also held
       uncommitted edits to four `site/` pages from T1, which fail 4 tests in
       `tests/test_demo_home.py` and `tests/test_demo_testing.py` until they are finished
-    - [ ] committed
+    - [x] committed — `a5eac48`
 
 - [ ] **T5a — The site's Worker passes live requests on**
   - Tool: Codex builds; Claude Code reviews; `dev/skills/security-audit.md` guides the review.
@@ -789,14 +789,23 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - The script writes no request body to any log, and `send_metrics` stays off.
     - `make demo-upload` uploads the script with the site's files.
   - Done when (each asserted):
-    - [ ] a test calls the script with a stand-in gateway: a request under `/live/` arrives with the
+    - [x] a test calls the script with a stand-in gateway: a request under `/live/` arrives with the
       secret header and the visitor's address, and the reply's first line reaches the caller
-      before the stand-in ends it
-    - [ ] a test sends an address in a header of the request's own, and sees the gateway receive
-      Cloudflare's address instead
-    - [ ] a test asks for a page, and sees the request go to the files, not to the gateway
-    - [ ] a test captures the script's log lines, and finds no request body
-    - [ ] `make check` green
+      before the stand-in ends it — "relays a live line before the gateway closes its stream", in
+      `dev/demo-design/hosting/worker.test.mjs`
+    - [x] a test sends an address in a header of the request's own, and sees the gateway receive
+      Cloudflare's address instead — "sends only allowed visitor headers and replaces the address
+      and secret"
+    - [x] a test asks for a page, and sees the request go to the files, not to the gateway —
+      "passes a page and an unmatched path to the asset binding unchanged"; `run_worker_first` is
+      `["/live/*"]` in `test_wrangler_config_and_lock_use_one_exact_version`
+    - [x] a test captures the script's log lines, and finds no request body — the console check in
+      `harness()`, run after each of the 43 tests, with a code, a question and an address planted
+      in every request
+    - [x] `make check` green — exit 0 on 2026-12-14, with statement coverage at 99.28%, run on
+      `a5eac48` plus this task's files only. The working tree also held uncommitted edits to four
+      `site/` pages from T1, which fail 4 tests in `tests/test_demo_home.py` and
+      `tests/test_demo_testing.py` until they are finished
     - [ ] committed
 
 - [ ] **T6 — The commands you run: codes, the switch and the month's spending**

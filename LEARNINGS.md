@@ -4592,3 +4592,24 @@ This fixes the fault the T2 entry above found in the service's log.
   against DeployDesk's storyboard. So a renamed step fails a test, and the gateway never prices it
   as an answer model call.
 - **Details are in [ADR-0069](docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md).**
+
+## 2026-12-14 — T5a: the site's Worker passes live requests on
+
+- **Wrangler's `--assets` replaces only the folder.** `make demo-upload` passes `--assets site`,
+  and the config's `assets` block holds the binding and `run_worker_first`. The pinned Wrangler
+  spreads the config's block first and puts the folder over it, so both stay. A dry run of the
+  upload's own arguments lists `env.ASSETS`.
+- **Only `/live/*` runs the script first.** Cloudflare serves the site's files free and without
+  limit only while their requests never run a script. An address with no file still runs it, and
+  the script hands that request to the files.
+- **The Worker's tests run in Node, not in Wrangler.** CI installs Node 22, but not Wrangler. So the
+  script uses only what both runtimes share. Node refuses a body that streams without
+  `duplex: "half"`, and Wrangler's local run accepts it. Node counts an empty test file as one
+  passing test, so `tests/test_demo_worker.py` needs a passing test with another name.
+- **The gateway's address is checked as text.** `new URL` turns `https://host/.` into
+  `https://host/`, and `http://127.1` into `http://127.0.0.1`. Values that the rules refuse
+  would pass a check of the parsed address.
+- **A rule's sentences don't all carry its number.** T5 added the gateway to `make check`'s
+  coverage floor. The search for sentences to update looked for `98.50`, and missed step 3 of the
+  standard check in `docs/running.md`, which states the floor in words. A search for a changed rule
+  looks for its words too, such as "coverage floor" and "unrun".
