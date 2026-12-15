@@ -160,6 +160,7 @@ def test_demo_data_matches_fresh_export() -> None:
 @pytest.mark.parametrize(("name", "before", "after"), [
     ("policies.json", b'"title"', b'"Title"'),
     ("limits.json", b'"value"', b'"Value"'),
+    ("live.json", b'"switch_shown_on"', b'"switch_shown_oN"'),
 ])
 def test_compare_demo_data_reports_one_changed_byte(
     site_copy: Path, name: str, before: bytes, after: bytes,
@@ -170,6 +171,14 @@ def test_compare_demo_data_reports_one_changed_byte(
     path.write_bytes(path.read_bytes().replace(before, after, 1))
 
     assert compare_demo_data(site_copy) == [name]
+
+
+def test_compare_demo_data_reports_missing_live_file(site_copy: Path) -> None:
+    """The site data comparison requires live.json."""
+
+    (site_copy / "live.json").unlink()
+
+    assert compare_demo_data(site_copy) == ["live.json"]
 
 
 def test_compare_demo_data_refuses_a_one_character_policy_change(
@@ -220,7 +229,9 @@ def test_export_demo_data_is_identical_across_runs(tmp_path: Path, recordings: P
     first = {path.name: path.read_bytes() for path in output.iterdir()}
     export_demo_data(output, recordings_dir=recordings)
     assert {path.name: path.read_bytes() for path in output.iterdir()} == first
-    assert set(first) == {"policies.json", "fixtures.json", "answer-keys.json", "manifest.json", "limits.json"}
+    assert set(first) == {
+        "policies.json", "fixtures.json", "answer-keys.json", "manifest.json", "limits.json", "live.json",
+    }
     assert all(payload.endswith(b"\n") for payload in first.values())
 
 
@@ -305,6 +316,82 @@ def test_export_writes_the_codes_limits(tmp_path: Path, recordings: Path) -> Non
     export_demo_data(tmp_path, recordings_dir=recordings)
 
     assert (tmp_path / "limits.json").read_text(encoding="utf-8") == json.dumps(_expected_limits(), indent=2) + "\n"
+
+
+def test_export_writes_reviewed_hosts_and_predefined_questions(tmp_path: Path, recordings: Path) -> None:
+    """Keep the switch on local hosts and use the question list's order and the question set's text."""
+
+    source = PROJECT_ROOT / "dev" / "live-mode" / "predefined-questions.json"
+    entries = json.loads(source.read_bytes())["questions"]
+    question_text = {case.id: case.question for case in load_cases()}
+
+    export_demo_data(tmp_path, recordings_dir=recordings)
+
+    assert json.loads((tmp_path / "live.json").read_bytes()) == {
+        "switch_shown_on": ["127.0.0.1", "localhost"],
+        "questions": [{"id": entry["id"], "question": question_text[entry["id"]]} for entry in entries],
+    }
+
+
+def test_export_and_compare_use_the_given_question_files(tmp_path: Path, recordings: Path) -> None:
+    """Take the chosen question and its text from the two files passed by the caller."""
+
+    site = recordings.parent
+    recorded_ids = {path.stem for path in recordings.glob("*.json")}
+    case = next(case for case in load_cases() if case.id not in recorded_ids)
+    case.question = "What will my next bill show?"
+    questions_path = tmp_path / "questions.jsonl"
+    questions_path.write_text(case.model_dump_json() + "\n", encoding="utf-8")
+    predefined_path = tmp_path / "predefined.json"
+    predefined_path.write_text(json.dumps({"questions": [{"id": case.id}]}), encoding="utf-8")
+
+    export_demo_data(
+        site, recordings_dir=recordings, questions_path=questions_path, predefined_questions_path=predefined_path,
+    )
+
+    assert json.loads((site / "live.json").read_bytes())["questions"] == [
+        {"id": case.id, "question": case.question},
+    ]
+    assert compare_demo_data(site, questions_path=questions_path, predefined_questions_path=predefined_path) == []
+
+
+@pytest.mark.parametrize(("problem", "reason"), [
+    ("unknown", "missing-question is missing from the question set"),
+    ("repeat", "appears more than once"),
+    ("recorded", "already has a recording"),
+    ("malformed", r"Could not read the predefined questions in predefined\.json"),
+    ("blank text", "has no text in the question set"),
+])
+def test_export_refuses_invalid_predefined_questions_before_writing(
+    tmp_path: Path, recording: DemoRecording, problem: str, reason: str,
+) -> None:
+    """An invalid question list leaves the output folder's bytes as they were."""
+
+    recordings = tmp_path / "recordings"
+    _write_recording(recordings / "existing-recording.json", recording)
+    cases = load_cases()
+    other = next(case for case in cases if case.id != recording.question.id)
+    if problem == "blank text":
+        other.question = ""
+    questions_path = tmp_path / "questions.jsonl"
+    questions_path.write_text("\n".join(case.model_dump_json() for case in cases) + "\n", encoding="utf-8")
+    ids = {
+        "unknown": ["missing-question"], "repeat": [other.id, other.id],
+        "recorded": [recording.question.id], "blank text": [other.id],
+    }
+    predefined = tmp_path / "predefined.json"
+    payload = "[]" if problem == "malformed" else json.dumps({"questions": [{"id": id_} for id_ in ids[problem]]})
+    predefined.write_text(payload, encoding="utf-8")
+    output = tmp_path / "output"
+    output.mkdir()
+    (output / "policies.json").write_bytes(b"existing")
+
+    with pytest.raises(DemoDataError, match=reason):
+        export_demo_data(
+            output, recordings_dir=recordings, questions_path=questions_path, predefined_questions_path=predefined,
+        )
+
+    assert {path.name: path.read_bytes() for path in output.iterdir()} == {"policies.json": b"existing"}
 
 
 @pytest.mark.usefixtures("configured_limits")
@@ -494,7 +581,7 @@ def test_export_demo_data_refuses_invalid_frozen_questions(
 
 
 def test_export_demo_data_refuses_a_folder_in_place_of_a_file(site_copy: Path) -> None:
-    """Check all four destinations before replacing any file."""
+    """Check every destination before replacing any file."""
 
     policies = site_copy / "policies.json"
     policies.write_bytes(b"keep this copy")
@@ -615,6 +702,7 @@ def test_demo_data_main_prints_counts_and_file_names(
         "Written: site/data/answer-keys.json.",
         "Written: site/data/manifest.json.",
         "Written: site/data/limits.json.",
+        "Written: site/data/live.json.",
     ]
 
 

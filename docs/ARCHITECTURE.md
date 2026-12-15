@@ -1033,7 +1033,8 @@ Like the parity check, it runs in two places:
   from the repository's own files. They hold the policies with their chunks, the fixtures, the
   recorded questions' answer keys, and a manifest that lists every recording's id. It also writes
   the default limits for one question, from the constants in `config.py` and `answer.py`, to
-  `limits.json`. It stops unless every recording has today's data version and names only chunks
+  `limits.json`. For live mode, `live.json` holds the hosts on which the home page shows the
+  switch, a list in `demo_data.py`, and the predefined questions with their text. It stops unless every recording has today's data version and names only chunks
   that exist. A test compares the files with a fresh export.
 
 ```mermaid
@@ -1042,7 +1043,7 @@ title: Record questions, then export the site's data
 ---
 %%{init: {"sequence": {"width": 225, "noteMargin": 20}}}%%
 sequenceDiagram
-  accDescr: The host refuses a modified checkout or a question already recorded. It sends the question and the checkout's data version to the image. The image refuses an index from other files, answers with a listener, and saves any ticket request in PostgreSQL. The host checks the recording for keys, machine paths and prompt lines, writes it, and adds a row to the run log. Afterwards, the export refuses a recording with another data version. It writes the site's other data files, including the code's default limits for one question.
+  accDescr: The host refuses a modified checkout or a question already recorded. It sends the question and the checkout's data version to the image. The image refuses an index from other files, answers with a listener, and saves any ticket request in PostgreSQL. The host checks the recording for keys, machine paths and prompt lines, writes it, and adds a row to the run log. Afterwards, the export refuses a recording with another data version. It writes the site's other data files, including the code's default limits for one question, and live mode's questions.
   actor Person
   participant Host as offline/demo_record.py on the host
   participant Image as the same module in the image
@@ -1060,7 +1061,7 @@ sequenceDiagram
   Note over Host: Write the recording,<br/>and add a row to the run log
   Person->>Export: make demo-data
   Note over Export: Stop on a recording with<br/>another data version
-  Export-->>Person: Policies, fixtures, answer keys,<br/>manifest and question limits
+  Export-->>Person: Policies, fixtures, answer keys, manifest,<br/>question limits and live questions
 ```
 
 [The recording steps](running.md#test-option-17--record-a-question-for-the-demo-site) show how to

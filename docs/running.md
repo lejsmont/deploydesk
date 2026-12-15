@@ -3558,10 +3558,15 @@ don't need an API key, Docker or a search index. Nothing here calls a model.
      recording. They come from the recording, so that running the command twice writes the same
      bytes. It also lists the id of every recording, in order: its file's name without `.json`.
    - `limits.json`: the code's default limits for one question, each with the setting that
-     changes it, if one does.
+     changes it, if one does;
+   - `live.json`: for live mode, the hosts on which the home page shows the switch between
+     recorded and live mode, and the predefined questions. They are the ids in
+     `dev/live-mode/predefined-questions.json`, in that order, each with its text from the frozen
+     53 eval questions.
 
    It stops, and writes nothing, unless every recording has today's data version and names only
-   chunks that exist. Read the reason printed before Make's `Error 2`. If a recording has
+   chunks that exist. It also stops when a predefined question isn't in the question set, is
+   listed twice, or already has a recording. Read the reason printed before Make's `Error 2`. If a recording has
    another data version, record its question again, as in test option 17.
 
 3. Check the files. `make check` compares them with a fresh export, byte for byte, and fails on any

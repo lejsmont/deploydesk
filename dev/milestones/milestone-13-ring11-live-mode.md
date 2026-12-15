@@ -858,7 +858,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       `tests/test_demo_home.py` and `tests/test_demo_testing.py` until they are finished
     - [x] committed — `70f514e`
 
-- [ ] **T7 — The local live stack**
+- [x] **T7 — The local live stack**
   - Tool: Codex builds; Claude Code reviews.
   - Why: decision 17, and the item carried from milestone 12: how a page that isn't reviewed yet
     is looked at.
@@ -891,13 +891,16 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       `tests/test_plain_language.py`, `tests/test_review_figures.py` and
       `tests/test_architecture_doc.py`. The working tree also held uncommitted edits to five
       `site/` pages from T1, which this run left out
-    - [ ] committed
+    - [x] committed — `35f638f`
 
 ### The site
 
 - [ ] **T8 — The switch and the code form**
   - Tool: Fable 5.2 builds, with the words; Claude Code checks the words against the code; Codex
     checks each statement · you accept the page by eye.
+  - Built in two steps. In step 1, Codex makes `make demo-data` write `site/data/live.json`: the
+    hosts on which the page shows the switch, and the predefined questions with their text. In
+    step 2, Fable builds the page, which reads that file.
   - Why: decisions 1, 2 and 18.
   - Locked:
     - The home page gets the switch from the wireframe, above the loop. Recorded is chosen when the
