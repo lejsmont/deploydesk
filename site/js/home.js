@@ -19,6 +19,10 @@
  * the deep dive's back link returns to them. The page's own address takes them as each step
  * shows, so a reload and the browser's Back button return to them too. A choice in the list
  * changes the address the same way, and loads no new page.
+ *
+ * On a host that /data/live.json lists, the page also shows the switch between Recorded and
+ * Live, which live.js runs. While Live is chosen, the recorded player is hidden, and the
+ * address ends with mode=live. No access code ever goes into the address.
  */
 import {dataFile} from "./data.js";
 import {setText, textElement} from "./text.js";
@@ -53,6 +57,22 @@ function asked(picker) {
   };
 }
 
+/**
+ * Puts the switch between Recorded and Live into the page, on a host that live.json lists
+ * for it. `settings` is what live.json holds, or null when the file couldn't be read.
+ * `recorded`, `picker` and `onChange` are what `startLive` in live.js takes.
+ *
+ * Returns what `startLive` returns, or null on any other host. The page then holds no
+ * switch, and never loads live.js.
+ * why: the list keeps the switch off the domain until live mode opens there. A page that
+ * can't read the list shows no switch, because it can't tell that it may.
+ */
+async function liveMode(settings, recorded, picker, onChange) {
+  if (!settings?.switch_shown_on.includes(location.hostname)) return null;
+  const {startLive} = await import("./live.js");
+  return startLive({settings, recorded, picker, onChange});
+}
+
 /** Says on the page that a recording couldn't load, and why. */
 function showFailure(error) {
   // why: every child of the step panel lies in one grid cell, on top of the others. So the
@@ -70,9 +90,16 @@ async function start() {
   // The picker shows the question on the page as chosen.
   picker.value = opensOn;
   const recordingOf = id => dataFile(`/data/recordings/${id}.json`);
-  const [recording, policies, answerKeys] = await Promise.all([
+  const [recording, policies, answerKeys, liveSettings] = await Promise.all([
     recordingOf(opensOn), dataFile("/data/policies.json"), dataFile("/data/answer-keys.json"),
+    // why: recorded mode needs nothing from this file, so it plays without it.
+    dataFile("/data/live.json").catch(() => null),
   ]);
+  // why: the switch takes its room before the loop is measured and before the player says
+  // that it is ready. Put in later, it would move the whole page down.
+  // `modeChanged` is set below, once the player can pause.
+  let modeChanged = () => {};
+  const modes = await liveMode(liveSettings, [picker.parentElement, player, part("run-facts")], picker, () => modeChanged());
   // why: a step's name wraps to fit its font, and the arrows are drawn from where the
   // steps land. So the fonts must be in before anything is measured.
   const family = getComputedStyle(document.body).fontFamily;
@@ -100,6 +127,18 @@ async function start() {
   let choices = 0;
   /** The question and the step on screen, as an address's query: question=<id>&step=<n>. */
   const query = () => new URLSearchParams({question, ...at ? {step: at} : {}});
+
+  /**
+   * Write the question and the step on screen into the page's address, and mode=live while
+   * Live is chosen. An address that names no question keeps "/" until the visitor moves a
+   * step or chooses Live.
+   */
+  function writeAddress() {
+    const names = at || named ? query() : new URLSearchParams();
+    if (modes?.isLive()) names.set("mode", "live");
+    const text = names.toString(), address = text ? `/?${text}` : "/";
+    if (address !== location.pathname + location.search) history.replaceState(null, "", address);
+  }
 
   /** Show the name that the Play button has now: Pause while the question plays. */
   function showPlayName() {
@@ -141,9 +180,7 @@ async function start() {
     for (const link of document.querySelectorAll("[data-deep-dive]")) link.href = `${link.dataset.deepDive}?${query()}`;
     // why: changing the address at each step doesn't slow the play. In the browser check's
     // settings, 230 plays all ended within 1 s of the recording's length.
-    // An address that names no question keeps "/" until the visitor moves a step.
-    const address = at || named ? `/?${query()}` : "/";
-    if (address !== location.pathname + location.search) history.replaceState(null, "", address);
+    writeAddress();
     Object.assign(player.dataset, {
       recordingQuestion: question,
       recordingStep: at,
@@ -313,6 +350,15 @@ async function start() {
     pace = Number(speed.value);
   });
   picker.addEventListener("change", choose);
+  // A change of mode pauses a question that is playing, and the address takes the mode.
+  modeChanged = () => {
+    if (timer === null) {
+      writeAddress();
+    } else {
+      stop();
+      show();
+    }
+  };
   open(opensOn, recording, place);
   // why: the visitor may have chosen another question while this one loaded.
   if (picker.value !== opensOn) choose();

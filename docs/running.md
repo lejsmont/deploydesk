@@ -1256,12 +1256,15 @@ It runs these steps in order, and stops at the first that fails:
 5. It runs `make demo-site-check`, which opens the demo site's pages in Chrome. First, it starts
    [the local live stack](#run-live-mode-on-your-computer). The stack's home page must read live
    mode's status from its own origin and find it on, and a status made to say "off" must fail.
+   Each check of live mode's switch and code form must then fail on a page made to fail it.
    The stack stops at the end, and its address must then refuse a connection. Next, each check
    must fail on a page made to fail it. Then every page in `site/` must pass every check, at 320,
    768 and 1440 pixels wide, in light and dark mode. Next, it opens every page in Chrome's phone
    view, 320 and 375 pixels wide. There the menu must take at most two rows. Next, it plays each
    recorded question on the home page, as [test option 19](#test-option-19--play-the-demo-sites-home-page-and-measure-it)
-   describes. Next, it follows each link from the home page to a chunk or an account record, as
+   describes. Next, it checks live mode's switch and code form on the stack's home page, as
+   [live mode's browser checks](#live-modes-browser-checks) describes. Next, it follows each link from the home
+   page to a chunk or an account record, as
    [test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
    describes. Next, it steps through the board of the deep dive "Search the policies", as
    [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording)
@@ -1289,12 +1292,14 @@ It runs these steps in order, and stops at the first that fails:
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 local live stack's two lines come first:
 `The planted live status failed as expected: The gateway did not report live mode on.` and
-`Live status and browser policy passed.` The stack's own log lines come around them: Wrangler's
+`Live status and browser policy passed.` Lines that start `Live plant,` and say `failed as
+expected` follow them. The stack's own log lines come around them: Wrangler's
 start with `[wrangler:info]`, and the gateway's are JSON. Of the lines about the pages,
 `Site pages checked: <n>. Browser visits: <n>.` comes first. The menu's lines follow, one for
 each page and width. Each has `Rows the menu takes: 2. At most: 2.` at its end. After them, the
 line `Pages whose menu was measured: <n>. Widths for each page: 2.` sums them up. The home page's
-lines come next, and each starts with `Home —`. After them come the lines of the Policies page
+lines come next, and each starts with `Home —`. Live mode's lines follow, and each starts with
+`Live —`. After them come the lines of the Policies page
 and the Account records page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
 which test option 21 lists. The lines of nine more deep dives follow, and test options 22, 23 and
 24 list them. The lines of the prompt loop's deep dive come after those, and test option 25 lists
@@ -3608,6 +3613,13 @@ shows it at once, from its start, without loading a new page. A question that wa
 and the speed stays as you set it. The address becomes `/?question=<question id>`, so a reload
 returns to that question.
 
+On this computer, the page also shows a switch above the loop, with **Recorded** chosen. It shows
+only on the hosts that `site/data/live.json` lists, which
+[test option 18](#test-option-18--export-the-demo-sites-data) describes. `make demo-serve` serves
+`site/` alone, with no gateway, so choosing **Live** here shows "Live mode switched off" and a
+button back to the recorded questions. To try Live, use
+[the local live stack](#run-live-mode-on-your-computer).
+
 To open a question at one step, use an address such as `/?question=<question id>&step=3`. The
 page's own address follows the step on screen, so a reload returns to that step. Each step
 links to its deep dive, at `/steps/<step>/`. The two handoff steps share one deep dive, so the 11
@@ -3699,8 +3711,9 @@ prints the home page's own lines. Each starts with `Home —`:
 - `Controls, 320 px`: the player's controls took at most two rows.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
-security policy blocks, and names it. The lines printed after these are for the Policies page and
-the Account records page, and test option 20 lists them. Next come the lines of the deep dive
+security policy blocks, and names it. Live mode's lines come after these, and each starts with
+`Live —`. [Live mode's browser checks](#live-modes-browser-checks) lists them. The lines printed
+after those are for the Policies page and the Account records page, and test option 20 lists them. Next come the lines of the deep dive
 "Search the policies", which test option 21 lists. Then come the lines of nine more deep dives,
 and test options 22, 23 and 24 list them. Then come the lines of the prompt loop's deep dive,
 which test option 25 lists. After those come the lines of the page "How DeployDesk is tested",
@@ -5273,7 +5286,18 @@ Its answers come from stand-ins, not from the real models:
    - The three parts' own log lines also appear in your terminal. They hold no code and no secret.
 
 3. Open the address from the `Open:` line in a browser. The pages are the same as on the domain,
-   and a request to `/live/` reaches this stack's gateway.
+   and a request to `/live/` reaches this stack's gateway. On this computer, the home page also
+   shows a switch above the loop, with **Recorded** chosen.
+
+   - Choose **Live**. The page asks the gateway whether live mode is on, then shows a box for the
+     access code.
+   - Type the test code, and press **Use code**. The page shows the allowance left and a list of
+     the predefined questions. Choosing one there doesn't run it; `make live-ask`, in step 4, runs
+     a question.
+   - The page keeps the code only while it is open, so a reload or a new tab asks for it again.
+     Your browser may offer to save the code as a password. The page can't stop that offer.
+   - A wrong code gets a message beside the box, and counts towards the block that
+     **Its settings**, below, describes.
 
 4. In another terminal, in the same folder, ask a question through the stack. Type the test code
    when it asks for `Access code:`:
@@ -5325,6 +5349,45 @@ Its answers come from stand-ins, not from the real models:
   Another program, such as `make demo-serve`, uses that port.
 - A line that names a `GATEWAY_` setting, or `QUESTION_MAX_CHARS`: the value your shell gives it
   is invalid.
+
+### Live mode's browser checks
+
+`make demo-site-check`, and so `make check`, start the stack and check live mode's part of the
+home page there. Most checks answer the page's request themselves, so their replies never reach
+the gateway. Only two wrong codes reach it, so the block in **Its settings** never starts.
+
+First, each check must fail on a page made to fail it. Those lines start with `Live plant,` and
+say `failed as expected`. A line that says `passed or failed for the wrong reason` means a check
+missed its fault. Later, after the home page's lines, each check prints one line that starts with
+`Live —`:
+
+- `No switch on a host that the data doesn't list`: with `live.json` made to list no host, the
+  page held no switch and no panel, even at an address with `mode=live`.
+- `Switched off, when the status says so`, `Switched off, when the status request fails`, and
+  `Switched off, with no answer at all`: the page said "Live mode switched off" and showed no
+  form. Its button chose Recorded and showed the list of recorded questions. With no answer, the
+  page said that it was checking until its wait ended. That line ends with
+  `The page waited: <n> s.`, the wait set by `STATUS_WAIT_MS` in `site/js/live.js`.
+- `A status that answers late`: the page said that it was checking, then showed the form, and
+  never said "switched off". It ends with `The status took: <n> s.`
+- `Too many attempts`: the refusal `too_many_attempts` replaced the form with "Try again later",
+  and the button for the recorded questions.
+- `Every other refusal and failure`: each other refusal of a code, a reply that the page can't
+  read and a failed request put their own message beside the box, and the form stayed. Markup in a
+  reply made no element. It ends with `Replies planted: <n>.`
+- `Each state, 320 px, light` and `Each state, 1440 px, dark`: the form with a message, "Try
+  again later", the questions and "switched off" each fit the screen and passed the
+  accessibility check. Each line also checks the focus rings of every keyboard stop, in one state.
+- `No code, then a wrong code`: the empty box sent nothing, and the wrong code got its message
+  beside the box. No request reached `/live/run`, in the browser or in the gateway's own log
+  lines. It ends with `Requests to /live/run: 0. Gateway log lines read: <n>.`
+- `The test code, then a new tab and a reload`: the test code showed the allowance and the
+  questions in `live.json`. A new tab and a reload each asked for the code again. It ends with
+  `Allowance shown: $<amount>. Questions shown: <n>.`, then names each place where the code
+  wasn't found: the address, the history's state, the cookies, both storages and the page's
+  markup.
+
+**Success:** every line that starts with `Live —` says `passed`.
 
 ---
 

@@ -1154,6 +1154,15 @@ from Firestore only when a request needs it and its copy is older than `GATEWAY_
 counts failed attempts and each code's runs in memory too, so it runs as one instance. Its settings
 are in [the reference](reference.md). A worked live run comes here once live mode has run for real.
 
+The home page's own part of live mode is [`live.js`](../site/js/live.js). `home.js` fetches
+`live.json` with the page's other data files, and loads `live.js` only on a host that the file
+lists. `live.js` puts the switch between Recorded and Live above the loop, with Recorded chosen.
+Choosing Live hides the recorded player and asks `GET /live/status`. When live mode is on, the
+page shows the access code's form, which sends the code to `POST /live/code`. Any other reply, or
+none within the page's wait, shows "Live mode switched off". A refused code's reason only chooses
+one of the page's own messages, so no text from the gateway reaches the page. The page keeps an
+accepted code in one variable, so a reload or a new tab asks for it again.
+
 You manage live mode with seven `make live-*` commands, which run on your own computer, not in the
 gateway:
 
@@ -1178,7 +1187,9 @@ parts, each listening on `127.0.0.1` only:
 
 - **The Worker's own script,** `worker.mjs`, under Wrangler, Cloudflare's tool that runs a Worker
   on a computer. It serves `site/` and passes `/live/` on to the gateway, as on the domain. With no
-  Cloudflare in front of it, the visitor's address it passes on is `127.0.0.1`.
+  Cloudflare in front of it, the visitor's address it passes on is `127.0.0.1`. Wrangler is told
+  to keep the origin that the browser sent. Otherwise it would give every request the origin of
+  the domain in `wrangler.json`, and the gateway would refuse each code that a page sends.
 - **The gateway,** in the stack's own process, with its store in memory, live mode switched on, and
   one test code with a $1.00 allowance. Its limits and prices are the values in `.env.example`,
   unless the environment sets them.

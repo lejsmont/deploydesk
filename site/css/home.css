@@ -1,6 +1,7 @@
 /*
  * The home page: the player's controls, the loop in the transit-map look, the step panel,
- * the answer and the question picker. Every colour and size is a token from tokens.css.
+ * the answer, the question picker, and live mode's switch and panel. Every colour and size
+ * is a token from tokens.css.
  * The parts this page shares with other pages are in parts.css: the page's heading, a value
  * from a data file, a list of facts, a button, words for a screen reader only, and the rule
  * that hides what needs a script.
@@ -84,6 +85,65 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
   inline-size: 6.5em;
   font-variant-numeric: tabular-nums;
 }
+
+/* ------------------------------------------------------------------------------------- */
+/* Live mode: the switch between Recorded and Live, and the panel that Live shows */
+
+/* The switch: a name over two choices in a row, as the picker is a label over a list. */
+.mode-switch {
+  /* why: a browser gives a group of choices a border, padding and a least width of its own. */
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+.mode-switch legend {
+  padding: 0;
+  font-weight: var(--weight-bold);
+}
+.mode-switch label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
+  /* why: the padding makes each choice tall enough for a finger. */
+  padding-block: var(--s-4);
+  cursor: pointer;
+}
+.mode-switch input {
+  inline-size: var(--s1);
+  block-size: var(--s1);
+  margin: 0;
+  accent-color: var(--plan);
+}
+
+/* The panel: a box on the surface colour, as the step panel is, one measure wide. */
+.live {
+  /* why: border-box, so the padding and the border are inside the width. */
+  max-inline-size: calc(var(--measure) + 2 * var(--s0) + 2 * var(--border-thin));
+  background: var(--surface);
+  border-color: var(--line);
+}
+.live h2 { font-size: var(--s1); }
+.live .button { align-self: flex-start; }
+
+/* The access code's form: a label, then the message, then the box and its button. */
+.code-form label { font-weight: var(--weight-bold); }
+.code-form input {
+  /* The box takes the room that the button leaves, up to the width of a code. */
+  flex: 1 1 12em;
+  max-inline-size: 22em;
+  min-inline-size: 0;
+  padding: var(--s-4) var(--s-2);
+  background: var(--bg);
+  border: var(--border-thin) solid var(--line);
+  border-radius: calc(var(--border-thin) * 2);
+}
+/* The message beside the box. A thick line in the colour of a step that ends sets it apart.
+ * It takes no room until it holds words. */
+.code-message {
+  padding-inline-start: var(--s-1);
+  border-inline-start: var(--edge-width) solid var(--end);
+}
+.code-message:empty { display: none; }
 
 /* ------------------------------------------------------------------------------------- */
 /* The loop */

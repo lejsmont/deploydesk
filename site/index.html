@@ -42,6 +42,84 @@
         <p class="box">This page plays a recorded question, and that needs JavaScript. Without it, the list below still names each step of the loop in order, and says what it does.</p>
       </noscript>
 
+      <!-- Live mode: the switch between Recorded and Live, and the panel that Live shows.
+           The script copies this template into the page only on a host that the site's data
+           lists for the switch. On any other host the page holds no switch and no panel.
+           Recorded is chosen when the page opens. -->
+      <template data-template="mode-switch">
+        <fieldset class="mode-switch stack gap-s-3" data-mode-switch>
+          <legend>Mode</legend>
+          <div class="cluster gap-s0">
+            <label><input type="radio" name="mode" value="recorded" checked> Recorded</label>
+            <label><input type="radio" name="mode" value="live"> Live</label>
+          </div>
+        </fieldset>
+        <section class="live box stack gap-s-1" aria-label="Live mode" data-live hidden>
+          <!-- The live region: a screen reader says what the panel shows each time it changes. -->
+          <p class="visually-hidden" role="status" data-live-said></p>
+          <div class="stack gap-s-1" data-live-panel></div>
+        </section>
+      </template>
+      <!-- What the panel shows, one block at a time, and the messages that go beside the
+           access code's box. The script copies the block or the message it needs. A message's
+           data-message is the reason that the gateway's refusal gives, or the page's own word
+           for a failure. A message marked data-about-code says that what the box holds is
+           wrong. In a block, the element marked data-say is read out when it shows. -->
+      <template data-template="live-states">
+        <div class="stack gap-s-1" data-live-shows="checking">
+          <h2>Live mode</h2>
+          <p data-say>Checking whether live mode is on…</p>
+          <p class="small muted">If live mode's service was idle, it starts first, and that takes longer.</p>
+        </div>
+        <div class="stack gap-s-1" data-live-shows="off">
+          <h2 data-say>Live mode switched off</h2>
+          <p>DeployDesk takes no new questions now. The recorded questions still play, and they need no access code.</p>
+          <button type="button" class="button" data-live-recorded>Watch a recorded question</button>
+        </div>
+        <div class="stack gap-s-1" data-live-shows="code">
+          <h2>Live mode</h2>
+          <p data-say>In live mode, DeployDesk answers a question while you watch. Each question costs money, so live mode needs an access code.</p>
+          <form class="code-form stack gap-s-3" novalidate data-code-form>
+            <label for="access-code">Access code</label>
+            <!-- why: the message stands between the label and the box, so it is beside the
+                 box on a phone too, where the button moves under the box. -->
+            <p class="code-message" id="access-code-message" role="alert" data-code-message></p>
+            <div class="cluster">
+              <input id="access-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="access-code-message" data-code-field>
+              <button type="submit" class="button button-main" data-code-send>Use code</button>
+            </div>
+          </form>
+        </div>
+        <div class="stack gap-s-1" data-live-shows="blocked">
+          <h2 data-say>Try again later</h2>
+          <p>Too many access codes that weren't accepted came from your network address, so live mode has blocked it for a while. The recorded questions still play, and they need no access code.</p>
+          <button type="button" class="button" data-live-recorded>Watch a recorded question</button>
+        </div>
+        <div class="stack gap-s-1" data-live-shows="accepted">
+          <h2>Live mode</h2>
+          <p data-say>Access code accepted. Allowance left: <strong data-allowance></strong>.</p>
+          <p>Each question's cost is taken from the allowance.</p>
+          <div class="picker stack gap-s-3">
+            <label for="live-question">Choose a question</label>
+            <select id="live-question" data-live-questions></select>
+          </div>
+        </div>
+        <p data-message="empty" data-about-code>Type your access code, then press Use code.</p>
+        <p data-message="checking_code">Checking the code…</p>
+        <p data-message="code_not_accepted" data-about-code>That access code wasn't accepted. Check it, and try again.</p>
+        <p data-message="request_too_large" data-about-code>That is too long to be an access code. Check it, and try again.</p>
+        <p data-message="store_unavailable">Live mode couldn't check the code just now. Wait a moment, and try again.</p>
+        <p data-message="gateway_unavailable">Live mode's service didn't answer. Wait a moment, and try again.</p>
+        <p data-message="gateway_not_set_up">Live mode isn't set up on this site, so no code can be checked here. The recorded questions still play.</p>
+        <p data-message="forbidden">Live mode refused this page's request before it read your code, so it can't be used from here now. The recorded questions still play.</p>
+        <p data-message="origin_not_allowed">Live mode takes requests only from the site's own address, and this page was opened at another one. Open the site at its own address, and try again.</p>
+        <p data-message="visitor_address_missing">Live mode didn't get your network address with the request, and it refuses a request without one. The recorded questions still play.</p>
+        <p data-message="code_in_address">Live mode refused the request, because the address it was sent to held extra text. Reload the page, and try again.</p>
+        <p data-message="too_many_requests">Too many requests came from your network address in a short time. Wait a moment, and try again.</p>
+        <p data-message="no_answer">The page couldn't reach live mode. Check your connection, and try again.</p>
+        <p data-message="unknown">Live mode sent a reply that this page can't read. Try again, or watch a recorded question.</p>
+      </template>
+
       <!-- The question picker: the 6 recorded questions. They were chosen by hand, so the
            list stays here. A choice shows that question at once, from its start, in this page.
            why: in Chrome on Windows, an arrow key on a closed list chooses the next item. A

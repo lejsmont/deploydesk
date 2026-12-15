@@ -186,9 +186,13 @@ def _start_worker(
         WRANGLER_SEND_METRICS="false", WRANGLER_HIDE_BANNER="true",
         CLOUDFLARE_INCLUDE_PROCESS_ENV="false",
     )
+    # why: wrangler.json names the route deploydesk.dev, so Wrangler would rewrite a browser's
+    # Origin from this stack's address to http://deploydesk.dev. The gateway allows only the
+    # stack's address, and would refuse every code a page sends.
     return _start_process(cleanup, [
         str(_WRANGLER), "dev", "--local", "--ip", _HOST, "--port", str(port),
-        "--show-interactive-dev-session=false", "--persist-to", str(folder / "wrangler"),
+        "--show-interactive-dev-session=false", "--infer-origin-from-routes=false",
+        "--persist-to", str(folder / "wrangler"),
         "--env-file", str(secret_file), "--var", f"GATEWAY_URL:{gateway_url}",
     ], env, "Ready on ", cwd=_HOSTING, worker_secret=secret)
 

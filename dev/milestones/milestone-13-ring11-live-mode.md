@@ -920,16 +920,30 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       measures that start, and the wait is set from it. A gateway that is still starting must not
       read as switched off.
   - Done when (each asserted):
-    - [ ] a browser test against the local stack chooses Live and enters no code, then a wrong one:
-      the local gateway receives no run
-    - [ ] a browser test with the setting off finds no switch on the home page
-    - [ ] a browser test enters the test code and sees the predefined questions; a new tab asks for
-      the code again
-    - [ ] a browser test with the switch off sees "Live mode switched off", the recorded questions,
-      and no code form
-    - [ ] a browser test reads the address, cookies and both storages after a code is entered, and
-      finds no code in any of them
-    - [ ] recorded mode's browser lines still pass for all 6 scenarios
+    - [x] a browser test against the local stack chooses Live and enters no code, then a wrong one:
+      the local gateway receives no run — `Live — No code, then a wrong code: passed. Requests to
+      /live/run: 0. Gateway log lines read: 2.` The line comes from `make check`, which exited 0
+      on 2026-12-15 with statement coverage at 99.14%, 94/94 diagrams and a browser check time of
+      336.8 s. It ran on `a87fc4b` plus this task's files only. A later one-sentence edit to
+      `docs/reference.md` passed `tests/test_readme.py`, `tests/test_plain_language.py` and
+      `tests/test_review_figures.py`.
+    - [x] a browser test with the setting off finds no switch on the home page — `Live — No switch
+      on a host that the data doesn't list: passed.`, with `live.json` planted to list no host, in
+      the same `make check`
+    - [x] a browser test enters the test code and sees the predefined questions; a new tab asks for
+      the code again — `Live — The test code, then a new tab and a reload: passed. … Questions
+      shown: 10.`, in the same `make check`
+    - [x] a browser test with the switch off sees "Live mode switched off", the recorded questions,
+      and no code form — `Live — Switched off, when the status says so: passed.`, in the same
+      `make check`. The status is planted as the gateway's reply when off, because the stack's
+      switch is in its memory, where no command reaches it.
+    - [x] a browser test reads the address, cookies and both storages after a code is entered, and
+      finds no code in any of them — the same line as the test code's: `The code was in none of:
+      the address, the history's state, the cookies, local storage, session storage, the page's
+      markup.`
+    - [x] recorded mode's browser lines still pass for all 6 scenarios — `Home — Picker, each
+      scenario chosen: passed. Scenarios chosen: 6.`, and each of the 6 played with its arrows lit,
+      in the same `make check`
     - [ ] you accept the page by eye, at 320 and 1440 px, in light and dark mode
     - [ ] committed
 
@@ -1079,6 +1093,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       their output in the record
     - [ ] the budget alert created, and the first event's wait after both services were idle, in the
       record
+    - [ ] `STATUS_WAIT_MS` in `site/js/live.js` set from that wait, in a commit
     - [ ] the switch tested off and on, and the revoked code refused, in the record
     - [ ] the block from wrong codes, and its lifting, on the deployed gateway, in the record
     - [ ] Cloudflare refused a fast burst before the gateway, and a request straight to the Cloud

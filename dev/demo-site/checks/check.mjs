@@ -2,6 +2,7 @@
  * Prove each browser check catches its planted defect, then check the pages in site/. Next,
  * count the rows that each page's menu takes on a phone. Then run each page's own checks:
  * - the home page's, from home.mjs;
+ * - those of the home page's live mode, from live.mjs, on the local live stack;
  * - the Policies page's and the Account records page's, from sources.mjs;
  * - those of the deep dive "Search the policies", from search.mjs;
  * - those of the other deep dives of DeployDesk's steps, from steps.mjs;
@@ -22,7 +23,7 @@ import {accessibility, accountText, download, keyboard, layout, menuRows, observ
 import {checkBuilt, proveBuilt} from "./built.mjs";
 import {checkCost, proveCost} from "./cost.mjs";
 import {checkHome, proveHome} from "./home.mjs";
-import {checkLive, proveLive} from "./live.mjs";
+import {checkLive, checkLiveMode, proveLive, proveLiveMode} from "./live.mjs";
 import {checkPromptLoop, provePromptLoop} from "./prompt-loop.mjs";
 import {checkSearch, proveSearch} from "./search.mjs";
 import {checkSources, proveSources} from "./sources.mjs";
@@ -291,9 +292,18 @@ async function main() {
   const lines = createInterface({input: server.stdout});
   const stopped = once(server, "close");
   const live = spawn(process.argv[2], [LIVE_SERVER, "--port", "0"], {
-    cwd: ROOT, env: {...process.env, PYTHONPATH: "src"}, stdio: ["ignore", "pipe", "inherit"],
+    cwd: ROOT, env: {...process.env, PYTHONPATH: "src"}, stdio: ["ignore", "pipe", "pipe"],
   });
   const liveLines = createInterface({input: live.stdout});
+  // The stack's log lines, which it writes on stderr: the gateway's among them, one for each
+  // request it answered. The live checks read them, and each still shows in this command's
+  // output.
+  const liveLog = [];
+  const liveLogLines = createInterface({input: live.stderr});
+  liveLogLines.on("line", line => {
+    liveLog.push(line);
+    console.error(line);
+  });
   const liveStopped = once(live, "close");
   let browser, liveUrl;
   try {
@@ -309,8 +319,10 @@ async function main() {
     ]);
     liveUrl = liveStack.url;
     browser = await puppeteer.launch({args: ["--no-sandbox", "--disable-dev-shm-usage"]});
+    const liveStackFacts = {code: liveStack.code, log: liveLog};
     await proveLive(browser, liveUrl, withPage);
     if (await checkLive(browser, liveUrl, withPage)) process.exitCode = 1;
+    await proveLiveMode(browser, liveUrl, withPage, liveStackFacts);
     await proveChecks(browser, base);
     await proveHome(browser, base, withPage, expectFailure);
     await proveSources(browser, base, withPage, expectFailure);
@@ -323,6 +335,7 @@ async function main() {
     if (await checkSite(browser, base)) process.exitCode = 1;
     if (await checkMenus(browser, base)) process.exitCode = 1;
     if (await checkHome(browser, base, withPage)) process.exitCode = 1;
+    if (await checkLiveMode(browser, liveUrl, withPage, liveStackFacts)) process.exitCode = 1;
     if (await checkSources(browser, base, withPage)) process.exitCode = 1;
     if (await checkSearch(browser, base, withPage, WIDTHS)) process.exitCode = 1;
     if (await checkSteps(browser, base, withPage, WIDTHS)) process.exitCode = 1;
@@ -336,6 +349,7 @@ async function main() {
     } finally {
       lines.close();
       liveLines.close();
+      liveLogLines.close();
       server.kill();
       live.kill();
       const [, [liveExit]] = await Promise.all([stopped, liveStopped]);

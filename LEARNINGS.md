@@ -4657,3 +4657,26 @@ This fixes the fault the T2 entry above found in the service's log.
   there would be taken for the answer graph, so the local stack's diagram runs top to bottom.
 - **Ctrl+C reaches `make` too.** The stack stops cleanly and exits 0, but `make` ends with 130. The
   tests send SIGINT to the stack's own process, and `docs/running.md` says what a person sees.
+
+## 2026-12-15 — T8: the switch and the code form
+
+- **T7's local stack refused every code that a browser sent, and T7's checks didn't see it.**
+  `wrangler.json` names the route `deploydesk.dev`, and `wrangler dev` then gives each request that
+  domain's origin, the browser's `Origin` header included. The gateway allows only the stack's own
+  address, so it answered `origin_not_allowed`. T7's checks sent a GET with no `Origin`, and
+  `make live-ask` sends none either, so the implementer and the reviewer both missed it. T8's
+  browser checks post a code from a page through the stack, which found it.
+  `--infer-origin-from-routes=false` keeps the browser's origin, and those checks now hold it in
+  `make check`.
+- **T8 was built in two steps.** Codex made `make demo-data` write `site/data/live.json` first, so
+  the page that Fable built had its data and its list of hosts to read.
+- **The page's words stay in an inert template, on every host.** On a host that `live.json`
+  doesn't list, the page holds no switch, which a browser check asserts. The source still holds
+  the words, so they can be proofread in the HTML. Decision 17 asks that no upload *shows* live mode
+  before its review, and an inert template shows nothing.
+- **A browser may offer to save the access code.** The box is a password box, so it hides the code
+  on a shared screen, and `autocomplete="off"` doesn't stop every password manager. The page keeps
+  the code in one variable only, but it can't stop a visitor's browser from saving it. T10 carries
+  this into the threat model, under what stays open.
+- **The page's wait for the status is a first value.** `STATUS_WAIT_MS` is 20 seconds until T12
+  measures the deployed gateway's first reply after it was idle. T12 has a box to set it from that.
