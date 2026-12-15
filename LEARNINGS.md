@@ -4680,3 +4680,14 @@ This fixes the fault the T2 entry above found in the service's log.
   this into the threat model, under what stays open.
 - **The page's wait for the status is a first value.** `STATUS_WAIT_MS` is 20 seconds until T12
   measures the deployed gateway's first reply after it was idle. T12 has a box to set it from that.
+
+## 2026-12-15 — F2: a request for a change takes the ticket arrow when nothing is saved
+
+- **The arrow to the ticket step followed the ticket request's id, and the live service gives
+  none.** So in live mode a request for a change took the arrow that hostile wording takes, and
+  ended at "Hand off". The events now choose the arrow from the reason that the first step records,
+  `gate`, which it records only when it wrote a ticket request.
+- **T4's test checked what the events held, but not the path they took.** It found the ticket
+  request in Read's finished event, which was true either way. T4's review and T9's brief missed it
+  too. Fable's T9 page found it, because the page drew the path. The test now asserts the arrows
+  and the steps in order. One miss, so this is logged, with no new rule.

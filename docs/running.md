@@ -335,7 +335,9 @@ runs. It costs nothing, because a request for a change reaches no model.
 - **Success:** the reply says "DeployDesk wrote a ticket request for a billing specialist. This
   service keeps no ticket requests, because it is for demonstration only. No account change has
   been made." Its `proposal_id` is `null`. Over `/query/stream`, the line where "Read the question"
-  finishes holds the ticket request's action and details.
+  finishes holds the ticket request's action and details. The next line takes the arrow
+  `read-ticket`, as with a saved ticket request, and the ticket step finishes with the same action
+  and details.
 - With this setting, the `/proposals/` routes answer HTTP 404 with the reason
   `ticket_requests_not_kept`, after the key check.
 

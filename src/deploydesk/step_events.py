@@ -103,7 +103,9 @@ def _route_choice(source: str, target: str, state: _AnswerGraphState) -> str | N
         raise RuntimeError("end route did not receive an answer run")
     if source == "review":
         return "review_skipped" if run.trace.review_skipped else None
-    return "ticket" if run.answer.proposal_id is not None else None
+    # why: The gate records this reason only when it wrote a ticket request. The reply holds the
+    # request's id only when the store kept it, so the id can't choose the arrow.
+    return "ticket" if run.trace.escalation_reason == "gate" else None
 
 
 class StepEvents:

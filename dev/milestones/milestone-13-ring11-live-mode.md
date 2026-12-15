@@ -895,7 +895,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
 
 ### The site
 
-- [ ] **T8 — The switch and the code form**
+- [x] **T8 — The switch and the code form**
   - Tool: Fable 5.2 builds, with the words; Claude Code checks the words against the code; Codex
     checks each statement · you accept the page by eye.
   - Built in two steps. In step 1, Codex makes `make demo-data` write `site/data/live.json`: the
@@ -944,8 +944,9 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - [x] recorded mode's browser lines still pass for all 6 scenarios — `Home — Picker, each
       scenario chosen: passed. Scenarios chosen: 6.`, and each of the 6 played with its arrows lit,
       in the same `make check`
-    - [ ] you accept the page by eye, at 320 and 1440 px, in light and dark mode
-    - [ ] committed
+    - [x] you accept the page by eye, at 320 and 1440 px, in light and dark mode — accepted as it is,
+      2026-12-15, from the screenshots in `build/t8/review/`
+    - [x] committed — `9867fa2` (step 1: `a87fc4b`)
 
 - [ ] **T9 — A live run through the loop**
   - Tool: as T8.
@@ -965,6 +966,15 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - The answer's citations link to their chunks, and its look-ups to their records, as in
       recorded mode.
     - Every value from the gateway goes into the page as text, through `site/js/text.js`.
+  - Decided on 2026-12-15, in T9's review:
+    - While steps arrive, each step's panel is short: the step's name, what it does, and how long
+      it took. What each step found shows in every panel at once, when the run's last line
+      arrives. Recorded mode keeps the layout still by giving each panel the room of the tallest,
+      and a live run can't know that room in advance. Several panels also need the answer and the
+      trace, which only the last line carries. This changes "the same step panel" above.
+    - A request for a change takes the arrow to the ticket step, as in recorded mode. F2 fixes the
+      service's events for this. The step's name drops "saved", because live mode keeps no ticket
+      request: it is now "Hand off, with a ticket request".
   - Done when (each asserted):
     - [ ] for each predefined question, a browser test plays a local run, and the arrows lit match
       the streamed events in order
@@ -1242,6 +1252,31 @@ builds, Claude Code reviews and writes the docs, and you commit.
       diagrams passing, run on `d461d37` plus this fix's files only. The working tree's
       uncommitted edit to `site/index.html` from T1 still fails 3 tests in `tests/test_demo_home.py`
     - [x] committed — `069ae68`
+
+- [ ] **F2 — A request for a change takes the ticket arrow when nothing is saved**
+  - Why: found in T9's review on 2026-12-15.
+    - The step events choose the arrow from "Read the question" to the ticket step only when the
+      reply holds a ticket request's id. The live service keeps no ticket requests (ADR-0068), so
+      its reply holds no id.
+    - So in live mode a request for a change took `read-handoff`, the arrow that hostile wording
+      takes, and ended at "Hand off".
+    - T4's locked line says that a request for a change "still ends as a ticket request and a
+      handoff". T4's test checked the ticket request in Read's finished event, but not the arrow.
+  - Decided on 2026-12-15: a fix of its own, before T9's commit. The events choose the arrow from
+    the reason that the first step records. That reason is `gate` only when the first step wrote a
+    ticket request, whether the store kept it or not.
+  - Done when (each asserted):
+    - [x] with the store that keeps nothing, a request for a change streams the arrow `read-ticket`
+      and then the ticket step, whose finished event holds the same ticket request as Read's —
+      `test_query_stream_ticket_request_kept_nowhere` in `tests/test_query_stream.py`, and
+      `test_ticket_events_take_the_ticket_arrow_when_the_store_keeps_nothing`
+    - [x] hostile wording still streams `read-handoff`, and a saved ticket request still streams
+      `read-ticket`, with its id in the reply — unchanged in `tests/test_step_events.py`:
+      `test_each_ending_records_its_route_and_reason`, the unknown-tool and encoded-change cases of
+      `test_read_stops_skip_check`, and `test_existing_recording_matches_the_first_step`
+    - [x] `make check` green — exit 0 on 2026-12-15, with statement coverage at 99.14%, 94/94
+      diagrams passing and the browser checks in 345.6 s, run on `9867fa2` plus this fix's files only
+    - [ ] committed
 
 ---
 

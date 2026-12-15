@@ -25,6 +25,7 @@ from deploydesk.offline.eval import (
     _EvaluationProposalStore,
     load_cases,
 )
+from deploydesk.proposals import Proposal, RunOnlyProposalStore
 from deploydesk.retrieval.store import Candidate
 from deploydesk.retrieve import Chunk, _combined_score, candidate_count
 from deploydesk.schema import (
@@ -1131,6 +1132,35 @@ def test_ticket_events_use_the_request_returned_by_the_store() -> None:
         finished, = _finished(events, step)
         request = finished.result.ticket_request
         assert request is not None and request.model_dump() == {"action": saved.action, "details": saved.args}
+
+
+def test_ticket_events_take_the_ticket_arrow_when_the_store_keeps_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Show the ticket request in Read and Ticket when the reply carries no id."""
+
+    store = RunOnlyProposalStore()
+    create_pending = store.create_pending
+    requests: list[Proposal] = []
+
+    def capture_request(*, action: str, args: dict[str, str], rationale: str) -> Proposal:
+        request = create_pending(action=action, args=args, rationale=rationale)
+        requests.append(request)
+        return request
+
+    monkeypatch.setattr(store, "create_pending", capture_request)
+    example = next(example for example in _DESIGN["example"] if example["arrows"] == ["read-ticket"])
+    events: list[StepEvent] = []
+    run = answer_with_trace(example["question"], client=None, proposal_store=store,
+                            listener=("run-only-ticket", events.append))
+
+    assert _arrows(events) == ["read-ticket"]
+    assert run.answer.proposal_id is None
+    (created,) = requests
+    for step in ("read", "ticket"):
+        (finished,) = _finished(events, step)
+        request = finished.result.ticket_request
+        assert request is not None and request.model_dump() == {"action": created.action, "details": created.args}
 
 
 def test_account_events_use_the_record_returned_by_the_tool(tmp_path: Path) -> None:

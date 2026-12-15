@@ -438,6 +438,10 @@ def test_query_stream_ticket_request_kept_nowhere(
         "action": "ticket_create",
         "details": {"request": _TICKET_QUESTION.question, "customer_id": "cus_acme"},
     }
+    assert [row["arrow"] for row in events if row["event"] == "arrow_taken"] == ["read-ticket"]
+    assert [row["step"] for row in events if row["event"] == "step_started"] == ["read", "ticket"]
+    (ticket,) = [row for row in events if row["event"] == "step_finished" and row["step"] == "ticket"]
+    assert ticket["result"]["ticket_request"] == gate["result"]["ticket_request"]
     assert last["event"] == "run_finished"
     assert last["answer"]["text"] == (
         "DeployDesk wrote a ticket request for a billing specialist. "
