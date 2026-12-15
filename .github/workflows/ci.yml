@@ -26,6 +26,7 @@ jobs:
           cache-dependency-path: |
             dev/skills/mermaid-c4/package-lock.json
             dev/demo-site/checks/package-lock.json
+            dev/demo-design/hosting/package-lock.json
       - uses: actions/cache@v6
         with:
           path: ~/.cache/puppeteer
@@ -34,6 +35,7 @@ jobs:
         run: |
           npm ci --prefix dev/skills/mermaid-c4
           npm ci --prefix dev/demo-site/checks
+          npm ci --prefix dev/demo-design/hosting
           sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps
       - name: Run quality gate
         run: make check

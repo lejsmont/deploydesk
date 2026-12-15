@@ -48,7 +48,12 @@ from deploydesk.offline.demo_recording import (
     TokenPrices,
     recording_content_issue,
 )
-from deploydesk.offline.eval import EvalCase, LabelBackedLLMClient, load_cases
+from deploydesk.offline.eval import (
+    STAND_IN_ANSWER_MODEL_NAME,
+    EvalCase,
+    LabelBackedLLMClient,
+    load_cases,
+)
 from deploydesk.prompting import prompt_version
 from deploydesk.schema import (
     Answer,
@@ -67,7 +72,6 @@ RECORDINGS = Path("site/data/recordings")
 _STAND_IN_RECORDINGS = Path("build/demo-recordings")
 _RUN_LOG = Path("dev/demo-site/recording-runs.jsonl")
 _PAGE_QUESTIONS = Path("dev/demo-site/page-only-questions.jsonl")
-_STAND_IN_NAME = "stand-in answer model"
 _SAVED = 0  # why: The shell's success code also covers the preview and the image reply.
 _FAILED = 1  # why: Make reports a started run that didn't save as Error 1.
 _REFUSED = 2  # why: Make reports a refusal before answering as Error 2.
@@ -330,7 +334,7 @@ def _already_ran(question_id: str, path: Path) -> bool:
 
 def _read_settings(stand_in: bool) -> _Settings:
     if stand_in:
-        return _Settings(answer_model=RecordingModel(provider=None, name=_STAND_IN_NAME))
+        return _Settings(answer_model=RecordingModel(provider=None, name=STAND_IN_ANSWER_MODEL_NAME))
     try:
         answer = configured_answerer_llm_settings()
         review = configured_reviewer_llm_settings()
@@ -536,7 +540,7 @@ def _answer_in_image(request: _ImageRequest, events: list[StepEvent]) -> _ImageR
         # The stand-in cannot use answer review even if the image has inherited that setting.
         os.environ.pop("REVIEWER_MODEL", None)
         client = LabelBackedLLMClient([request.answer_key] if request.answer_key else [])
-        model = RecordingModel(provider=None, name=_STAND_IN_NAME)
+        model = RecordingModel(provider=None, name=STAND_IN_ANSWER_MODEL_NAME)
         review = None
     else:
         settings = configured_answerer_llm_settings()

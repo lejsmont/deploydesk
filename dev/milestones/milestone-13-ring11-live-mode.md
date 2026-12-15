@@ -808,7 +808,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       `tests/test_demo_testing.py` until they are finished
     - [x] committed — `f48b1a4`
 
-- [ ] **T6 — The commands you run: codes, the switch and the month's spending**
+- [x] **T6 — The commands you run: codes, the switch and the month's spending**
   - Tool: Codex builds; Claude Code reviews and writes the `docs/running.md` entries · you run them
     against Firestore in T12.
   - Why: decisions 3, 16, 21 and 23. Each changes what live mode lets visitors spend, or who may
@@ -856,7 +856,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       for the gateway, run on `f48b1a4` plus this task's files only. The working tree also held
       uncommitted edits to four `site/` pages from T1, which fail 4 tests in
       `tests/test_demo_home.py` and `tests/test_demo_testing.py` until they are finished
-    - [ ] committed
+    - [x] committed — `70f514e`
 
 - [ ] **T7 — The local live stack**
   - Tool: Codex builds; Claude Code reviews.
@@ -876,11 +876,21 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - The browser checks start the stack themselves, and stop it after.
     - Nothing in it calls a model, Firestore or Cloud Run.
   - Done when (each asserted):
-    - [ ] a test starts the stack, runs one predefined question with the test code, and reads every
-      event and the gateway's last line
-    - [ ] a test plants a real model key in the environment, and sees the stack make no call to a
-      model
-    - [ ] `make check` green, with its time beside this box
+    - [x] a test starts the stack, runs one predefined question with `make live-ask` and the test
+      code, and reads every event and the gateway's last line —
+      `tests/test_live_serve.py::test_live_ask_runs_a_predefined_question_on_the_local_stack`,
+      passed in the `make check` below
+    - [x] a test plants a real model key in the environment, and sees the stack make no call to a
+      model — `tests/test_live_serve.py::test_local_stack_makes_no_call_to_a_model`, passed in the
+      `make check` below. It plants keys for the answer model and the answer-review model, and points
+      the model addresses, the proxy settings and `FIRESTORE_EMULATOR_HOST` at a listener, which
+      records no connection
+    - [x] `make check` green — exit 0 on 2026-12-15 in 528 s, with statement coverage at 99.14%,
+      94/94 diagrams and a browser check time of 297.9 s, run on `70f514e` plus this task's files
+      only. A later one-sentence edit to `docs/running.md` passed `tests/test_readme.py`,
+      `tests/test_plain_language.py`, `tests/test_review_figures.py` and
+      `tests/test_architecture_doc.py`. The working tree also held uncommitted edits to five
+      `site/` pages from T1, which this run left out
     - [ ] committed
 
 ### The site
@@ -983,6 +993,9 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
   - Locked:
     - You deploy `deploydesk-live` from a clean, committed tree, with the settings of decision 9, the
       store of T4 and the length limit of T3.
+    - It runs with `REVIEWER_MODEL` and its key set, so a code holder can switch answer review on.
+      (Added 2026-12-15: decision 9 named no answer-review model, and without one every run with
+      answer review on is refused.)
     - Only the gateway's service identity is given the right to call it. The project's Owner role
       includes that right too, so your own identity still passes Cloud Run's check, and DeployDesk's
       API key is what refuses it.

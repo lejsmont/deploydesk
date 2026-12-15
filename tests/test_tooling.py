@@ -177,6 +177,7 @@ def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
     assert "cache: npm" in workflow
     assert "cache-dependency-path: |\n            dev/skills/mermaid-c4/package-lock.json\n" in workflow
     assert "            dev/demo-site/checks/package-lock.json\n" in workflow
+    assert "            dev/demo-design/hosting/package-lock.json\n" in workflow
     assert "path: ~/.cache/puppeteer" in workflow
     assert "npm ci --prefix dev/skills/mermaid-c4" in workflow
     assert 'sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps' in workflow
@@ -191,6 +192,7 @@ def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
     assert [line.strip() for line in install_commands.splitlines()] == [
         "npm ci --prefix dev/skills/mermaid-c4",
         "npm ci --prefix dev/demo-site/checks",
+        "npm ci --prefix dev/demo-design/hosting",
         'sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps',
     ]
     # why: A stored credential in CI needs a reviewed diff before a job can read it.

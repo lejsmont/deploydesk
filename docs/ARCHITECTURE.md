@@ -1168,6 +1168,57 @@ gateway:
 
 [Manage live mode](running.md#manage-live-mode) shows their steps.
 
+### The local live stack
+
+`make live-serve` runs live mode on your own computer, and nothing in it costs money: it calls no
+model, no Firestore and no Cloud Run. You look at a live-mode page there before you upload it, and
+the browser checks start it to test live mode. `dev/demo-design/tools/live_serve.py` starts three
+parts, each listening on `127.0.0.1` only:
+
+- **The Worker's own script,** `worker.mjs`, under Wrangler, Cloudflare's tool that runs a Worker
+  on a computer. It serves `site/` and passes `/live/` on to the gateway, as on the domain. With no
+  Cloudflare in front of it, the visitor's address it passes on is `127.0.0.1`.
+- **The gateway,** in the stack's own process, with its store in memory, live mode switched on, and
+  one test code with a $1.00 allowance. Its limits and prices are the values in `.env.example`,
+  unless the environment sets them.
+- **DeployDesk,** as its own program, from `offline/stand_in_service.py`. It serves DeployDesk's own
+  app with the stand-in answer model and a stand-in answer-review model, which accepts every draft.
+  Its search index is made with the hash search model when it starts.
+
+So a page, or `make live-ask`, takes the same path as on the domain, through the Worker, the
+gateway and `POST /query/stream`. Only the models and the search model differ, and they exist only
+in this stack. Each of the 10 predefined questions, listed in
+`dev/live-mode/predefined-questions.json`, takes the arrows it took in the reference run.
+The hash search model finds other chunks, so 5 of them lose the path "replaced chunk found", which
+lights no arrow. A question that isn't one of the frozen 53 eval questions gets one fixed handoff.
+
+```mermaid
+---
+title: The local live stack, started by make live-serve on 127.0.0.1
+---
+%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 60}}}%%
+flowchart TD
+  accDescr: You open the page or run make live-ask. The request reaches the Worker's own script under Wrangler, which passes it on to the gateway with its secret and the visitor's address. The gateway checks the test code against its store in memory, and calls the stand-in service's streaming route with the service's API key. All three listen on 127.0.0.1 and call no model.
+
+  you(["<b>You</b><br><i>[Person]</i><br>Open the page,<br>or run make live-ask."])
+
+  worker["<b>Worker</b><br><i>[worker.mjs under Wrangler]</i><br>Serves site/,<br>passes /live/ on."]
+  gateway["<b>Gateway</b><br><i>[Python, store in memory]</i><br>Checks the test code,<br>reserves and settles the cost."]
+  desk["<b>DeployDesk</b><br><i>[offline/stand_in_service.py]</i><br>Stand-in answer and<br>answer-review models,<br>hash search model."]
+
+  you -- "Pages and /live/<br><i>[HTTP]</i>" --> worker
+  worker -- "/live/, with the secret<br>and the visitor's address" --> gateway
+  gateway -- "POST /query/stream<br><i>[HTTP, API key]</i>" --> desk
+
+  classDef person    fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
+  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  class you person
+  class worker,gateway,desk container
+```
+
+[Run live mode on your computer](running.md#run-live-mode-on-your-computer) shows how to start it,
+open the page and stop it.
+
 ### Worked request 1: a policy answer over HTTP
 
 ```mermaid
@@ -2288,6 +2339,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`demo_record.py`](../src/deploydesk/offline/demo_record.py) | Records one question for the demo site. On the host it checks the checkout and prints the plan. In the image it answers with a listener. It writes the recording and a run-log row. |
 | [`demo_data.py`](../src/deploydesk/offline/demo_data.py) | Writes the demo site's data files under `site/data/`, after checking each recording's data version and chunk ids. One of them holds the code's default limits for one question. Its second function compares a fresh export with the committed files. |
 | [`demo_recording.py`](../src/deploydesk/offline/demo_recording.py) | The shape of a recording. Its check refuses an API key, a path from a machine, or a line of DeployDesk's prompt files. |
+| [`stand_in_service.py`](../src/deploydesk/offline/stand_in_service.py) | Serves DeployDesk's app on `127.0.0.1` for the local live stack, with the stand-in answer model, a stand-in answer-review model and a search index made with the hash search model. It calls no model. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Reads each question's category, which the prompt loop's `group.py` uses as a group's topic. |
 | [`judge.py`](../src/deploydesk/offline/judge.py) | Grades saved answers with the judge model, from the saved chunks and look-up records. It never runs DeployDesk again, and never runs a look-up. The prompt loop's `judge.py` calls it. |

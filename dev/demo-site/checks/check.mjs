@@ -22,6 +22,7 @@ import {accessibility, accountText, download, keyboard, layout, menuRows, observ
 import {checkBuilt, proveBuilt} from "./built.mjs";
 import {checkCost, proveCost} from "./cost.mjs";
 import {checkHome, proveHome} from "./home.mjs";
+import {checkLive, proveLive} from "./live.mjs";
 import {checkPromptLoop, provePromptLoop} from "./prompt-loop.mjs";
 import {checkSearch, proveSearch} from "./search.mjs";
 import {checkSources, proveSources} from "./sources.mjs";
@@ -32,6 +33,8 @@ const require = createRequire(new URL("../../skills/mermaid-c4/package.json", im
 const puppeteer = require("puppeteer");
 const SITE = new URL("../../../site/", import.meta.url);
 const SERVER = fileURLToPath(new URL("../../demo-design/tools/serve.py", import.meta.url));
+const LIVE_SERVER = fileURLToPath(new URL("../../demo-design/tools/live_serve.py", import.meta.url));
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const WIDTHS = [320, 768, 1440];
 const MODES = ["light", "dark"];
 const HEIGHT = 900;
@@ -260,19 +263,54 @@ async function checkSite(browser, base) {
   return failed;
 }
 
+function liveInfo(lines) {
+  return new Promise(resolve => {
+    let url, code;
+    lines.on("line", line => {
+      if (line.startsWith("Open: ")) url = line.slice("Open: ".length);
+      if (line.startsWith("Test code: ")) code = line.slice("Test code: ".length);
+      if (url && code) resolve({url, code});
+    });
+  });
+}
+
+async function checkStopped(url) {
+  try {
+    await fetch(url, {signal: AbortSignal.timeout(WAIT_MS)});
+  } catch (error) {
+    if (error.cause?.code === "ECONNREFUSED") return;
+    throw error;
+  }
+  throw new Error("The local live stack still accepts connections after shutdown");
+}
+
 async function main() {
   const started = performance.now();
   const server = spawn(process.argv[2], [SERVER, "--port", "0", "--plants"],
     {stdio: ["ignore", "pipe", "inherit"]});
   const lines = createInterface({input: server.stdout});
   const stopped = once(server, "close");
-  let browser;
+  const live = spawn(process.argv[2], [LIVE_SERVER, "--port", "0"], {
+    cwd: ROOT, env: {...process.env, PYTHONPATH: "src"}, stdio: ["ignore", "pipe", "inherit"],
+  });
+  const liveLines = createInterface({input: live.stdout});
+  const liveStopped = once(live, "close");
+  let browser, liveUrl;
   try {
-    const base = await Promise.race([
-      once(lines, "line").then(([line]) => line),
-      stopped.then(() => {throw new Error("The local site server could not start");}),
+    const [base, liveStack] = await Promise.all([
+      Promise.race([
+        once(lines, "line").then(([line]) => line),
+        stopped.then(() => {throw new Error("The local site server could not start");}),
+      ]),
+      Promise.race([
+        liveInfo(liveLines),
+        liveStopped.then(() => {throw new Error("The local live stack could not start");}),
+      ]),
     ]);
+    liveUrl = liveStack.url;
     browser = await puppeteer.launch({args: ["--no-sandbox", "--disable-dev-shm-usage"]});
+    await proveLive(browser, liveUrl, withPage);
+    if (await checkLive(browser, liveUrl, withPage)) process.exitCode = 1;
     await proveChecks(browser, base);
     await proveHome(browser, base, withPage, expectFailure);
     await proveSources(browser, base, withPage, expectFailure);
@@ -297,8 +335,14 @@ async function main() {
       if (browser) await browser.close();
     } finally {
       lines.close();
+      liveLines.close();
       server.kill();
-      await stopped;
+      live.kill();
+      const [, [liveExit]] = await Promise.all([stopped, liveStopped]);
+      if (liveUrl) {
+        if (liveExit !== 0) throw new Error("The local live stack failed during the browser checks");
+        await checkStopped(liveUrl);
+      }
       console.log(`Browser check time: ${((performance.now() - started) / 1000).toFixed(1)} s.`);
     }
   }

@@ -640,6 +640,11 @@ def _live_usage_reader(client: LLMClient) -> UsageReader:
     return read_usage
 
 
+# why: The site's recordings made with the stand-in answer model, and the local live stack's runs,
+# show this name. One constant keeps the two the same.
+STAND_IN_ANSWER_MODEL_NAME = "stand-in answer model"
+
+
 class LabelBackedLLMClient:
     """Mock LLM client that returns schema-valid answers from eval labels.
 

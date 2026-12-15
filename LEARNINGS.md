@@ -4634,3 +4634,26 @@ This fixes the fault the T2 entry above found in the service's log.
   `<question id>`.
 - **`make live-ask` was tested before the local stack existed.** Its test runs it against the
   gateway inside the test, behind the headers that the Worker adds. T7 runs it against the stack.
+
+## 2026-12-15 — T7: the local live stack
+
+- **Wrangler runs the Worker's own script on a computer, with no Cloudflare login.** So
+  `make live-serve` runs `worker.mjs` itself, not a copy of its rules in Python. With no Cloudflare
+  in front of it, Wrangler passes the visitor's address on as `127.0.0.1`. So every local request
+  counts as one address, and 5 wrong codes block it until the stack starts again.
+- **A planted proxy caught a call that no one expected.** The test for "no call to a model" points
+  every proxy setting at a listener. Wrangler's banner asked npm for a newer version through it. The
+  stack now hides the banner, and the listener records no connection. A test that counted only
+  model calls would have missed it.
+- **DeployDesk reads `.env` for any setting it isn't given.** So the stand-in service sets its
+  search, storage and answer-review settings before the app starts. A test with a `.env` that names
+  PostgreSQL and the bge-small search model checks that nothing changes.
+- **The hash search model costs one path on 5 of the 10 predefined questions.** "Replaced chunk
+  found" depends on which chunks the search finds, and no arrow depends on it. The test exempts it
+  by name. The stand-ins exist only in the local stack: the live service keeps the answer model,
+  the answer-review model and the bge-small search model, and T11 now names `REVIEWER_MODEL`.
+- **The ARCHITECTURE tests count diagrams, and find the answer graph by `flowchart LR`.** A new
+  diagram under "Answering a question" raises two counts in the test. A left-to-right flowchart
+  there would be taken for the answer graph, so the local stack's diagram runs top to bottom.
+- **Ctrl+C reaches `make` too.** The stack stops cleanly and exits 0, but `make` ends with 130. The
+  tests send SIGINT to the stack's own process, and `docs/running.md` says what a person sees.

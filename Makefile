@@ -248,7 +248,7 @@ lint:
 typecheck:
 	$(PYTHON) -m mypy src
 	$(PYTHON) -m mypy prompt_loop --exclude 'prompt_loop/tests/'
-	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py dev/demo-design/tools/paths.py dev/demo-design/tools/to_events.py dev/demo-design/tools/upload.py dev/demo-design/tools/hosting_check.py dev/demo-design/tools/serve.py
+	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py dev/demo-design/tools/paths.py dev/demo-design/tools/to_events.py dev/demo-design/tools/upload.py dev/demo-design/tools/hosting_check.py dev/demo-design/tools/serve.py dev/demo-design/tools/live_serve.py
 
 diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
@@ -265,6 +265,7 @@ demo-hosting-check:
 demo-site-check:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
 	@test -d dev/demo-site/checks/node_modules/axe-core || { echo "run: npm ci --prefix dev/demo-site/checks"; exit 1; }
+	@test -d dev/demo-design/hosting/node_modules/wrangler || { echo "run: npm ci --prefix dev/demo-design/hosting"; exit 1; }
 	@node dev/demo-site/checks/check.mjs "$(PYTHON)"
 
 # why: a frame rate depends on the computer that measures it, so `check` doesn't run this.
@@ -289,8 +290,16 @@ demo-sample-run:
 	@test -n "$(RESULTS)" && test -n "$(QUESTION)" && test -n "$(FIXTURES_COMMIT)" || { echo "run: make demo-sample-run RESULTS=<file> QUESTION=<id> FIXTURES_COMMIT=<commit>"; exit 1; }
 	@$(PYTHON) dev/demo-design/tools/to_events.py "$(RESULTS)" --question "$(QUESTION)" --fixtures-commit "$(FIXTURES_COMMIT)" --out dev/demo-design/prototypes/sample-run.json
 
-.PHONY: demo-serve demo-design-serve demo-prototype-measure
+.PHONY: demo-serve demo-design-serve demo-prototype-measure live-serve
 PORT ?= 8000
+# why: A port supplied to Make must reach argparse as typed, without running any $(...) in it.
+ifneq ($(filter live-serve,$(MAKECMDGOALS)),)
+override PORT := $(value PORT)
+export PORT
+endif
+live-serve:
+	@PYTHONPATH=src $(PYTHON) dev/demo-design/tools/live_serve.py --port "$$PORT"
+
 demo-serve:
 	$(PYTHON) dev/demo-design/tools/serve.py --port "$(PORT)"
 

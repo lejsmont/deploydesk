@@ -1207,7 +1207,8 @@ Docker image takes only the libraries the server needs. `make install` stops if 
 that the lock doesn't name for this install, apart from pip. After `uv.lock` changes, run
 `make install` again before you compare a local check with CI.
 
-**Step 2.** Install the diagram checker, and the Chrome browser that it and the browser tests use.
+**Step 2.** Install the diagram checker, the Chrome browser that it and the browser tests use, and
+Wrangler, which runs the site's Worker on your computer.
 First run `node --version`. It should print `v22.12` or newer; CI uses version 22. If Node.js is
 missing or older, install a newer one; npm comes with it. Then run:
 
@@ -1216,6 +1217,8 @@ missing or older, install a newer one; npm comes with it. Then run:
 npm ci --prefix dev/skills/mermaid-c4
 # Install axe-core for the demo site's accessibility check
 npm ci --prefix dev/demo-site/checks
+# Install Wrangler, which runs the site's Worker in the local live stack that the browser checks start
+npm ci --prefix dev/demo-design/hosting
 ```
 
 The install downloads Chrome through Puppeteer, a library that controls the browser. On Linux,
@@ -1250,7 +1253,10 @@ It runs these steps in order, and stops at the first that fails:
    `prompt_loop/`, the package for the prompt loop. It fails if the tests leave too much of the
    Python code unrun; the `Makefile` sets that floor. Node runs the Worker script's tests.
 4. It checks the diagrams.
-5. It runs `make demo-site-check`, which opens the demo site's pages in Chrome. First, each check
+5. It runs `make demo-site-check`, which opens the demo site's pages in Chrome. First, it starts
+   [the local live stack](#run-live-mode-on-your-computer). The stack's home page must read live
+   mode's status from its own origin and find it on, and a status made to say "off" must fail.
+   The stack stops at the end, and its address must then refuse a connection. Next, each check
    must fail on a page made to fail it. Then every page in `site/` must pass every check, at 320,
    768 and 1440 pixels wide, in light and dark mode. Next, it opens every page in Chrome's phone
    view, 320 and 375 pixels wide. There the menu must take at most two rows. Next, it plays each
@@ -1281,7 +1287,11 @@ It runs these steps in order, and stops at the first that fails:
    describes.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
-line `Site pages checked: <n>. Browser visits: <n>.` comes first. The menu's lines follow, one for
+local live stack's two lines come first:
+`The planted live status failed as expected: The gateway did not report live mode on.` and
+`Live status and browser policy passed.` The stack's own log lines come around them: Wrangler's
+start with `[wrangler:info]`, and the gateway's are JSON. Of the lines about the pages,
+`Site pages checked: <n>. Browser visits: <n>.` comes first. The menu's lines follow, one for
 each page and width. Each has `Rows the menu takes: 2. At most: 2.` at its end. After them, the
 line `Pages whose menu was measured: <n>. Widths for each page: 2.` sums them up. The home page's
 lines come next, and each starts with `Home —`. After them come the lines of the Policies page
@@ -1399,6 +1409,8 @@ make install
 npm ci --prefix dev/skills/mermaid-c4
 # Install axe-core for the demo site's accessibility check
 npm ci --prefix dev/demo-site/checks
+# Install Wrangler, which runs the site's Worker in the local live stack that the browser checks start
+npm ci --prefix dev/demo-design/hosting
 ```
 
 On Linux, Chrome also needs system libraries. This command installs them, and needs administrator
@@ -4933,6 +4945,9 @@ live mode works this way.
 
 You need no model API key and no Docker.
 
+To try live mode without spending anything, [run it on your computer](#run-live-mode-on-your-computer)
+instead. It needs none of the above, apart from Python and Make.
+
 ## Set up the commands
 
 1. Install the project and sign in to Google Cloud:
@@ -5145,8 +5160,8 @@ The command reads these values:
   quotes. A value of only lowercase letters, digits and `_` that isn't an id there is refused. So a
   typo in an id costs nothing.
 - `REVIEW`: `on` or `off`, for answer review in this run. A run with answer review on costs more.
-- `LIVE_URL`: `https://deploydesk.dev/live/` for the demo site, or the local stack's address. It
-  must end in `/live/`. Plain `http` works only for `localhost`, `127.0.0.1` and `::1`.
+- `LIVE_URL`: `https://deploydesk.dev/live/` for the demo site, or
+  [the local stack's](#run-live-mode-on-your-computer) address. It must end in `/live/`. Plain `http` works only for `localhost`, `127.0.0.1` and `::1`.
 - The access code: the command asks for it, and doesn't show what you type. The code goes only in
   the request's body, never in an address, a header or the command's output.
 
@@ -5192,6 +5207,119 @@ The command reads these values:
 - A refused run prints `Refused: <reason>. Status: <HTTP status>.`
   [The gateway's section of ARCHITECTURE](ARCHITECTURE.md#live-modes-gateway) lists each reason.
 - The exit status is 0 only when the gateway's last line arrives.
+
+## Run live mode on your computer
+
+`make live-serve` runs the site, the gateway and DeployDesk on your computer. Nothing in it calls a
+model, Firestore or Cloud Run, so no run costs money. You need no Google Cloud sign-in and no API
+key. Use it to look at a live-mode page before you upload it, or to try `make live-ask`. The
+browser checks of `make check` start it too.
+[The local live stack in ARCHITECTURE](ARCHITECTURE.md#the-local-live-stack) shows its parts.
+
+Its answers come from stand-ins, not from the real models:
+
+- Each of the frozen 53 eval questions gets the reply that its answer key implies, from the
+  stand-in answer model. The 10 questions in `dev/live-mode/predefined-questions.json` take the
+  arrows that they took in the reference run that the file names.
+- Any other question gets one handoff:
+  `The stand-in answer model hands off every question that isn't one of the frozen 53 eval questions.`
+- With answer review on, the stand-in answer-review model accepts every draft.
+- The search uses the hash search model, so it can find other chunks than a real run would.
+- Every run's measured cost is zero.
+
+**You need:** Python 3.12 or newer, Make, Node.js 22.12 or newer, and npm.
+
+1. Install the project, and Wrangler, Cloudflare's tool that runs the site's Worker on your
+   computer:
+
+   ```bash
+   # Make a Python environment for this project only, and switch to it
+   python3 -m venv .venv && source .venv/bin/activate
+   # Install DeployDesk, the gateway's libraries and the development tools
+   make install
+   # Install Wrangler, at the version in its lock file
+   npm ci --prefix dev/demo-design/hosting
+   ```
+
+   Wrangler needs no Cloudflare account for this. The stack starts it without your `CLOUDFLARE_`
+   settings, so it can't reach an account.
+
+2. Start the stack:
+
+   ```bash
+   # Start the site, the gateway and DeployDesk on this computer; calls no model
+   make live-serve
+   ```
+
+   After a few seconds, it prints:
+
+   ```text
+   Starting the local live stack. Nothing in it calls a model, Firestore or Cloud Run.
+   Open: http://127.0.0.1:8000/
+   Test code: <test code>
+   Test code's allowance: $<amount>.
+   Press Ctrl+C to stop.
+   ```
+
+   - The test code is an access code that works only on this stack, with an allowance of one
+     dollar. It is new each time the stack starts, and stops working when the stack stops.
+   - For another port, set `PORT=<number>`. With `PORT=0`, your computer chooses a free one, and the
+     `Open:` line names it.
+   - The three parts' own log lines also appear in your terminal. They hold no code and no secret.
+
+3. Open the address from the `Open:` line in a browser. The pages are the same as on the domain,
+   and a request to `/live/` reaches this stack's gateway.
+
+4. In another terminal, in the same folder, ask a question through the stack. Type the test code
+   when it asks for `Access code:`:
+
+   ```bash
+   # Switch to the project's Python environment
+   source .venv/bin/activate
+   # Ask one question through the local stack; costs nothing
+   make live-ask QUESTION=<question id> REVIEW=off LIVE_URL=http://127.0.0.1:8000/live/ CONFIRM=1
+   ```
+
+   For `<question id>`, choose one from `dev/live-mode/predefined-questions.json`. It prints each
+   step's lines, as in [Ask one question through the gateway](#ask-one-question-through-the-gateway),
+   and ends with:
+
+   ```text
+   Cost: $<amount>. Cost measured: yes. Allowance left: $<amount>. Prices date: YYYY-MM-DD.
+   ```
+
+   The cost is zero, so the allowance left is the whole dollar. The prices' date is the one in
+   `.env.example`.
+
+5. Stop the stack with Ctrl+C. It stops all three parts, removes its temporary folder and prints
+   `Local live stack stopped.` Because `make` gets the Ctrl+C too, the exit status is 130, as for
+   any command that you stop.
+
+**Its settings:**
+
+- The gateway's limits and prices are the values in `.env.example`. A value in your shell wins.
+  For example, `GATEWAY_RUNS_PER_CODE=20 make live-serve` allows 20 runs of the test code in
+  `GATEWAY_RUN_WINDOW_SECONDS`.
+- The stack sets the rest of the gateway's settings itself: the store in memory, no identity token,
+  the allowed origin, and the address of its own DeployDesk. It makes three new secrets each time
+  it starts: the Worker's secret, the key for the hash of a visitor's address, and DeployDesk's API
+  key. None of them appears on a command line or in its output.
+- DeployDesk's settings for search, storage, answer review and logging are the stack's own, so
+  `.env` can't change them.
+- Every request reaches the gateway from the address `127.0.0.1`. So 5 wrong access codes, the
+  value of `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS`, block your own address for
+  `GATEWAY_BLOCK_SECONDS`. The block is kept in memory, so starting the stack again clears it.
+
+**If it stops:** each refusal is one line, and the exit status is 1. Nothing is left running.
+
+- `Wrangler isn't installed; run npm ci --prefix dev/demo-design/hosting.`
+- `The local live stack couldn't start: <part> wasn't ready within 30 seconds.` `<part>` is
+  `DeployDesk`, `the gateway` or `the Worker`. The log lines above it say why.
+- `The local live stack stopped: <part> exited.` The other parts stop too.
+- `The local live stack couldn't start: port <n> is in use. Choose another with PORT=<number>, or use PORT=0.`
+  Another program, such as `make demo-serve`, uses that port.
+- A line that names a `GATEWAY_` setting, or `QUESTION_MAX_CHARS`: the value your shell gives it
+  is invalid.
 
 ---
 
