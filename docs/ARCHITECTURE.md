@@ -1163,6 +1163,28 @@ none within the page's wait, shows "Live mode switched off". A refused code's re
 one of the page's own messages, so no text from the gateway reaches the page. The page keeps an
 accepted code in one variable, so a reload or a new tab asks for it again.
 
+With a code accepted, the visitor chooses a predefined question or types one, and may switch
+answer review on. A run reaches the page like this:
+
+1. [`stream.js`](../site/js/stream.js) posts the code, the question and the switch to
+   `POST /live/run`, and reads the reply's lines as they arrive. A refused run's reason, like a
+   refused code's, only chooses one of the page's own messages.
+2. `live.js` hands each event to the player in `home.js`. `run.js` turns the events into visits as
+   they arrive, as it does for a recording.
+3. The player lights each step and arrow through `loop.js`. Each step stays on screen for at least
+   1.5 seconds divided by the chosen speed, so a step that arrives sooner waits its turn. While
+   steps arrive, each step's panel is short: the step's name, what it does, and its time.
+4. DeployDesk's last line brings the answer and the trace, and `panels.js` then fills in what each
+   step found, as for a recording. The gateway's last line brings the run's cost and the allowance
+   left. A run that stops says so, and keeps the steps that arrived.
+
+Every value from a run goes into the page as text, through `text.js`. Nothing keeps the question or
+the answer, and the address stays `/?mode=live`. Until the run ends, a link to a deep dive opens in
+a new tab. After it, [`back-link.js`](../site/js/back-link.js) takes the deep dive's back link back
+through the browser's history, so the browser shows the page it kept, with the run. A request for a
+change ends at the ticket step, as in a recording, and its panel says that the ticket request was
+kept nowhere.
+
 You manage live mode with seven `make live-*` commands, which run on your own computer, not in the
 gateway:
 

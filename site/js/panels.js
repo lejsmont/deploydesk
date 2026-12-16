@@ -1,13 +1,15 @@
 /**
- * Builds what the home page says about one recording: the step panel for each visit, the
- * caption and tag for each arrow taken, and the answer with its sources.
+ * Builds what the home page says about one run, a recording or a live run: the step panel
+ * for each visit, the caption and tag for each arrow taken, and the answer with its sources.
+ * For a live run whose steps are still arriving, `describeStream` builds the panels and
+ * captions that show meanwhile.
  *
  * Every value from a data file reaches the page through text.js, so it shows as text and is
  * never read as markup. A chunk shows as its document's title and its number, never as its
  * id.
  */
 import {block, chunkLink as linkToChunk, citedChunk, data, facts, labelled, marked, recordFacts, recordLink, words} from "./parts.js";
-import {appendText} from "./text.js";
+import {appendText, setText} from "./text.js";
 import {costOf, pricesFor, runCost, searchParts} from "./run.js";
 import {WORDS, count, dollars, keyWords, ordinal, runTimeTaken, sayTheSame, timeTaken} from "./words.js";
 
@@ -51,11 +53,140 @@ export function fitQuotes(root) {
  */
 const isDraft = value => typeof value?.text === "string";
 
+/** Returns an amount of dollars from the gateway as the page shows it, or null when it isn't one. */
+function gatewayDollars(amount) {
+  return typeof amount === "number" && amount >= 0 && amount < 1e21 ? dollars(amount) : null;
+}
+
 /**
- * Makes everything the page shows for one recording. `recording` is the recording, `visits`
+ * Makes the facts of a live run, marked data-this-run. `finished` is the stream's
+ * `run_finished` line and `gateway` its `gateway_finished` line, each null when it didn't
+ * come. `visits` are the run's visits, and `reviewOn` says whether the run was sent with
+ * answer review on. `allowance` is the allowance left as the page shows it, or null.
+ *
+ * The time is the steps' times added up, as for a recording. The cost and the prices' date
+ * are the gateway's. A run that stopped shows only what arrived.
+ */
+export function liveFacts({finished, gateway, visits, reviewOn, allowance}) {
+  const cost = gateway ? gatewayDollars(gateway.cost_usd) : null;
+  const pairs = [
+    ...finished ? [
+      [WORDS.runModel, finished.answer_model || WORDS.noModel],
+      [WORDS.runReview, reviewOn ? WORDS.on : WORDS.off],
+      [WORDS.runPrompt, finished.prompt_version],
+      [WORDS.runData, finished.data_version],
+      [WORDS.runTook, runTimeTaken(visits.reduce((sum, visit) => sum + visit.tookMs, 0)), "data-run-time"],
+    ] : [],
+    ...cost === null ? [] : [[WORDS.liveRunCost, cost, "data-run-cost"]],
+    ...allowance === null ? [] : [[WORDS.allowanceLeft, allowance, "data-run-allowance"]],
+    ...typeof gateway?.prices_date === "string" ? [[WORDS.pricesDate, gateway.prices_date]] : [],
+  ];
+  const costPage = marked(words("a", WORDS.costPage), "data-cost-page");
+  costPage.href = "/cost/";
+  return marked(block("div", "stack gap-s-2", words("h2", WORDS.thisLiveRun), pairs.length && facts(pairs),
+    gateway && gateway.cost_measured !== true && marked(words("p", WORDS.costUnmeasured), "data-cost-unmeasured"),
+    block("p", "", costPage)), "data-this-run");
+}
+
+/**
+ * Makes what the step panel and the caption under the loop show while a live run's steps
+ * arrive. `board` is the loop from loop.js.
+ *
+ * Returns {before, panels, captions, panelOf, captionOf, stopped}:
+ * - `before`: the panel shown until the first step arrives;
+ * - `panels` and `captions`: every block that the two parts can show during the run. All
+ *   of them go into the page before the first step arrives, so each part is as tall as its
+ *   tallest block from the start, and nothing moves as the steps arrive;
+ * - `panelOf(visit, skipped)`: fills the panel for a visit, and returns it. `visit` is a
+ *   visit from `visitReader` in run.js, and `skipped` says that answer review is off;
+ * - `captionOf(visit)`: returns the caption for the arrow into a visit, or the caption
+ *   shown before the first step when `visit` is null;
+ * - `stopped()`: changes every panel's notes to say that the run stopped.
+ *
+ * A panel names the step and says what it does. What the step found needs the run's last
+ * line, so it shows only once the run has ended.
+ */
+export function describeStream(board) {
+  const note = text => words("p", text, "small muted");
+  const notes = [];
+  let hasStopped = false;
+  function panel(step, key, does) {
+    const later = note(WORDS.foundLater), newTab = note(WORDS.newTab);
+    notes.push({later, newTab});
+    const link = words("a", WORDS.deepDive);
+    link.dataset.deepDive = step.deepDive;
+    link.href = step.deepDive;
+    // why: every line that the status can show lies in the panel from the start, in one
+    // place. So the panel keeps the room of the longest, and doesn't grow when the line
+    // changes. The lines, in order: running, took, unfinished, and skipped for the review step.
+    const status = marked(block("div", "panel-status", words("p", WORDS.stepRunning), words("p", WORDS.stepTook(timeTaken(0))),
+      words("p", WORDS.stepUnfinished), step.id === "review" && words("p", WORDS.reviewOff)), "data-panel-status");
+    const element = block("div", "stack gap-s-1",
+      // why: the place holds a step's number from the start. An empty line would take no
+      // room, and the panel would grow when its step came.
+      marked(words("p", WORDS.stepPlace(1), "panel-place"), "data-panel-place"), words("h2", step.name), words("p", does),
+      status, later, block("p", "", link), newTab);
+    element.dataset.visit = key;
+    return element;
+  }
+  const steps = new Map([...board.steps.values()].map(step => [step.id, panel(step, step.id, step.does)]));
+  const before = block("div", "stack gap-s-1",
+    words("p", WORDS.liveWaiting, "panel-place"), words("h2", WORDS.liveBefore), words("p", WORDS.liveBeforeBody));
+  before.dataset.visit = 0;
+
+  // Every caption a visit can get, by its words.
+  const lines = new Map();
+  const line = text => {
+    if (!lines.has(text)) lines.set(text, words("p", text));
+    return lines.get(text);
+  };
+  /** Returns the words of the caption for the arrow into a visit. */
+  function captionWords(visit) {
+    if (!visit) return WORDS.captionBefore;
+    if (!visit.arrow) return WORDS.captionFirst;
+    const arrow = board.arrows.get(visit.arrow.arrow);
+    if (arrow.leftOut) return WORDS.captionLeftOut;
+    return arrow.label || WORDS.tagDraft;
+  }
+  // why: each caption is made now, so that the part keeps room for its tallest one.
+  for (const text of [WORDS.captionBefore, WORDS.captionFirst, WORDS.captionLeftOut, WORDS.tagDraft,
+    ...[...board.arrows.values()].filter(arrow => !arrow.leftOut && arrow.label).map(arrow => arrow.label)]) line(text);
+
+  return {
+    before,
+    panels: [before, ...steps.values()],
+    captions: [...lines.values()],
+    panelOf(visit, skipped) {
+      const element = steps.get(visit.step);
+      setText(element.querySelector("[data-panel-place]"), WORDS.stepPlace(visit.place));
+      const [running, took, unfinished, off] = element.querySelector("[data-panel-status]").children;
+      const line = skipped && off ? off : visit.tookMs !== null ? setText(took, WORDS.stepTook(timeTaken(visit.tookMs)))
+        : hasStopped ? unfinished : running;
+      for (const other of [running, took, unfinished, off]) other?.toggleAttribute("data-status-now", other === line);
+      return element;
+    },
+    captionOf: visit => line(captionWords(visit)),
+    stopped() {
+      hasStopped = true;
+      for (const {later, newTab} of notes) {
+        setText(later, WORDS.foundNever);
+        newTab.hidden = true;
+      }
+    },
+  };
+}
+
+/**
+ * Makes everything the page shows for one run. `recording` is the recording, `visits`
  * its visits from run.js, `board` the loop from loop.js, `chunks` the Map from `chunkIndex`
  * in parts.js, `titles` a Map from each policy document's id to its title, and `answerKey`
  * the question's answer key, or undefined.
+ *
+ * For a live run, `recording` holds the stream's events, with the answer, the trace and the
+ * account records of its `run_finished` line, and `live` is the element from `liveFacts`.
+ * A live run has no prices and no date, so its panels show no cost. Its facts are `live`.
+ * A chunk that the policy documents don't hold shows as its id, and nothing throws: the
+ * live service may hold newer documents than this site.
  *
  * Returns {before, captionBefore, panels, captions, tags, answerText, answerSources, runFacts}:
  * - `before` and `captionBefore`: the panel and the caption shown until the question starts;
@@ -70,14 +201,14 @@ const isDraft = value => typeof value?.text === "string";
  * Throws an Error when the search's chunks, the answer's citations or the answer key name a
  * chunk that policies.json doesn't hold. A draft may cite such an id, and its panel says so.
  */
-export function describeRun({recording, visits, board, chunks, titles, answerKey}) {
+export function describeRun({recording, visits, board, chunks, titles, answerKey, live = null}) {
   const {trace, answer, header} = recording;
   const lookUps = recording.tool_evidence;
-  const date = header.run_at.slice(0, 10);
+  const date = live ? null : header.run_at.slice(0, 10);
   const stepName = id => board.steps.get(id).name;
 
   /** Makes a link to a chunk's place among the policies, named by its title and number. */
-  const chunkLink = id => linkToChunk(chunks, id);
+  const chunkLink = id => live ? citedChunk(chunks, id) : linkToChunk(chunks, id);
 
   /** Says that a chunk's document is archived, and which document replaced it. */
   function archivedNote(id) {
@@ -125,7 +256,8 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     if (arrow.to === "answer") {
       return answer.needs_escalation ? WORDS.tagHandoffDraft : `${WORDS.tagAnswer} · ${citations(answer)}`;
     }
-    if (arrow.to === "ticket") return WORDS.tagTicket;
+    // why: the live service keeps no ticket request, so a live run's arrow can't say "saved".
+    if (arrow.to === "ticket") return live ? WORDS.tagTicketUnkept : WORDS.tagTicket;
     // why: a recording made before every decline kept its reason holds only the decline's kind.
     const reason = trace.escalation_reason ?? (arrow.to === "decline" ? trace.deficiency?.kind : null);
     if (reason && (arrow.to === "decline" || arrow.to === "handoff")) return `${WORDS.tagReason} ${reason}`;
@@ -154,13 +286,16 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
       // draws that arrow says nothing about what this step found.
       const arrow = next && board.arrows.get(next.arrow.arrow);
       const reason = trace.escalation_reason && labelled(WORDS.recordedReason, trace.escalation_reason);
+      // why: a recording's ticket request was saved. The live service keeps none, so a live
+      // run's ticket request was only written.
+      const ticket = live ? WORDS.readTicketUnkept : WORDS.readTicket;
       const byArrow = {
         "read-plan": () => [words("p", WORDS.readOrdinary)],
-        "read-ticket": () => [words("p", WORDS.readTicket)],
+        "read-ticket": () => [words("p", ticket)],
         "read-handoff": () => [words("p", WORDS.readHandsOff), words("p", arrow.takenWhen), reason],
         "blank-question": () => [words("p", WORDS.readBlank), reason],
       };
-      if (!arrow) return [words("p", visit.result.ticket_request ? WORDS.readTicket : WORDS.readOrdinary)];
+      if (!arrow) return [words("p", visit.result.ticket_request ? ticket : WORDS.readOrdinary)];
       return byArrow[arrow.id]?.() ?? [words("p", arrow.takenWhen), reason];
     },
     plan(visit, next) {
@@ -251,7 +386,7 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
         return [labelled(WORDS.reviewVerdict, review.verdict), words("p", WORDS.reviewReason), ...quote(review.reason, {long: true})];
       }
       return [trace.review_failure_reason
-        ? labelled(WORDS.reviewFailed, trace.review_failure_reason) : words("p", WORDS.reviewNone)];
+        ? labelled(WORDS.reviewFailed, trace.review_failure_reason) : words("p", live ? WORDS.reviewNoneLive : WORDS.reviewNone)];
     },
     answer() {
       const failed = lookUps.filter(lookUp => lookUp.outcome !== "ok").length;
@@ -280,10 +415,12 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     ticket(visit) {
       const request = visit.result.ticket_request;
       return [
-        words("p", WORDS.ticketSaved),
+        // why: the live service keeps no ticket request, so a live run's request has no id,
+        // and the panel says that it was kept nowhere.
+        words("p", live ? WORDS.ticketUnkept : WORDS.ticketSaved),
         request && facts([[WORDS.ticketAction, request.action],
           ...Object.entries(request.details).map(([key, value]) => [keyWords(key), value]),
-          ...answer.proposal_id === null ? [] : [[WORDS.ticketId, answer.proposal_id]]]),
+          ...live || answer.proposal_id === null ? [] : [[WORDS.ticketId, answer.proposal_id]]]),
         words("p", WORDS.reply), ...quote(answer.text, {long: true}),
       ];
     },
@@ -301,9 +438,10 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     if (visit.tokens.length) {
       pairs.push([WORDS.tokens, known ? WORDS.tokensInOut(sum("input_tokens"), sum("output_tokens")) : WORDS.tokensUnknown]);
     }
-    pairs.push([WORDS.cost, cost === null ? WORDS.costUnknown : dollars(cost)]);
+    // why: a live run's stream holds no prices. The gateway gives the whole run's cost.
+    if (!live) pairs.push([WORDS.cost, cost === null ? WORDS.costUnknown : dollars(cost)]);
     return [facts(pairs),
-      visit.tokens.length && prices ? words("p", WORDS.priceNote(date, prices.input, prices.output), "small muted") : null];
+      !live && visit.tokens.length && prices ? words("p", WORDS.priceNote(date, prices.input, prices.output), "small muted") : null];
   }
 
   /** Makes a link to a step's deep dive. The player adds the question and the place to it. */
@@ -345,8 +483,8 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
   }
 
   const read = lookUps.map(lookUp => recordLink(lookUp)).filter(Boolean);
-  const total = runCost(recording, visits);
-  const runFacts = facts([
+  const total = live ? null : runCost(recording, visits);
+  const runFacts = live ? null : facts([
     [WORDS.runDate, date],
     [WORDS.runModel, header.answer_model.name],
     ...header.review_on ? [[WORDS.runReviewModel, header.review_model]] : [],
@@ -371,7 +509,7 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
   costPage.href = "/cost/";
   const below = [
     answerKey && marked(block("div", "stack gap-s-2", keyBlocks(answerKey)), "data-answer-key"),
-    marked(block("div", "stack gap-s-2", words("h2", WORDS.thisRun), runFacts, block("p", "", costPage)), "data-this-recording"),
+    live ?? marked(block("div", "stack gap-s-2", words("h2", WORDS.thisRun), runFacts, block("p", "", costPage)), "data-this-recording"),
   ];
 
   const tags = visits.map(tagOf);

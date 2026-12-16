@@ -45,7 +45,7 @@ The code that runs each step is the graph built by `_build_answer_graph` in
 | 8 | Answer, or a handoff that the draft wrote | `answer` | ending | the graph's end, after `review` |
 | 9 | Decline | `decline` | ending | `abstain` |
 | 10 | Hand off | `handoff` | ending | the graph's end, after `validate` |
-| 11 | Hand off, with a saved ticket request | `ticket` | ending | the graph's end, after `gate` and `validate` |
+| 11 | Hand off, with a ticket request | `ticket` | ending | the graph's end, after `gate` and `validate` |
 
 ### Arrows
 

@@ -3,7 +3,7 @@
  * the ticket request that the first step saved, the way the question took into its last
  * step, what its steps took together, the reply, and the path the question took.
  *
- * The page explains two steps: "Hand off" and "Hand off, with a saved ticket request". The
+ * The page explains two steps: "Hand off" and "Hand off, with a ticket request". The
  * worked example is one recorded request for a change, which the page's HTML names in
  * data-recording. This script reads from the recording:
  * - the question's words;

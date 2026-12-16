@@ -23,7 +23,7 @@ import {accessibility, accountText, download, keyboard, layout, menuRows, observ
 import {checkBuilt, proveBuilt} from "./built.mjs";
 import {checkCost, proveCost} from "./cost.mjs";
 import {checkHome, proveHome} from "./home.mjs";
-import {checkLive, checkLiveMode, proveLive, proveLiveMode} from "./live.mjs";
+import {REAL_RUNS, checkLive, checkLiveMode, proveLive, proveLiveMode} from "./live.mjs";
 import {checkPromptLoop, provePromptLoop} from "./prompt-loop.mjs";
 import {checkSearch, proveSearch} from "./search.mjs";
 import {checkSources, proveSources} from "./sources.mjs";
@@ -291,8 +291,11 @@ async function main() {
     {stdio: ["ignore", "pipe", "inherit"]});
   const lines = createInterface({input: server.stdout});
   const stopped = once(server, "close");
+  // why: the gateway refuses a code's runs past GATEWAY_RUNS_PER_CODE within its window. The
+  // live checks start REAL_RUNS runs with the stack's one test code, so the stack gets
+  // exactly that many: the smallest setting that lets them all through.
   const live = spawn(process.argv[2], [LIVE_SERVER, "--port", "0"], {
-    cwd: ROOT, env: {...process.env, PYTHONPATH: "src"}, stdio: ["ignore", "pipe", "pipe"],
+    cwd: ROOT, env: {...process.env, PYTHONPATH: "src", GATEWAY_RUNS_PER_CODE: String(REAL_RUNS)}, stdio: ["ignore", "pipe", "pipe"],
   });
   const liveLines = createInterface({input: live.stdout});
   // The stack's log lines, which it writes on stderr: the gateway's among them, one for each

@@ -366,7 +366,7 @@ flowchart LR
   review["Review, if switched on"]
   answer(["Answer, or a handoff<br>that the draft wrote"])
   handoff(["Hand off"])
-  ticket(["Hand off, with a<br>saved ticket request"])
+  ticket(["Hand off, with a<br>ticket request"])
   decline(["Decline"])
 
   read -. "A question" .-> plan

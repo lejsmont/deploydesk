@@ -57,7 +57,7 @@ saved.
 
 | Step | What `result` holds |
 | --- | --- |
-| Read the question; Hand off, with a saved ticket request | `ticket_request`: the action and details of the ticket request the store saved |
+| Read the question; Hand off, with a ticket request | `ticket_request`: the action and details of the ticket request that the first step wrote |
 | Look up the account | `look_up_record`: the record the look-up returned. After a failed look-up, `look_up_failure` says why instead |
 | Search the policies | `search_rankings`: every candidate the search ranked, in final order |
 | Write a draft | `draft`: the draft, or why there is no draft that can be read |

@@ -129,7 +129,7 @@ The boxes are the 11 steps in the README's diagram "How DeployDesk decides, step
 8. Answer, or a handoff that the draft wrote;
 9. Decline;
 10. Hand off;
-11. Hand off, with a saved ticket request.
+11. Hand off, with a ticket request.
 
 Three of them need a gloss:
 

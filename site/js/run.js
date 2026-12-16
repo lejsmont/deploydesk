@@ -1,6 +1,7 @@
 /**
- * Reads one recording: which steps the question reached, how long each stays on screen,
- * what each step's model calls cost, and what a search added to the question's words.
+ * Reads one run, a recording or a live run: which steps the question reached, how long
+ * each stays on screen, what each step's model calls cost, and what a search added to the
+ * question's words.
  *
  * Nothing here touches the page, so a test can load this module without a browser.
  */
@@ -28,41 +29,68 @@ export function searchParts(query) {
 }
 
 /**
- * Takes a recording, and returns its visits in order. A visit is one time the question
- * reached a step: "Plan the next step" gets three visits when it runs three times.
+ * Makes a reader that turns a run's events into visits, one event at a time. A live run
+ * gives it each event as it arrives, and `visitsOf` gives it a whole recording's.
  *
- * Each visit holds:
+ * A visit is one time the question reached a step: "Plan the next step" gets three visits
+ * when it runs three times. Each visit holds:
  * - `place`: its place in the run, counted from 1;
  * - `step` and `pass`: the step's id, and which time this step ran;
  * - `arrow`: the arrow_taken event that led here, or null for the first visit;
  * - `tookMs`: the whole milliseconds the step really took;
  * - `tokens`: the input and output tokens of each model call the step made;
  * - `result`: what the step found.
+ * A visit joins the list when its step starts. Until the step finishes, its `tookMs`,
+ * `tokens` and `result` are null.
+ *
+ * Returns {visits, read, open}:
+ * - `visits`: the visits so far, in order;
+ * - `read(event)`: takes the next event. Returns the visit that the event started or
+ *   finished, or null for any other event. Throws an Error when a step starts before the
+ *   last one finished, or finishes without starting;
+ * - `open()`: the visit whose step hasn't finished, or null.
+ */
+export function visitReader() {
+  const visits = [];
+  let arrow = null, open = null;
+  function read(event) {
+    if (event.event === "arrow_taken") {
+      arrow = event;
+      return null;
+    }
+    if (event.event === "step_started") {
+      if (open) throw new Error(`The recording starts ${event.step} before ${open.step} finished.`);
+      open = {place: visits.length + 1, step: event.step, pass: event.pass, startedAt: event.at, arrow,
+        tookMs: null, tokens: null, result: null};
+      arrow = null;
+      visits.push(open);
+      return open;
+    }
+    if (event.event === "step_finished") {
+      if (!open || open.step !== event.step || open.pass !== event.pass) {
+        throw new Error(`The recording finishes ${event.step} without starting it.`);
+      }
+      const visit = Object.assign(open, {tookMs: event.at - open.startedAt, tokens: event.tokens, result: event.result});
+      open = null;
+      return visit;
+    }
+    return null;
+  }
+  return {visits, read, open: () => open};
+}
+
+/**
+ * Takes a recording, and returns its visits in order, as `visitReader` describes them.
  *
  * Throws an Error when a step starts before the last one finished, when a step never
  * finishes, or when the recording holds no step.
  */
 export function visitsOf(recording) {
-  const visits = [];
-  let arrow = null, open = null;
-  for (const event of recording.events) {
-    if (event.event === "arrow_taken") {
-      arrow = event;
-    } else if (event.event === "step_started") {
-      if (open) throw new Error(`The recording starts ${event.step} before ${open.step} finished.`);
-      open = {place: visits.length + 1, step: event.step, pass: event.pass, startedAt: event.at, arrow};
-      arrow = null;
-    } else if (event.event === "step_finished") {
-      if (!open || open.step !== event.step || open.pass !== event.pass) {
-        throw new Error(`The recording finishes ${event.step} without starting it.`);
-      }
-      visits.push({...open, tookMs: event.at - open.startedAt, tokens: event.tokens, result: event.result});
-      open = null;
-    }
-  }
-  if (open) throw new Error(`The recording never finishes ${open.step}.`);
-  if (!visits.length) throw new Error("The recording holds no step.");
-  return visits;
+  const reader = visitReader();
+  for (const event of recording.events) reader.read(event);
+  if (reader.open()) throw new Error(`The recording never finishes ${reader.open().step}.`);
+  if (!reader.visits.length) throw new Error("The recording holds no step.");
+  return reader.visits;
 }
 
 /**

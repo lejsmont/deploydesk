@@ -4691,3 +4691,29 @@ This fixes the fault the T2 entry above found in the service's log.
   request in Read's finished event, which was true either way. T4's review and T9's brief missed it
   too. Fable's T9 page found it, because the page drew the path. The test now asserts the arrows
   and the steps in order. One miss, so this is logged, with no new rule.
+
+## 2026-12-15 — T9: a live run through the loop
+
+- **While steps arrive, each step's panel is short.** Recorded mode keeps the layout still by
+  giving each panel the room of the tallest, so it needs every panel's content before it plays. A
+  live run can't know that room in advance, and several panels need the answer and the trace,
+  which only the last line brings. So each panel shows the step's name, what it does and its time,
+  and every panel fills in at the end. T9's locked line said "the same step panel"; the milestone
+  records the change.
+- **Building the page found F2.** The page drew the path that the events named, and a request for
+  a change ended at "Hand off". The events' own tests had checked what Read found, but not the
+  arrow it took.
+- **One reason covers two outcomes, so the page can't promise a cost.** The gateway refunds a run
+  that DeployDesk refused, but keeps the whole reservation when DeployDesk can't be reached or
+  takes too long to start. Both reach the page as `live_service_unavailable`. So its message says
+  that the allowance it shows may be too high until the next run, not that the run cost nothing.
+- **Answer review raises what a run reserves, so one refusal doesn't always end a code.** After
+  `allowance_used_up` with answer review on, the page keeps the code and suggests switching
+  answer review off. With it off, the page forgets the code, as before.
+- **The checks count the real runs, and the gateway's log must agree.** `REAL_RUNS` sets the
+  stack's `GATEWAY_RUNS_PER_CODE`, and the last line compares it with the runs the gateway
+  started. A new check that starts a run nobody counted fails there, not later with
+  `too_many_runs`.
+- **The back link returns to a live run through the browser's history.** Nothing stores a run, so
+  a fresh load can't rebuild one. Going back lets the browser show the page it kept. Only Chrome is
+  checked.

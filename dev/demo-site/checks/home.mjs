@@ -139,7 +139,7 @@ function costText(recording) {
  * began, rounded down. A step whose start and finish fall in the same millisecond took
  * under 1 ms, so a total of 0 says only that each step did.
  */
-function timeText(recording) {
+export function timeText(recording) {
   let total = 0, started = 0;
   for (const event of recording.events) {
     if (event.event === "step_started") started = event.at;

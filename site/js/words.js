@@ -90,7 +90,7 @@ export const LOOP_STEPS = [
   {"id": "answer", "kind": "end", "name": "Answer, or a handoff that the draft wrote"},
   {"id": "decline", "kind": "end", "name": "Decline"},
   {"id": "handoff", "kind": "end", "name": "Hand off"},
-  {"id": "ticket", "kind": "end", "name": "Hand off, with a saved ticket request"}
+  {"id": "ticket", "kind": "end", "name": "Hand off, with a ticket request"}
 ];
 
 // ---------------------------------------------------------------------------------------
@@ -265,6 +265,46 @@ export const WORDS = {
 
   // When the page can't play.
   failed: "The recording could not load",
+
+  // A live run, while its steps arrive. The step panel then names the step on screen, and
+  // shows what each step found only once the whole run is on the page.
+  stepPlace: place => `Step ${place}`,
+  liveWaiting: "Waiting",
+  liveStepNow: (place, name) => `Step ${place}: ${name}.`,
+  liveSkippedNow: (place, name) => `Step ${place}: ${name}. Answer review is off, so this step is skipped.`,
+  liveBefore: "The run has started",
+  liveBeforeBody: "DeployDesk has the question. Its first step shows here as soon as it starts.",
+  // The player's name for a screen reader while it plays a live run.
+  livePlayer: "The loop, playing one live question",
+  // What a screen reader says when a live run's answer shows.
+  liveEnded: "The run has ended. Its answer shows under \"The answer\".",
+  stepRunning: "This step is running now.",
+  stepUnfinished: "The run stopped before this step finished.",
+  stepTook: time => `This step took ${time}.`,
+  foundLater: "What this step found shows here when the run ends.",
+  foundNever: "The run stopped, so the page can't show what this step found.",
+  newTab: "Until the run ends, a link to a step opens in a new tab, so that the run stays on this page.",
+  // The caption for a path that the picture draws only when a question takes it.
+  captionLeftOut: "A path that the picture shows only when a question takes it. When the run ends, this caption says why this question took it.",
+  // A request for a change in live mode. The live service writes its ticket request and
+  // keeps it nowhere, so these stand where a recording's words say "saved".
+  tagTicketUnkept: "Ticket request, kept nowhere",
+  readTicketUnkept: "It found a request for a change. So it wrote a ticket request, and handed the question off. Live mode keeps no ticket requests, so this one is kept nowhere.",
+  ticketUnkept: "The ticket request that DeployDesk wrote. Live mode kept it nowhere:",
+  reviewNoneLive: "This run holds no answer review for this step.",
+
+  // The facts of a live run.
+  thisLiveRun: "This run",
+  runReview: "Answer review",
+  on: "On",
+  off: "Off",
+  noModel: "None was called",
+  liveRunCost: "The run cost",
+  allowanceLeft: "Allowance left",
+  pricesDate: "Model prices as of",
+  costUnmeasured: "The run's tokens couldn't all be measured, so it cost the most it could.",
+  // Under "The answer", when a live run stopped before its answer.
+  noAnswer: "This run gave no answer.",
 
   // On a deep dive's path: the tag on "Review, if switched on" when answer review was off.
   // The home page's HTML holds the same word.

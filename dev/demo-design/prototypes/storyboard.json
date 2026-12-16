@@ -62,9 +62,9 @@
     },
     {
       "id": "ticket",
-      "name": "Hand off, with a saved ticket request",
+      "name": "Hand off, with a ticket request",
       "kind": "end",
-      "does": "The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running."
+      "does": "The question asked for a change, so DeployDesk wrote a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running."
     }
   ],
   "arrow": [

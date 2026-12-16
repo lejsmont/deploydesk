@@ -4209,7 +4209,7 @@ The last three deep dives are for the steps that end a question:
 - "Answer, or a handoff that the draft wrote", at `/steps/answer/`;
 - "Decline", at `/steps/decline/`;
 - "Hand off", at `/steps/handoff/`. This one page explains two steps: "Hand off" and "Hand off,
-  with a saved ticket request". So the loop's 11 steps have 10 deep dives.
+  with a ticket request". So the loop's 11 steps have 10 deep dives.
 
 Each explains its step on worked examples, as the pages of
 [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) do. A
@@ -5293,15 +5293,24 @@ Its answers come from stand-ins, not from the real models:
 
    - Choose **Live**. The page asks the gateway whether live mode is on, then shows a box for the
      access code.
-   - Type the test code, and press **Use code**. The page shows the allowance left and a list of
-     the predefined questions. Choosing one there doesn't run it; `make live-ask`, in step 4, runs
-     a question.
+   - Type the test code, and press **Use code**. The page shows the allowance left, the answer
+     review switch, which is off, the list of predefined questions, and a box for a question of
+     your own.
+   - Choose a question and press **Run this question**, or type one and press **Ask DeployDesk**.
+     The loop lights each step as its line arrives. When the run ends, each step's panel shows what
+     it found, and **This run** shows the run's time, its cost and the allowance left. The cost is
+     zero here.
+   - A question of your own gets the stand-in's handoff. With the switch on, the loop also lights
+     "Review, if switched on".
+   - Each run counts towards `GATEWAY_RUNS_PER_CODE` in `GATEWAY_RUN_WINDOW_SECONDS`. After that,
+     the page says that the code "has started as many questions as it may for now". **Its
+     settings**, below, says how to allow more.
    - The page keeps the code only while it is open, so a reload or a new tab asks for it again.
      Your browser may offer to save the code as a password. The page can't stop that offer.
    - A wrong code gets a message beside the box, and counts towards the block that
      **Its settings**, below, describes.
 
-4. In another terminal, in the same folder, ask a question through the stack. Type the test code
+4. To ask from the terminal instead, open another terminal in the same folder. Type the test code
    when it asks for `Access code:`:
 
    ```bash
@@ -5356,7 +5365,12 @@ Its answers come from stand-ins, not from the real models:
 
 `make demo-site-check`, and so `make check`, start the stack and check live mode's part of the
 home page there. Most checks answer the page's request themselves, so their replies never reach
-the gateway. Only two wrong codes reach it, so the block in **Its settings** never starts.
+the gateway. Two kinds of request do reach it:
+
+- **Two wrong codes,** so the block in **Its settings** never starts.
+- **The runs of the test code** that the checks marked "run on the stack" make. `live.mjs` counts
+  them in `REAL_RUNS`, and `check.mjs` starts the stack with `GATEWAY_RUNS_PER_CODE` set to that
+  count. So the limit on runs refuses none of them, and the last line checks the count.
 
 First, each check must fail on a page made to fail it. Those lines start with `Live plant,` and
 say `failed as expected`. A line that says `passed or failed for the wrong reason` means a check
@@ -5377,9 +5391,35 @@ missed its fault. Later, after the home page's lines, each check prints one line
 - `Every other refusal and failure`: each other refusal of a code, a reply that the page can't
   read and a failed request put their own message beside the box, and the form stayed. Markup in a
   reply made no element. It ends with `Replies planted: <n>.`
-- `Each state, 320 px, light` and `Each state, 1440 px, dark`: the form with a message, "Try
-  again later", the questions and "switched off" each fit the screen and passed the
-  accessibility check. Each line also checks the focus rings of every keyboard stop, in one state.
+- `Each state, 320 px, light` and `Each state, 1440 px, dark`: each of 7 states fit the screen and
+  passed the accessibility check. The states are the form with a message, "Try again later", the
+  questions, a planted run partway, the same run at its end, a planted run that stopped, and
+  "switched off". Each line also checks the focus rings of every keyboard stop, in one state.
+- `A run whose lines come <n> ms apart, 320 px, light` and `…, 1440 px, dark`: a planted run
+  played. While its lines arrived, nothing on the page moved, the loop lit no step before its
+  start arrived, and the answer took no room. At the run's end the answer took its room, and the
+  question and the loop stayed where they were. It ends with
+  `Times the loop changed while lines arrived: <n>. Layout shifts before the run's end showed: 0.`
+- `A run with reduced motion`: the same run, with reduced motion on, and no animation ran.
+- `Markup in a run's values`: markup planted in the answer, the draft, an account record, the
+  answer model's name, both versions, the prices' date, a cited chunk's id and a customer's id
+  showed as text. Each link under "The answer" still led to a page of this site.
+- `Each refusal of a run`: each refusal of a question put its own message beside the button, and
+  no run showed. A question that was too long stayed in its box. The two refusals that end a code
+  made the page forget it. After a question with answer review on, `allowance_used_up` kept the
+  code and the questions, and offered the access code's form. It ends with `Replies planted: <n>.`
+- `Each run that stopped`: each way a run can stop made the page say so in that failure's own
+  words, and keep the steps that arrived. The run's cost showed only when the gateway's last line
+  came. It ends with `Runs planted: <n>.`
+- `The cost, the allowance and the time of a planted run`: after each of two planted runs, the cost
+  and the allowance on the page were the gateway's, and the time was the sum of the steps' times.
+  For the run whose tokens couldn't all be measured, the page said so.
+- `A second question while a run's reply arrives`: both buttons that send a question were marked
+  as unable to, and pressing them sent nothing. It ends with
+  `Questions sent: 1. Buttons marked as unable to send: 2.`
+- `A deep dive while a run's steps arrive`: until the run ended, each link to a deep dive opened a
+  new tab, and the run stayed on the page at the same step. After the end, none did. It ends with
+  `Links that opened a new tab until the run ended: <n>.`
 - `No code, then a wrong code`: the empty box sent nothing, and the wrong code got its message
   beside the box. No request reached `/live/run`, in the browser or in the gateway's own log
   lines. It ends with `Requests to /live/run: 0. Gateway log lines read: <n>.`
@@ -5388,8 +5428,27 @@ missed its fault. Later, after the home page's lines, each check prints one line
   `Allowance shown: $<amount>. Questions shown: <n>.`, then names each place where the code
   wasn't found: the address, the history's state, the cookies, both storages and the page's
   markup.
+- `Each predefined question, run on the stack`: each predefined question in `live.json` ran on the
+  stack. The arrows lit were those of the reply's `arrow_taken` lines, in order, and the page
+  reached the run's last step, with its answer and its facts. The request for a change showed its
+  ticket request with no id, and said that it was kept nowhere. It ends with
+  `Runs: <n>. Arrows lit, each as the reply's events say: <n>.`, the count of requests for a
+  change, and `Cost, allowance and time on the page: as each reply says.`
+- `The visitor's own question, run on the stack`: the notice showed above the box before anything
+  was sent, and an empty box sent nothing. During the run the address stayed `/?mode=live`.
+  Afterwards the question and its answer were in none of: the address, the history's state, the
+  cookies, local storage and session storage. The page made no IndexedDB database.
+- `Answer review switched on, run on the stack`: the switch was off, with the line that links to
+  what was measured, and off again after leaving live mode and coming back. With it on, the
+  request carried `"answer_review": true`, and the loop lit the review step.
+- `A deep dive's back link after a run on the stack`: after a run and a few presses of **Back**,
+  the step's deep dive opened, and its back link showed the same run again, at the same step.
+  Nothing had stored the run. It ends with `The browser showed the same run again, at step: <n>.`
+- `Runs that the stack's gateway started: <n>, the number that live.mjs counts.`: the gateway's own
+  log lines count the runs it started, and the count is `REAL_RUNS`.
 
-**Success:** every line that starts with `Live —` says `passed`.
+**Success:** every line that starts with `Live —` says `passed`, except the last, which says that
+the gateway started the number of runs that `live.mjs` counts.
 
 ---
 

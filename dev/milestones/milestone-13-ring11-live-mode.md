@@ -976,15 +976,23 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       service's events for this. The step's name drops "saved", because live mode keeps no ticket
       request: it is now "Hand off, with a ticket request".
   - Done when (each asserted):
-    - [ ] for each predefined question, a browser test plays a local run, and the arrows lit match
-      the streamed events in order
-    - [ ] a browser test types a question of its own, and finds it in neither the address nor the
-      browser's storage; the notice showed before the run
-    - [ ] a browser test sees the layout stay still while events arrive, and the answer take its
-      room only when it arrives
-    - [ ] a browser test plants markup in a streamed answer, and the page shows it as text
-    - [ ] a browser test with reduced motion on sees nothing slide or fade
-    - [ ] you accept the page by eye, at 320 and 1440 px, in light and dark mode
+    - [x] for each predefined question, a browser test plays a local run, and the arrows lit match
+      the streamed events in order — `Live — Each predefined question, run on the stack` passed
+      in `make check`, exit 0 on 2026-12-15, run on `793a0cb` plus T9's files only: 10 runs, 72 arrows
+    - [x] a browser test types a question of its own, and finds it in neither the address nor the
+      browser's storage; the notice showed before the run — `Live — The visitor's own question, run
+      on the stack` passed, in the same run
+    - [x] a browser test sees the layout stay still while events arrive, and the answer take its
+      room only when it arrives — `Live — A run whose lines come <n> ms apart`, at 320 px light and
+      1440 px dark, passed in the same run
+    - [x] a browser test plants markup in a streamed answer, and the page shows it as text —
+      `Live — Markup in a run's values` passed in the same run
+    - [x] a browser test with reduced motion on sees nothing slide or fade — `Live — A run with
+      reduced motion` passed in the same run. The whole run: statement coverage at 99.14%, 94/94
+      diagrams, all 25 `Live —` lines and the browser checks in 517.9 s
+    - [x] you accept the page by eye, at 320 and 1440 px, in light and dark mode — accepted on
+      2026-12-16 in `make live-serve`, with screenshots at both widths and in both modes in
+      `build/t9/review/`
     - [ ] committed
 
 - [ ] **T10 — The pages and documents that live mode changes**

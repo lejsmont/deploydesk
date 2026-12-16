@@ -60,11 +60,19 @@
           <div class="stack gap-s-1" data-live-panel></div>
         </section>
       </template>
-      <!-- What the panel shows, one block at a time, and the messages that go beside the
-           access code's box. The script copies the block or the message it needs. A message's
-           data-message is the reason that the gateway's refusal gives, or the page's own word
-           for a failure. A message marked data-about-code says that what the box holds is
-           wrong. In a block, the element marked data-say is read out when it shows. -->
+      <!-- What the panel shows, one block at a time, and the messages that go beside a box
+           or a button. The script copies the block or the message it needs. In a block, the
+           element marked data-say is read out when it shows.
+           A message's data-message is the reason that the gateway's refusal gives, or the
+           page's own word for a failure. Where a run's refusal needs other words than the
+           same refusal of a code, its data-message starts with "run:". Where it needs other
+           words after a question sent with answer review on, its data-message starts with
+           "review:". A message that starts with "stopped:" goes under "The answer", for a
+           run that started and gave no answer.
+           A message marked data-about-code or data-about-question says that what the box
+           holds is wrong. One marked data-offers-recorded shows with the button that leads
+           to the recorded questions, and one marked data-offers-code with the button that
+           leads to the access code's form. -->
       <template data-template="live-states">
         <div class="stack gap-s-1" data-live-shows="checking">
           <h2>Live mode</h2>
@@ -83,11 +91,12 @@
             <label for="access-code">Access code</label>
             <!-- why: the message stands between the label and the box, so it is beside the
                  box on a phone too, where the button moves under the box. -->
-            <p class="code-message" id="access-code-message" role="alert" data-code-message></p>
+            <p class="form-message" id="access-code-message" role="alert" data-code-message></p>
             <div class="cluster">
               <input id="access-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="access-code-message" data-code-field>
               <button type="submit" class="button button-main" data-code-send>Use code</button>
             </div>
+            <p data-offer hidden><button type="button" class="button" data-live-recorded>Watch a recorded question</button></p>
           </form>
         </div>
         <div class="stack gap-s-1" data-live-shows="blocked">
@@ -95,14 +104,45 @@
           <p>Too many access codes that weren't accepted came from your network address, so live mode has blocked it for a while. The recorded questions still play, and they need no access code.</p>
           <button type="button" class="button" data-live-recorded>Watch a recorded question</button>
         </div>
-        <div class="stack gap-s-1" data-live-shows="accepted">
-          <h2>Live mode</h2>
-          <p data-say>Access code accepted. Allowance left: <strong data-allowance></strong>.</p>
-          <p>Each question's cost is taken from the allowance.</p>
-          <div class="picker stack gap-s-3">
-            <label for="live-question">Choose a question</label>
-            <select id="live-question" data-live-questions></select>
+        <!-- After the code is accepted: the allowance, the answer review switch, and the two
+             ways to ask. Each form sends by script, and sends nothing while a run's reply
+             still arrives.
+             why: the switch stands before both forms, because it applies to whichever of
+             them sends the next question. -->
+        <div class="stack gap-s0" data-live-shows="accepted">
+          <div class="stack gap-s-1">
+            <h2>Live mode</h2>
+            <p data-say>Access code accepted. Allowance left: <strong data-allowance></strong>.</p>
+            <p>Each question's cost is taken from the allowance.</p>
           </div>
+          <fieldset class="review-switch stack gap-s-3">
+            <legend>Answer review</legend>
+            <label><input type="checkbox" autocomplete="off" data-answer-review> Answer review on</label>
+            <p class="small">Answer review is off unless you switch it on here. When it was measured, it made answers slower and costlier, and it didn't make enough of them better. <a href="/steps/review/#measured">See what was measured</a>. The switch applies to the next question you send.</p>
+          </fieldset>
+          <form class="ask-form stack gap-s-3" novalidate data-run-form="chosen">
+            <label for="live-question">Choose a question</label>
+            <select id="live-question" autocomplete="off" aria-describedby="live-question-message" data-live-questions></select>
+            <p class="form-message" id="live-question-message" role="alert" data-run-message></p>
+            <div class="cluster">
+              <button type="submit" class="button button-main" data-run-send>Run this question</button>
+              <button type="button" class="button" data-live-recorded data-offer hidden>Watch a recorded question</button>
+              <button type="button" class="button" data-another-code hidden>Enter another access code</button>
+            </div>
+          </form>
+          <form class="ask-form stack gap-s-3" novalidate data-run-form="typed">
+            <label for="own-question">Or type your own question</label>
+            <!-- The notice. It always shows with the box, so no question can be typed
+                 before it has shown. -->
+            <p class="small" id="own-question-notice" data-notice>Live mode logs each question and its answer, to improve DeployDesk. The logs keep them for 30 days. Don't type personal data, such as a name or an email address.</p>
+            <textarea id="own-question" rows="3" autocomplete="off" aria-describedby="own-question-notice own-question-message" data-own-question></textarea>
+            <p class="form-message" id="own-question-message" role="alert" data-run-message></p>
+            <div class="cluster">
+              <button type="submit" class="button button-main" data-run-send>Ask DeployDesk</button>
+              <button type="button" class="button" data-live-recorded data-offer hidden>Watch a recorded question</button>
+              <button type="button" class="button" data-another-code hidden>Enter another access code</button>
+            </div>
+          </form>
         </div>
         <p data-message="empty" data-about-code>Type your access code, then press Use code.</p>
         <p data-message="checking_code">Checking the code…</p>
@@ -118,6 +158,31 @@
         <p data-message="too_many_requests">Too many requests came from your network address in a short time. Wait a moment, and try again.</p>
         <p data-message="no_answer">The page couldn't reach live mode. Check your connection, and try again.</p>
         <p data-message="unknown">Live mode sent a reply that this page can't read. Try again, or watch a recorded question.</p>
+        <!-- After a run's refusal, the form for the access code shows again with one of these. -->
+        <p data-message="run:code_not_accepted" data-about-code data-offers-recorded>Live mode no longer accepts that access code, so it didn't run the question. Enter the code again, or another one.</p>
+        <p data-message="allowance_used_up" data-about-code data-offers-recorded>What is left of that access code's allowance is less than one question may cost, so live mode didn't run the question. Enter another access code, or watch a recorded question.</p>
+        <!-- Beside the button that sent a question. -->
+        <p data-message="no_question" data-about-question>Type a question, then press Ask DeployDesk.</p>
+        <p data-message="sending">Sending the question to DeployDesk… If live mode's service was idle, it starts first, and that takes longer.</p>
+        <p data-message="still_running">The question that you sent before is still running, and its answer won't show. You can send another when it ends.</p>
+        <p data-message="page_failed">This page didn't load all that it needs to play a run. Reload the page, and try again.</p>
+        <p data-message="question_too_long" data-about-question>That question is longer than live mode takes. Shorten it, and send it again.</p>
+        <p data-message="run:request_too_large" data-about-question>Live mode refused the request, because it was too large. Shorten your question, and send it again.</p>
+        <p data-message="invalid_request" data-about-question>Live mode couldn't read the question as this page sent it. It may hold a character that can't be sent. Type it again, and send it.</p>
+        <p data-message="too_many_runs" data-offers-recorded>This access code has started as many questions as it may for now. Wait a few minutes, and send another. Until then, the recorded questions play.</p>
+        <p data-message="monthly_limit_reached" data-offers-recorded>Live mode has reached its spending limit for this month, so it runs no more questions until next month. The recorded questions still play.</p>
+        <p data-message="reservation_failed">Live mode couldn't set this question's cost aside, so it didn't run it, and it cost nothing. Wait a moment, and try again.</p>
+        <p data-message="live_service_unavailable">DeployDesk didn't answer the question, and live mode may still have charged for it. So the allowance on this page may be more than what is left, until the next run ends. Wait a moment, and try again.</p>
+        <!-- After a question sent with answer review on. The code stays, because it may still
+             run a question with answer review off. -->
+        <p data-message="review:allowance_used_up" data-offers-code>What is left of this access code's allowance is less than a question with answer review on may cost, so live mode didn't run it. Switch answer review off, and send the question again, or enter another access code.</p>
+        <!-- Under "The answer", for a run that started and gave no answer. -->
+        <p data-message="stopped:answer_dependency_failed">The run stopped: something that DeployDesk needs for an answer failed. The steps that it reached stay in the loop. Send the question again.</p>
+        <p data-message="stopped:unexpected_error">The run stopped: DeployDesk met an error that it didn't expect. The steps that it reached stay in the loop. Send the question again.</p>
+        <p data-message="stopped:failed">The run stopped: DeployDesk said that it failed, and didn't say why. The steps that it reached stay in the loop. Send the question again.</p>
+        <p data-message="stopped:broken">The run stopped: DeployDesk's reply broke off, or ran out of time, before the answer. The steps that it reached stay in the loop. Send the question again.</p>
+        <p data-message="stopped:dropped">The run stopped: the connection to live mode dropped before the answer. The run may still have cost money, so the allowance on this page may be out of date. Check your connection, and send the question again.</p>
+        <p data-message="stopped:unreadable">The run stopped: live mode sent a line that this page can't read. The steps that it reached stay in the loop. Send the question again, or watch a recorded question.</p>
       </template>
 
       <!-- The question picker: the 6 recorded questions. They were chosen by hand, so the
@@ -221,8 +286,8 @@
                   <p class="step-does">Code hands off a question with hostile wording at once, and records why. The question ends here, and the step stays running.</p>
                 </li>
                 <li class="step" data-step="ticket" data-kind="end">
-                  <a class="step-link" href="/steps/handoff/"><span class="step-name">Hand off, with a saved ticket request</span></a>
-                  <p class="step-does">The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running.</p>
+                  <a class="step-link" href="/steps/handoff/"><span class="step-name">Hand off, with a ticket request</span></a>
+                  <p class="step-does">The question asked for a change, so DeployDesk wrote a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running.</p>
                 </li>
               </ol>
               <!-- The arrows lie over the steps. The first 14 are always drawn. The 7 marked

@@ -7,10 +7,13 @@
  * that hides what needs a script.
  *
  * Nothing on this page changes size while a recording plays, apart from the answer when it
- * shows. A part that grew would move everything below it. Two parts hold one block for each
- * step of the run: the step panel and the caption under the loop. All the blocks of a part
- * lie in one grid cell, on top of each other, and only the current one shows. So the part is
- * always as tall as its tallest block. The script marks the current block with data-current.
+ * shows. A live run follows the same rule while its steps arrive: its panels and captions
+ * are all in the page from the start. When it ends, the panels of the whole run and the
+ * answer take their room together. A part that grew would move everything below it. Two
+ * parts hold one block for each step of the run: the step panel and the caption under the
+ * loop. All the blocks of a part lie in one grid cell, on top of each other, and only the
+ * current one shows. So the part is always as tall as its tallest block. The script marks
+ * the current block with data-current.
  */
 
 /* ------------------------------------------------------------------------------------- */
@@ -126,24 +129,64 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
 .live .button { align-self: flex-start; }
 
 /* The access code's form: a label, then the message, then the box and its button. */
-.code-form label { font-weight: var(--weight-bold); }
-.code-form input {
-  /* The box takes the room that the button leaves, up to the width of a code. */
-  flex: 1 1 12em;
-  max-inline-size: 22em;
-  min-inline-size: 0;
+.code-form label, .ask-form label { font-weight: var(--weight-bold); }
+.code-form input, .ask-form textarea {
   padding: var(--s-4) var(--s-2);
   background: var(--bg);
   border: var(--border-thin) solid var(--line);
   border-radius: calc(var(--border-thin) * 2);
 }
-/* The message beside the box. A thick line in the colour of a step that ends sets it apart.
- * It takes no room until it holds words. */
-.code-message {
+.code-form input {
+  /* The box takes the room that the button leaves, up to the width of a code. */
+  flex: 1 1 12em;
+  max-inline-size: 22em;
+  min-inline-size: 0;
+}
+/* The message beside a box or a button. A thick line in the colour of a step that ends
+ * sets it apart. It takes no room until it holds words. */
+.form-message {
   padding-inline-start: var(--s-1);
   border-inline-start: var(--edge-width) solid var(--end);
 }
-.code-message:empty { display: none; }
+.form-message:empty { display: none; }
+
+/* The two forms that send a question: a label over a list or a box, then the message, then
+ * the button. The list follows the picker's rules above. */
+.ask-form select {
+  align-self: flex-start;
+  max-inline-size: 100%;
+  padding-inline: var(--s-3);
+  text-overflow: ellipsis;
+}
+.ask-form textarea {
+  /* why: a visitor may drag the box taller, but never wider than its row. */
+  resize: vertical;
+  font: inherit;
+}
+
+/* The answer review switch: a name over one choice, as the mode's switch is. */
+.review-switch {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+.review-switch legend {
+  padding: 0;
+  font-weight: var(--weight-bold);
+}
+.review-switch label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding-block: var(--s-4);
+  cursor: pointer;
+}
+.review-switch input {
+  inline-size: var(--s1);
+  block-size: var(--s1);
+  margin: 0;
+  accent-color: var(--plan);
+}
 
 /* ------------------------------------------------------------------------------------- */
 /* The loop */
@@ -524,6 +567,15 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
 }
 .step-panel > [data-visit] { visibility: hidden; }
 .step-panel > [data-visit][data-current] { visibility: visible; }
+/* A live step's status, while the run's steps arrive: every line it can show lies in one
+ * cell, and only the line marked data-status-now shows. So the panel keeps the room of the
+ * longest line, and doesn't grow when the line changes. */
+.panel-status { display: grid; }
+.panel-status > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.step-panel > [data-current] .panel-status > [data-status-now] { visibility: visible; }
 .step-panel h2 { font-size: var(--s1); }
 .step-panel h3 { font-size: var(--s0); }
 .panel-place {

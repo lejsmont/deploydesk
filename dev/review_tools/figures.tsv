@@ -14,6 +14,7 @@ docs/ARCHITECTURE.md	163	120 seconds	Decision: default request time budget, defa
 docs/ARCHITECTURE.md	168	2 of 3	Source: evals/reports/2026-11-15-prompt-loop-pass.md
 docs/ARCHITECTURE.md	652	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
 docs/ARCHITECTURE.md	1074	1.5 seconds	Source: site/js/run.js
+docs/ARCHITECTURE.md	1175	1.5 seconds	Source: site/js/run.js
 docs/ARCHITECTURE.md	1128	40 days	Decision: synthetic renewal question used in the worked request
 docs/ARCHITECTURE.md	1164	1 of 3	Decision: worked example of the default look-up limit, DEFAULT_MAX_LOOK_UPS in src/deploydesk/config.py
 docs/ARCHITECTURE.md	1169	1 of 3	Decision: worked example of the default look-up limit, DEFAULT_MAX_LOOK_UPS in src/deploydesk/config.py

@@ -136,10 +136,10 @@ does = "Code hands off a question with hostile wording at once, and records why.
 
 [[step]]
 id = "ticket"
-name = "Hand off, with a saved ticket request"
+name = "Hand off, with a ticket request"
 kind = "end"
 states = ["waiting", "running"]
-does = "The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running."
+does = "The question asked for a change, so DeployDesk wrote a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running."
 
 # ---------------------------------------------------------------------------------------------
 # The 14 arrows in the README's diagram. The home page lists them in this order.
@@ -158,7 +158,7 @@ from = "read"
 to = "ticket"
 label = "A request for a change"
 taken_when = "The question asks DeployDesk to make a change it recognizes, such as \"please issue a refund\"."
-carries = "The question, and the id of the saved ticket request."
+carries = "The question, and the ticket request."
 
 [[arrow]]
 id = "read-handoff"

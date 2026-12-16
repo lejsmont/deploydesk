@@ -181,7 +181,7 @@ saved = ["trace.final_decision", "trace.escalation_reason", "answer.text"]
 
 [[result]]
 step = "ticket"
-means = "The saved ticket request, and the handoff."
+means = "The ticket request, and the handoff."
 saved = ["trace.final_decision", "trace.escalation_reason", "answer.proposal_id", "answer.text"]
 eval_row_lacks = true
 sent = ["result.ticket_request.action", "result.ticket_request.details"]
