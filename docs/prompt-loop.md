@@ -1532,7 +1532,10 @@ the git commands that commit it.
 - **Deploys:** run `make loop-deployed` after a deploy, with the revision name Cloud Run gave it.
   To see that name, run
   `gcloud run services describe deploydesk --project deploydesk --region europe-central2 --format='value(status.latestReadyRevisionName)'`.
-  - The command refuses while a prompt file or the history file has uncommitted changes.
+  - The command refuses while a prompt file has uncommitted changes.
+  - It also refuses while the history file has uncommitted changes, with one exception: deploy
+    rows for `HEAD`, after the committed rows. So when two services are deployed from one commit,
+    each gets its row before you commit the history file.
   - It records your local commit at `HEAD`, and can't check that Cloud Run runs that commit. So
     run it from the commit you deployed.
   - The row names that commit, the revision, and the changes accepted since the last such row.

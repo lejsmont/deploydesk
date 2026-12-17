@@ -497,20 +497,53 @@ def _git(*arguments: str) -> str:
     return subprocess.run(["git", *arguments], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def _changes_since_deploy(rows: list[Row]) -> list[str]:
+    last = max((index for index, row in enumerate(rows) if row["kind"] == "deployed"), default=-1)
+    return list(dict.fromkeys(row["change_id"] for row in rows[last + 1:] if row["kind"] == "accepted"))
+
+
+def _only_deploys_of_head(path: Path, rows: list[Row], commit: str) -> bool:
+    # why: Two services can be deployed from one commit, so its second deploy row comes before the
+    # first is committed. The committed rows must be unchanged, and every row after them must be a
+    # deploy row for HEAD. Only the first of those lists the prompt edits accepted since the last deploy.
+    try:
+        relative = path.resolve().relative_to(ROOT)
+        committed = subprocess.run(["git", "show", f"{commit}:{relative.as_posix()}"], cwd=ROOT,
+                                   capture_output=True, check=True).stdout
+    except (ValueError, subprocess.CalledProcessError):
+        return False
+    if not committed.endswith(b"\n") or not path.read_bytes().startswith(committed):
+        return False
+    count = committed.count(b"\n")
+    added = rows[count:]
+    changes = _changes_since_deploy(rows[:count])
+    return bool(added) and all(
+        row["kind"] == "deployed" and row["commit"] == commit and row["revision"].strip()
+        and row["change_ids"] == (changes if index == 0 else [])
+        for index, row in enumerate(added)
+    )
+
+
 def _deployed(args: argparse.Namespace) -> None:
-    """Add a deployed row for HEAD, refusing while a prompt file or the history file is uncommitted."""
+    """Add a deployed row for HEAD.
+
+    Raise HistoryError while a prompt file has uncommitted changes. Raise it too while the history
+    file has uncommitted changes, unless they are only deploy rows for HEAD after the committed rows.
+    """
     with history_lock(args.history):
         if not args.revision.strip():
             raise HistoryError("Set REVISION to the deployed Cloud Run revision name.")
         rows = check_chain(args.history)
-        paths = [str(args.prompts / name) for name in ANSWER_PROMPT_FILES] + [str(args.history)]
-        if _git("status", "--porcelain", "--untracked-files=all", "--", *paths):
-            raise HistoryError("Commit prompt files and the history file, then run make loop-deployed again.")
+        status = ("status", "--porcelain", "--untracked-files=all", "--")
+        refusal = "Commit prompt files and the history file, then run make loop-deployed again."
+        if _git(*status, *(str(args.prompts / name) for name in ANSWER_PROMPT_FILES)):
+            raise HistoryError(refusal)
+        commit = _git("rev-parse", "HEAD")
+        if _git(*status, str(args.history)) and not _only_deploys_of_head(args.history, rows, commit):
+            raise HistoryError(refusal)
         check_replay(args.history, args.prompts)
-        last = max((index for index, row in enumerate(rows) if row["kind"] == "deployed"), default=-1)
-        changes = list(dict.fromkeys(row["change_id"] for row in rows[last + 1:] if row["kind"] == "accepted"))
-        append_row("deployed", history_path=args.history, commit=_git("rev-parse", "HEAD"),
-                   revision=args.revision, change_ids=changes)
+        append_row("deployed", history_path=args.history, commit=commit,
+                   revision=args.revision, change_ids=_changes_since_deploy(rows))
 
 
 def _print_history(path: Path) -> None:

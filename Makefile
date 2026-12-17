@@ -1,15 +1,20 @@
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 TEST_COMMAND = $(PYTHON) -m pytest -q
 
-LIVE_TARGETS := live-code-create live-code-revoke live-switch live-spend live-blocks live-unblock live-ask
+LIVE_TARGETS := live-code-create live-code-revoke live-switch live-spend live-blocks live-unblock live-ask live-service-check
 ifneq ($(filter $(LIVE_TARGETS),$(MAKECMDGOALS)),)
-# why: Other targets' := lines expand QUESTION, CONFIRM and PROJECT while Make reads this file,
+# why: Other targets' := lines expand these settings while Make reads this file,
 # even when those targets don't run, so a $(...) typed in one would run then. For a live command,
 # keep each as the exact text typed.
 override QUESTION := $(value QUESTION)
 override CONFIRM := $(value CONFIRM)
 override PROJECT := $(value PROJECT)
+override SERVICE := $(value SERVICE)
+override REGION := $(value REGION)
+override LIVE_SERVICE_ACCOUNT := $(value LIVE_SERVICE_ACCOUNT)
+override GATEWAY_SERVICE_ACCOUNT := $(value GATEWAY_SERVICE_ACCOUNT)
 export ALLOWANCE LABEL ID STATE ALL CONFIRM PROJECT GATEWAY_MONTHLY_CEILING_USD QUESTION REVIEW LIVE_URL
+export REGION SERVICE LIVE_SERVICE_ACCOUNT GATEWAY_SERVICE_ACCOUNT
 endif
 
 EVAL_DATASET ?= evals/datasets/golden_53.jsonl
@@ -132,6 +137,10 @@ live-unblock: override ALL := $(value ALL)
 live-ask: override QUESTION := $(value QUESTION)
 live-ask: override REVIEW := $(value REVIEW)
 live-ask: override LIVE_URL := $(value LIVE_URL)
+live-service-check: override REGION := $(or $(value REGION),europe-central2)
+live-service-check: override SERVICE := $(or $(value SERVICE),deploydesk-live)
+live-service-check: override LIVE_SERVICE_ACCOUNT := $(or $(value LIVE_SERVICE_ACCOUNT),deploydesk-live@$(or $(value PROJECT),deploydesk).iam.gserviceaccount.com)
+live-service-check: override GATEWAY_SERVICE_ACCOUNT := $(or $(value GATEWAY_SERVICE_ACCOUNT),deploydesk-gateway@$(or $(value PROJECT),deploydesk).iam.gserviceaccount.com)
 
 live-code-create:
 	@PYTHONPATH=src $(PYTHON) -m deploydesk_gateway.commands code-create
@@ -153,6 +162,9 @@ live-unblock:
 
 live-ask:
 	@PYTHONPATH=src $(PYTHON) -m deploydesk_gateway.ask
+
+live-service-check:
+	@$(PYTHON) -m src.live_service_check
 
 # why: Only CONFIRM=1 permits this human-run target to call a paid judge.
 loop-judge:
@@ -197,7 +209,7 @@ lock:
 lock-check:
 	$(PYTHON) -m uv lock --check
 
-.PHONY: gateway-image-check
+.PHONY: gateway-image-check live-image-check
 gateway-image-check:
 	docker build --file gateway.Dockerfile --tag deploydesk-gateway:local .
 	@set -eu; \
@@ -206,6 +218,9 @@ gateway-image-check:
 	printf '%s\n' "$$output"; \
 	test "$$status" -ne 0; \
 	case "$$output" in *'Missing or invalid gateway setting GATEWAY_MONTHLY_CEILING_USD'*) ;; *) exit 1 ;; esac
+
+live-image-check:
+	@$(PYTHON) -m src.live_image_check
 
 test-pgvector: export DATABASE_URL := $(PGVECTOR_DATABASE_URL)
 index-parity: export DATABASE_URL := $(PGVECTOR_CONTAINER_DATABASE_URL)

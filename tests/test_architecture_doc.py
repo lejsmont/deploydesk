@@ -199,14 +199,14 @@ def test_architecture_doc_pins_diagrams_per_workflow() -> None:
     text = _doc_text()
     for heading, expected in (
         ("System context", 1), ("Running programs", 1), ("Inside the web service", 1),
-        ("Answering a question", 8), ("Ticket requests and approval", 1),
+        ("Answering a question", 9), ("Ticket requests and approval", 1),
         # why: Keep the parity sequence beside the saved rank check and the scoring workflow.
         ("Running evaluations", 4), ("Improving the prompt files", 3),
         ("Preparing data and starting the service", 3),
     ):
         assert len(_mermaid_blocks(_section(text, heading))) == expected, heading
     # why: Catch diagrams added outside the named workflows as well.
-    assert len(_mermaid_blocks(text)) == 22
+    assert len(_mermaid_blocks(text)) == 23
 
 
 def _check_retest_question_groups(text: str) -> None:

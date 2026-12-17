@@ -1020,7 +1020,8 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
         request that DeployDesk wrote, which is not saved in live mode to reduce cost:". ADR-0068
         gives the cost of a database as one reason that live mode keeps no ticket request.
   - Done when (each asserted):
-    - [ ] the statement checks committed, each finding with what a visitor would get wrong
+    - [x] the statement checks committed, each finding with what a visitor would get wrong —
+      `dev/reviews/2026-12-16-t10-statements.md`, in `a92125e`
     - [x] the home page shows the two sentences above, word for word — `site/index.html:175` and
       `site/js/words.js:293`, each compared with the lines above on 2026-12-16
     - [x] a search of the docs and the site finds no sentence left that says the site has no form
@@ -1033,7 +1034,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - [x] `make check` green — exit 0 on 2026-12-17, run on `b248acf` plus T10's files only:
       statement coverage at 99.14%, 94/94 diagrams, and the browser checks in 502.4 s, with `How
       DeployDesk is built — The two pictures as they change form: passed.`
-    - [ ] committed
+    - [x] committed — `a92125e`
 
 ### Deploying
 
@@ -1076,9 +1077,9 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
   - Why: decisions 5 to 8, 16, 21 and 23. The checks so far ran against the store in memory and the
     stand-in answer model.
   - Locked:
-    - You create the Firestore database, the gateway's service identity, its right to call
-      `deploydesk-live`, and its right to read the API key. The steps go into `docs/running.md`
-      after you have done them.
+    - You create the Firestore database, and the gateway's right to read the API key. T11 created
+      the gateway's service identity and its right to call `deploydesk-live` (approved 2026-12-17).
+      The steps go into `docs/running.md` after you have done them.
     - You set the gateway's Cloud Run address and the secret in the Worker's settings, and the same
       secret in Secret Manager for the gateway.
     - You add Cloudflare's rate-limit rule for `/live/`, at the threshold agreed after T0.

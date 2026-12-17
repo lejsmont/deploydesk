@@ -59,7 +59,11 @@ def _call_cost(input_tokens: int, output_tokens: int, prices: Prices) -> Fractio
 
 
 def reservation_cost(settings: Settings, review: bool) -> int:
-    """Return the most one run can cost, in whole millionths of a dollar, rounded up once.
+    """Return what one run reserves, in whole millionths of a dollar, rounded up once.
+
+    It counts every model call that the limits on one run allow. Each call counts
+    `reserved_input_tokens_per_call` input tokens, and the longest reply its model may write. A
+    call with longer input costs more, so a run can cost more than this.
 
     `review` says whether the run asked for answer review, which adds its own calls and prices.
     """

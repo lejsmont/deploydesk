@@ -1256,6 +1256,72 @@ flowchart TD
 [Run live mode on your computer](running.md#run-live-mode-on-your-computer) shows how to start it,
 open the page and stop it.
 
+### Checking the live service
+
+The live service is a private Cloud Run service, `deploydesk-live`, and only the gateway may call
+it. Two checks show that it runs as decided without asking it a question, so neither calls a model:
+
+- **`make live-image-check`, before the deploy,** runs `offline/live_image_check.py` on your
+  computer. It builds DeployDesk's image and starts it with no network. Inside the container, it
+  sends four requests:
+  1. `/health` must say ready;
+  2. a question without the API key is refused with 401;
+  3. a question over the length limit is refused with 422;
+  4. approving a ticket request is refused with 404, because the live service keeps none.
+- **`make live-service-check`, after the deploy,** runs `offline/live_service_check.py`. It reads
+  the service's description and access policy with `gcloud`, and changes nothing. It checks:
+  - the revision that gets the traffic, and its settings;
+  - the names of the three secrets, never their values;
+  - at most one instance, and none while idle;
+  - no Cloud SQL connection;
+  - the service's own identity;
+  - the startup probe on `/health`, so that Cloud Run's "Ready" means DeployDesk said it was ready.
+
+  Only the gateway's identity may call the service. Then the check sends two requests with a blank
+  question. Cloud Run refuses the one with no identity token with 403. Your own identity passes
+  Cloud Run's check, and DeployDesk refuses it with 401, for the missing API key.
+
+Both checks read the live service's settings from one file, `dev/live-mode/service-env.yaml`. The
+deploy command reads the same file, so the deploy and the checks can't disagree. The file holds no
+secret. The service reads its two keys from Secret Manager.
+
+```mermaid
+---
+title: The two checks on the live service, and the settings file they share
+---
+%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 60}}}%%
+flowchart TD
+  accDescr: You run two checks. The image check starts DeployDesk's image on your computer with no network, and sends four requests inside the container. The service check reads the deployed live service from Cloud Run and sends it two requests. Both read the live service's settings from one file.
+
+  you(["<b>You</b><br><i>[Person]</i><br>Run each check,<br>and the deploy."])
+
+  imagecheck["<b>Image check</b><br><i>[offline/live_image_check.py]</i><br>Builds the image,<br>and starts it with no network."]
+  servicecheck["<b>Service check</b><br><i>[offline/live_service_check.py]</i><br>Reads the deployed service,<br>and changes nothing."]
+
+  image["<b>DeployDesk's image</b><br><i>[Docker, on your computer]</i><br>Answers four requests<br>inside its container."]
+  settings[("<b>Live service's settings</b><br><i>[dev/live-mode/service-env.yaml]</i><br>No secret.")]
+  live[["<b>Live service</b><br><i>[Cloud Run, deploydesk-live]</i><br>Only the gateway may call it."]]
+
+  you -- "make live-image-check" --> imagecheck
+  you -- "make live-service-check" --> servicecheck
+  imagecheck -- "Four requests<br><i>[docker exec]</i>" --> image
+  imagecheck -- "Reads" --> settings
+  servicecheck -- "Reads" --> settings
+  servicecheck -- "Description, access policy,<br>then two requests<br><i>[gcloud, HTTPS]</i>" --> live
+
+  classDef person    fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
+  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
+  classDef external  fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
+  class you person
+  class imagecheck,servicecheck,image container
+  class settings datastore
+  class live external
+```
+
+The diagram leaves out the deploy itself, and the gateway. The image check runs its four requests
+with the same module, started inside the container with `--probe`.
+
 ### Worked request 1: a policy answer over HTTP
 
 ```mermaid
@@ -2376,6 +2442,8 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`demo_record.py`](../src/deploydesk/offline/demo_record.py) | Records one question for the demo site. On the host it checks the checkout and prints the plan. In the image it answers with a listener. It writes the recording and a run-log row. |
 | [`demo_data.py`](../src/deploydesk/offline/demo_data.py) | Writes the demo site's data files under `site/data/`, after checking each recording's data version and chunk ids. One of them holds the code's default limits for one question. Its second function compares a fresh export with the committed files. |
 | [`demo_recording.py`](../src/deploydesk/offline/demo_recording.py) | The shape of a recording. Its check refuses an API key, a path from a machine, or a line of DeployDesk's prompt files. |
+| [`live_image_check.py`](../src/deploydesk/offline/live_image_check.py) | Builds DeployDesk's image, and starts it with the live service's settings and no network. Inside the container, the same module sends four requests and calls no model. |
+| [`live_service_check.py`](../src/deploydesk/offline/live_service_check.py) | Reads the deployed live service's description and access policy with `gcloud`, then sends it two requests that call no model. It changes nothing, and prints no identity token. It also reads the settings file for both checks. It imports nothing from DeployDesk. |
 | [`stand_in_service.py`](../src/deploydesk/offline/stand_in_service.py) | Serves DeployDesk's app on `127.0.0.1` for the local live stack, with the stand-in answer model, a stand-in answer-review model and a search index made with the hash search model. It calls no model. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Reads each question's category, which the prompt loop's `group.py` uses as a group's topic. |
@@ -2393,6 +2461,8 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`index_parity.py`](../src/index_parity.py) | `make index-parity` |
 | [`demo_record.py`](../src/demo_record.py) | `make demo-record` |
 | [`demo_data.py`](../src/demo_data.py) | `make demo-data` |
+| [`live_image_check.py`](../src/live_image_check.py) | `make live-image-check` |
+| [`live_service_check.py`](../src/live_service_check.py) | `make live-service-check` |
 | [`ingest.py`](../src/ingest.py) | `python3 -m src.ingest` |
 | [`summarize_chunks.py`](../src/summarize_chunks.py) | `python3 -m src.summarize_chunks`, run by a person |
 | [`governance.py`](../src/governance.py) | `python3 -m src.governance`, also through `make migrate-governance` |

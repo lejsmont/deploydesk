@@ -161,15 +161,80 @@ def test_deployed_refuses_uncommitted_prompt_or_history(copies: tuple, monkeypat
                                                        capsys: pytest.CaptureFixture, changed: str) -> None:
     """Stub Git and refuse each protected dirty file without writing a deployed row."""
     path, prompts, _ = copies
-    git = Mock(return_value=subprocess.CompletedProcess([], 0, f" M {changed}\n", ""))
+    dirty = path if changed.endswith("history.jsonl") else prompts / "answer_draft.txt"
+
+    def run(args, **kwargs):
+        output = "a" * 40 if args[1] == "rev-parse" else f" M {changed}\n" if str(dirty) in args else ""
+        return subprocess.CompletedProcess(args, 0, output, "")
+
+    git = Mock(side_effect=run)
     monkeypatch.setattr(history.subprocess, "run", git)
     before = path.read_bytes()
     assert _command(path, prompts, "deployed", "--revision", "revision-test") == 1
     assert "Commit" in capsys.readouterr().out
     assert path.read_bytes() == before
     assert "status" in git.call_args.args[0]
-    assert str(path) in git.call_args.args[0]
-    assert all(str(prompts / name) in git.call_args.args[0] for name in ANSWER_PROMPT_FILES)
+    assert str(dirty) in git.call_args.args[0]
+    assert all(str(prompts / name) in git.call_args_list[0].args[0] for name in ANSWER_PROMPT_FILES)
+
+
+@pytest.fixture
+def deployed_checkout(copies: tuple, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, str, str]:
+    """Create a temporary Git repository with one accepted prompt edit and no deployed row."""
+    path, prompts, _ = copies
+    edit = _apply(path, prompts)
+    history.append_row("accepted", history_path=path, change_id=edit["change_id"])
+    root = path.parent
+    monkeypatch.setattr(history, "ROOT", root)
+    history._git("init", "--quiet")
+    history._git("add", "--", str(path), str(prompts))
+    history._git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--no-gpg-sign", "--quiet", "-m", "Test checkout")
+    return path, prompts, history._git("rev-parse", "HEAD"), edit["change_id"]
+
+
+def test_deployed_records_two_services_from_one_commit(deployed_checkout):
+    """Both rows name the deployed commit, and only the first lists the accepted prompt edit."""
+    path, prompts, commit, change = deployed_checkout
+    assert _command(path, prompts, "deployed", "--revision", "deploydesk-live-first") == 0
+    assert _command(path, prompts, "deployed", "--revision", "deploydesk-second") == 0
+    first, second = history.check_chain(path)[-2:]
+    assert first["commit"] == second["commit"] == commit
+    assert first["revision"] == "deploydesk-live-first" and second["revision"] == "deploydesk-second"
+    assert first["change_ids"] == [change] and second["change_ids"] == []
+    assert history._git("rev-parse", "HEAD") == commit
+    history.check_replay(path, prompts)
+
+
+@pytest.mark.parametrize("dirty", ["other_commit", "other_kind", "wrong_changes", "blank_revision", "changed_prefix", "prompt", "untracked"])
+def test_deployed_refuses_other_uncommitted_changes(deployed_checkout, dirty, capsys):
+    """Only checked deploy rows of HEAD can be added before committing the history file."""
+    path, prompts, commit, change = deployed_checkout
+    if dirty == "other_commit":
+        history.append_row("deployed", history_path=path, commit="old", revision="first", change_ids=[change])
+    elif dirty == "other_kind":
+        history.append_row("accepted", history_path=path, change_id=change)
+    elif dirty == "wrong_changes":
+        history.append_row("deployed", history_path=path, commit=commit, revision="first", change_ids=[])
+    elif dirty == "blank_revision":
+        history.append_row("deployed", history_path=path, commit=commit, revision=" ", change_ids=[change])
+    else:
+        assert _command(path, prompts, "deployed", "--revision", "first") == 0
+        if dirty == "changed_prefix":
+            rows = history.check_chain(path)
+            rows[-2]["reason"] = "Changed after the commit."
+            _rewrite_rows(path, rows)
+        elif dirty == "prompt":
+            file = prompts / "answer_draft.txt"
+            file.write_bytes(file.read_bytes() + b"\nExtra instruction.\n")
+        elif dirty == "untracked":
+            other = path.with_name("other.jsonl")
+            shutil.copyfile(path, other)
+            path = other
+    before = path.read_bytes()
+    assert _command(path, prompts, "deployed", "--revision", "second") == 1
+    assert "Commit prompt files and the history file" in capsys.readouterr().out
+    assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize("args, message", [
