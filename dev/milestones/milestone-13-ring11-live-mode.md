@@ -948,7 +948,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       2026-12-15, from the screenshots in `build/t8/review/`
     - [x] committed — `9867fa2` (step 1: `a87fc4b`)
 
-- [ ] **T9 — A live run through the loop**
+- [x] **T9 — A live run through the loop**
   - Tool: as T8.
   - Why: decisions 14 and 15, and the brief's live-mode states.
   - Locked:
@@ -993,7 +993,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - [x] you accept the page by eye, at 320 and 1440 px, in light and dark mode — accepted on
       2026-12-16 in `make live-serve`, with screenshots at both widths and in both modes in
       `build/t9/review/`
-    - [ ] committed
+    - [x] committed — `b248acf`
 
 - [ ] **T10 — The pages and documents that live mode changes**
   - Tool: Claude Code writes; Fable changes a picture; Codex checks each statement · you
@@ -1011,12 +1011,28 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       approval and its date.
     - Each changed page and document has a statement check under `dev/reviews/`. Each finding
       names what a visitor would get wrong.
+    - Two of live mode's sentences on the home page change, as you decided on 2026-12-16 in T9's
+      review:
+      - The message for `live_service_unavailable` says "but the question may still have used
+        part of the allowance" in place of "and live mode may still have charged for it". The
+        visitor pays nothing; the run uses the code's allowance.
+      - The ticket step's live panel, `ticketUnkept` in `site/js/words.js`, reads "The ticket
+        request that DeployDesk wrote, which is not saved in live mode to reduce cost:". ADR-0068
+        gives the cost of a database as one reason that live mode keeps no ticket request.
   - Done when (each asserted):
     - [ ] the statement checks committed, each finding with what a visitor would get wrong
-    - [ ] a search of the docs and the site finds no sentence left that says the site has no form
-      or sends no request
-    - [ ] you accept the changed pages by eye
-    - [ ] `make check` green
+    - [x] the home page shows the two sentences above, word for word — `site/index.html:175` and
+      `site/js/words.js:293`, each compared with the lines above on 2026-12-16
+    - [x] a search of the docs and the site finds no sentence left that says the site has no form
+      or sends no request — the statement check's search, in its part "Search for claims about the
+      site before live mode", found only dated ADRs, test option 19 (now "In recorded mode") and
+      `README.md:125–126`. That sentence holds for deploydesk.dev until T14, and T15 rewrites it.
+      A second search on 2026-12-17 found none outside the dated ADRs
+    - [x] you accept the changed pages by eye — accepted on 2026-12-17, after seven lines of "How
+      DeployDesk is built" were reworded, from the screenshots in `build/t10/review/`
+    - [x] `make check` green — exit 0 on 2026-12-17, run on `b248acf` plus T10's files only:
+      statement coverage at 99.14%, 94/94 diagrams, and the browser checks in 502.4 s, with `How
+      DeployDesk is built — The two pictures as they change form: passed.`
     - [ ] committed
 
 ### Deploying
@@ -1099,6 +1115,9 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - The home page's switch stays hidden until T14, after the repository's review, which covers
       the live-mode pages too. The Worker's script goes up here, with an upload of the site, so
       `make live-ask` reaches the gateway as a page will.
+    - Claude Code moves each control in the threat model's list "Planned for the deployment" into
+      the controls it counts, with the record's evidence, or keeps it listed with the reason
+      (approved 2026-12-16, in T10).
   - Done when (each asserted):
     - [ ] `dev/reviews/<date>-live-runs.md` committed: each run's question id or "own question",
       answer review off or on, time, cost and allowance left, and no code
@@ -1120,6 +1139,8 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - [ ] the revision with a blank limit refused to start, and the one before it kept serving, in
       the record
     - [ ] the live hosting check exits 0, with its output in the record
+    - [ ] each planned control in the threat model counted from the record, or still listed with
+      its reason
     - [ ] committed
 
 ### Opening
@@ -1261,7 +1282,7 @@ builds, Claude Code reviews and writes the docs, and you commit.
       uncommitted edit to `site/index.html` from T1 still fails 3 tests in `tests/test_demo_home.py`
     - [x] committed — `069ae68`
 
-- [ ] **F2 — A request for a change takes the ticket arrow when nothing is saved**
+- [x] **F2 — A request for a change takes the ticket arrow when nothing is saved**
   - Why: found in T9's review on 2026-12-15.
     - The step events choose the arrow from "Read the question" to the ticket step only when the
       reply holds a ticket request's id. The live service keeps no ticket requests (ADR-0068), so
@@ -1284,7 +1305,7 @@ builds, Claude Code reviews and writes the docs, and you commit.
       `test_read_stops_skip_check`, and `test_existing_recording_matches_the_first_step`
     - [x] `make check` green — exit 0 on 2026-12-15, with statement coverage at 99.14%, 94/94
       diagrams passing and the browser checks in 345.6 s, run on `9867fa2` plus this fix's files only
-    - [ ] committed
+    - [x] committed — `793a0cb`
 
 ---
 

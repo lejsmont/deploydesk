@@ -1,0 +1,9 @@
+/* A plant for built.mjs: in the second picture, of live mode, the request from the home page
+ * to the site's Worker without its head, in either form. The wide form draws that head on
+ * the request's own box, and the narrow form on the box of the reply under it. Every sign
+ * keeps its width, so only the count of heads can catch it.
+ * why: with the picture's id, this rule outranks the page's own rules for the two heads. */
+#live-picture .request-1::after,
+#live-picture .reply-1::after {
+  display: none;
+}

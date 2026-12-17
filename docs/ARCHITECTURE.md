@@ -309,9 +309,11 @@ To stay readable, the picture leaves out these arrows:
 - the developer commands' arrows to the database and the model provider;
 - the AI tool that starts the MCP server. The support agent's arrow names it as the MCP client.
 
-It also leaves out the demo site, at [deploydesk.dev](https://deploydesk.dev). The site is plain files
-on Cloudflare, and no program in the picture calls it or answers it.
-[The demo site](#the-demo-site-and-how-a-recording-reaches-a-page) explains it.
+It also leaves out the demo site, at [deploydesk.dev](https://deploydesk.dev), and live mode's
+gateway. The site is plain files on Cloudflare. In live mode, its Worker passes a visitor's question
+to the gateway, which calls a second deployment of the web service, the live service.
+[The demo site](#the-demo-site-and-how-a-recording-reaches-a-page) explains the site, and
+[Live mode's gateway](#live-modes-gateway) explains the gateway.
 
 | Command group | Programs it contains | Output used later |
 | --- | --- | --- |
@@ -1089,7 +1091,8 @@ A recording reaches a visitor like this:
 1. The person runs `make demo-upload CONFIRM=1`. It stops unless the checkout is clean and committed,
    and the files that `make demo-data` writes match a fresh export. Then it sends `site/` and the Worker's script to a
    **Worker**: a named program on Cloudflare's network. For a recording, it only sends files. Its
-   script runs only for live mode's requests, under `/live/`.
+   script runs for live mode's requests, under `/live/`, and for an address that has no file, which
+   gets "not found".
 2. A visitor opens the home page. `home.js` fetches the policies, the answer keys and the first
    question's recording, from `/data/recordings/`. When the visitor chooses another question, it fetches
    only that recording. The page's address can name a
@@ -1104,8 +1107,8 @@ A recording reaches a visitor like this:
 
 The pages that explain one step read the same recordings for their examples. `make demo-site-check`
 opens every page in a real browser, plays the recorded questions, and compares what the pages show with
-the data files. [The threat model](threat-model.md#the-demo-site) says what the site never receives,
-and what stays open.
+the data files. [The threat model](threat-model.md#the-demo-site) says what the site receives, and what stays
+open. [Its section on live mode](threat-model.md#live-mode) covers the gateway and the live service.
 
 ### Live mode's gateway
 
@@ -2527,8 +2530,7 @@ design.
   [Growing the corpus without a new reference run](adr/0053-grow-the-corpus-without-a-new-reference-run.md)
   makes the retest, the grouping and the eval report require the same data version.
 - **The demo site:**
-  - [plain static files on a Cloudflare Worker, and live mode on Cloud Run](adr/0052-demo-site-static-pages-on-cloudflare-workers.md).
-    Live mode isn't built yet;
+  - [plain static files on a Cloudflare Worker, and live mode on Cloud Run](adr/0052-demo-site-static-pages-on-cloudflare-workers.md);
   - [step events for recorded and live runs](adr/0055-step-events-for-recorded-and-live-runs.md);
   - [the site open to anyone, on its own domain](adr/0066-the-demo-site-is-open-on-its-own-domain.md),
     which replaced part of the first;

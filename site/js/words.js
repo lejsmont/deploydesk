@@ -290,7 +290,7 @@ export const WORDS = {
   // keeps it nowhere, so these stand where a recording's words say "saved".
   tagTicketUnkept: "Ticket request, kept nowhere",
   readTicketUnkept: "It found a request for a change. So it wrote a ticket request, and handed the question off. Live mode keeps no ticket requests, so this one is kept nowhere.",
-  ticketUnkept: "The ticket request that DeployDesk wrote. Live mode kept it nowhere:",
+  ticketUnkept: "The ticket request that DeployDesk wrote, which is not saved in live mode to reduce cost:",
   reviewNoneLive: "This run holds no answer review for this step.",
 
   // The facts of a live run.

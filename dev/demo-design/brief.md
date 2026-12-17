@@ -13,9 +13,12 @@ it rewrote the page's row in the site map, with the person's approval. On 2026-1
 "Limits and cost" to the site map, with the person's approval. On 2026-12-05, after that page's
 statement check, it rewrote three phrases in the page's row, with the person's approval. On
 2026-12-08, after F2's statement check, it rewrote that row's list of limits, the meaning of
-"decline", and the list of ways that code hands a question off, with the person's approval.
+"decline", and the list of ways that code hands a question off, with the person's approval. On
+2026-12-16, after live mode was built, it rewrote the live-mode row of the site map, the row of
+"How DeployDesk is built" and the home page's "Choose a recorded scenario", with the person's
+approval.
 
-- Approved by the person on: 2026-12-08. First approved on 2026-11-11.
+- Approved by the person on: 2026-12-16. First approved on 2026-11-11.
 
 ## What the site is for
 
@@ -108,8 +111,8 @@ The person agreed this order on 2026-11-11. What a visitor sees, in order:
 3. **The answer, with its sources.** The answer's citations point to the chunks it used, and to
    the account record it read.
 4. **A choice of where to go next:**
-   - "Choose a recorded scenario": the other recorded questions. Live mode isn't offered until it
-     is built, as the kickoff of 2026-11-22 agreed;
+   - "Choose a recorded scenario": the other recorded questions. The switch between recorded and
+     live mode leads to live mode's questions;
    - "How does this step work?", in the step panel: the deep dive for the step on screen.
 
 With reduced motion on, the steps still change one by one, but nothing slides or fades. Reduced
@@ -164,9 +167,9 @@ The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 | Corpus | Every policy document, cut into its chunks, so a visitor can find any chunk an answer cites |
 | Fixtures | The sample account records: subscriptions, invoices, the ticket template and the records that make a look-up fail |
 | How DeployDesk is tested | How DeployDesk's answers are checked: why they are tested, the frozen 53 eval questions and their answer keys, the reference run, and what none of these checks can show. In a few sentences each, with a link, it says that the prompt loop's retest uses the same questions, and tells the one tradeoff. Each figure names its date and its report, by the name of the report's file without its ending, and its answer model when one was used. The reports are in the private repository, so the page names them and doesn't link to them |
-| How DeployDesk is built | One diagram of the parts inside the web service, each with the technologies it uses, and a note on how the code is checked. For an engineer who will go on to read the code. The menu leads to it |
+| How DeployDesk is built | Two pictures, each part with the technologies it uses: the parts inside the web service, and the parts that live mode adds, from the visitor's browser through the site's Worker and the gateway to the live service. A note on how the code is checked. For an engineer who will go on to read the code. The menu leads to it |
 | Limits and cost | For a visitor who asks what one question costs, and what stops a runaway run. It shows the limits on one question, from `site/data/limits.json`: the time allowed, the wait for each try and the retries for each model call, the look-ups and revisions allowed, and the repairs for each draft. Each limit shows its setting and its default, or that the code sets it, and its setting's ceiling when it has one. For each recorded question, it counts the model calls by purpose, and gives the run's time and cost from the recording's own events and prices. Each line of prices names the model and the date of the recording. For answer review's time and cost on the question sets, it links to "Review, if switched on". The menu leads to it, and so do the home page's player, "Review, if switched on" and "How DeployDesk is built" |
-| Live mode | Entering a code, choosing a question, typing a question, the answer review switch, the allowance left, and live mode switched off |
+| Live mode, on the home page | The switch between recorded and live mode, shown only on the hosts that `site/data/live.json` lists. A form for the access code, and "Try again later" after too many wrong codes. Then the allowance left, the answer review switch, off at first, with a line that links to what was measured, the 10 predefined questions, and a box for a question of the visitor's own, with the notice about the logs above it. A run plays through the loop as its steps arrive, then shows its cost, the allowance left and its time. Each refusal, and each way a run can stop, has its own message. When live mode is switched off, the page says so and offers the recorded questions |
 
 ### How a visitor moves around
 

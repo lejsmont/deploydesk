@@ -1,0 +1,13 @@
+/* A plant for built.mjs: the sum over the picture's width, as in built-switch.css, put in
+ * the second picture, of live mode. At the switch, the container query gives the picture
+ * its wide form's places, and the sum gives neither form's lengths. So the picture stays as
+ * narrow as its narrow form, squeezes its signs, and loses its heads. Half a pixel above
+ * the switch it still squeezes its signs.
+ * why: with the picture's id, this rule outranks both of the page's rules for these values,
+ * and leaves the first picture alone. */
+#live-picture .wiring-body {
+  --over: calc((100cqi - var(--s0) * 52) * 999);
+  --wide: max(0px, var(--over));
+  --narrow: max(0px, calc(var(--over) * -1));
+  --flip: calc(var(--over) * -1);
+}

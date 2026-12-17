@@ -30,10 +30,10 @@
       </nav>
     </header>
     <main id="main" tabindex="-1" class="center stack gap-s2">
-      <!-- One picture under the page's name, and a note on the code's checks under it. It is
-           no deep dive: it explains no step of the loop, so it takes the colour of a step that
-           does work, and has no link back to a question. It loads no script: every word and
-           every line of the picture is here or in the stylesheet.
+      <!-- Two pictures under the page's name, and a note on the code's checks under them. It
+           is no deep dive: it explains no step of the loop, so it takes the colour of a step
+           that does work, and has no link back to a question. It loads no script: every word
+           and every line of the two pictures is here or in the stylesheet.
            Each technology named here is used by a file in the repository. Before adding
            one, find the file that uses it. The page gives no version: neither a library's,
            nor Python's, nor a model's. -->
@@ -42,8 +42,8 @@
           <h1 class="sign title-sign"><span class="face"><span class="body">How DeployDesk is built</span></span></h1>
         </div>
 
-        <!-- The picture: eight boxes and nine arrows, after the architecture document's
-             picture of the web service's parts. The boxes are in the page, and the
+        <!-- The first picture: eight boxes and nine arrows, after the architecture
+             document's picture of the web service's parts. The boxes are in the page, and the
              stylesheet draws the frame and every arrow, so the picture shows whole when
              the browser runs no script.
              When the picture is wide, each row's boxes sit side by side, in the order of
@@ -63,7 +63,7 @@
             <p class="tag">Illustration</p>
             <h2>DeployDesk is built in Python, with LangGraph, FastAPI, FastEmbed, Chroma and PostgreSQL</h2>
           </figcaption>
-          <div class="wiring">
+          <div class="wiring" id="service-picture">
             <div class="wiring-body">
               <div class="frame">
                 <p class="frame-name">The web service: one Python process</p>
@@ -161,6 +161,125 @@
                     </div></div></div>
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+
+        <!-- The second picture: live mode's six boxes and eight arrows, after the architecture
+             document's sections on live mode's gateway. It is drawn as the first picture is:
+             the boxes are in the page, and the stylesheet draws every arrow.
+             Four boxes make a chain from the home page down to the live service. Between
+             each two neighbours run two arrows: the request goes down on the left, and the
+             reply comes up on the right. The gateway's database and the model provider each
+             get one arrow.
+             When the picture is wide, those two sit at the right of the chain, each beside the
+             box that calls it. When it is narrow, all six boxes stack in the order of this
+             source, and the chain's two lines pass the gateway's database on either side.
+             An arrow's words come just before the box where the arrow ends, as in the first
+             picture. So the words of a reply come before the box above them in the picture,
+             and the stylesheet's grid puts them under that box, beside the request's words. -->
+        <figure class="picture stack gap-s0">
+          <figcaption class="stack gap-s-3">
+            <p class="tag">Illustration</p>
+            <h2>Live mode adds a Cloudflare Worker, and a gateway in Python with FastAPI and Firestore</h2>
+            <p>In live mode, DeployDesk answers a question while the visitor watches. The question goes down this picture, and each step comes back up.</p>
+          </figcaption>
+          <div class="wiring" id="live-picture">
+            <div class="wiring-body live-path">
+              <p class="lead-in reply reply-1"><span class="visually-hidden">From the site's Worker: </span><span class="words">The same reply, as it arrives</span></p>
+              <div class="cell at-page">
+                <div class="sign part-sign"><div class="face"><div class="body">
+                  <p class="where">In the visitor's browser</p>
+                  <h3>The home page</h3>
+                  <p class="uses">JavaScript</p>
+                  <ul class="does">
+                    <li>Asks whether live mode is on.</li>
+                    <li>Sends the access code, and then each question with the code.</li>
+                    <li>Shows each step as its lines arrive.</li>
+                  </ul>
+                </div></div></div>
+              </div>
+              <p class="lead-in request request-1"><span class="visually-hidden">From the home page: </span><span class="words">Requests to /live/ on the site's own address</span></p>
+              <p class="lead-in reply reply-2"><span class="visually-hidden">From the gateway: </span><span class="words">The live service's lines, then one more with the run's cost</span></p>
+              <div class="cell at-worker">
+                <div class="sign part-sign"><div class="face"><div class="body">
+                  <p class="where">On Cloudflare</p>
+                  <h3>The site's Worker</h3>
+                  <p class="uses">A Cloudflare Worker, in JavaScript</p>
+                  <ul class="does">
+                    <li>Cloudflare's rate-limit rule comes before it.</li>
+                    <li>Passes each request for /live/ on to the gateway, and streams the reply back.</li>
+                    <li>It isn't used for the site's static pages.</li>
+                  </ul>
+                </div></div></div>
+              </div>
+              <p class="lead-in request request-2"><span class="visually-hidden">From the site's Worker: </span><span class="words">The request, with the Worker's secret and the visitor's network address</span></p>
+              <p class="lead-in reply reply-3"><span class="visually-hidden">From DeployDesk's live service: </span><span class="words">A line for each step event, as it happens, then the answer</span></p>
+              <div class="cell at-gateway">
+                <div class="sign part-sign"><div class="face"><div class="body">
+                  <p class="where">On Google Cloud Run</p>
+                  <h3>The gateway</h3>
+                  <p class="uses">Python, FastAPI, run by uvicorn</p>
+                  <p class="does">Docker packages it as an image. It checks a question's request in this order:</p>
+                  <ol class="does">
+                    <li>the secret that the Worker adds: a request that didn't come through the Worker is refused;</li>
+                    <li>the switch for live mode;</li>
+                    <li>the request's origin: a page of another site is refused;</li>
+                    <li>the visitor's network address, and any block on it;</li>
+                    <li>the request's address: a query in it, after a question mark, is refused, because it could hold a code;</li>
+                    <li>the access code;</li>
+                    <li>the question's length;</li>
+                    <li>how many questions came with the code in a set time: past a limit, the next is refused;</li>
+                    <li>the code's allowance and the month's spending.</li>
+                  </ol>
+                  <p class="does">Then it:</p>
+                  <ol class="does">
+                    <li>calculates the cost that the current request may generate, refuses the request that would generate a higher cost than the code's remaining allowance, and otherwise deducts that cost from the allowance until the run ends;</li>
+                    <li>calls the live service, and passes its lines on unchanged;</li>
+                    <li>replaces the deducted cost with the run's real cost, worked out from the token counts that those lines report;</li>
+                    <li>adds a last line, with the cost and the allowance left.</li>
+                  </ol>
+                </div></div></div>
+              </div>
+              <p class="lead-in across to-store"><span class="visually-hidden">From the gateway: </span><span class="words">The gateway's records, read and written</span></p>
+              <div class="cell outer at-store">
+                <div class="sign part-sign"><div class="face"><div class="body">
+                  <p class="where">Outside the gateway</p>
+                  <h3>The gateway's database</h3>
+                  <p class="uses">Firestore</p>
+                  <p class="does">Keeps:</p>
+                  <ul class="does">
+                    <li>a hash of each access code, never the code;</li>
+                    <li>each code's allowance and spending;</li>
+                    <li>the month's spending;</li>
+                    <li>the switch for live mode;</li>
+                    <li>each block on a network address, under a hash of the address.</li>
+                  </ul>
+                </div></div></div>
+              </div>
+              <p class="lead-in request request-3"><span class="visually-hidden">From the gateway: </span><span class="words">The question and the answer review switch, with the live service's API key and a Google identity token</span></p>
+              <div class="cell at-service">
+                <div class="sign part-sign"><div class="face"><div class="body">
+                  <p class="where">On Google Cloud Run</p>
+                  <h3>DeployDesk's live service</h3>
+                  <p class="uses">The same image as the web service in the first picture</p>
+                  <ul class="does">
+                    <li>It is private: only the gateway's service identity is given the right to call it, and each call needs DeployDesk's API key.</li>
+                    <li>Its streaming route sends a line for each step event, as the step happens.</li>
+                    <li>It searches the index built into its image.</li>
+                    <li>It has no application database, and keeps no ticket request.</li>
+                  </ul>
+                </div></div></div>
+              </div>
+              <p class="lead-in across to-provider"><span class="visually-hidden">From DeployDesk's live service: </span><span class="words">Prompts, over HTTPS</span></p>
+              <div class="cell outer at-provider">
+                <div class="sign part-sign"><div class="face"><div class="body">
+                  <p class="where">Outside the live service</p>
+                  <h3>Model provider</h3>
+                  <p class="uses">The same as in the first picture</p>
+                  <p class="does">Drafts answers, and reviews them when the visitor switches answer review on.</p>
+                </div></div></div>
               </div>
             </div>
           </div>

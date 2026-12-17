@@ -4717,3 +4717,19 @@ This fixes the fault the T2 entry above found in the service's log.
 - **The back link returns to a live run through the browser's history.** Nothing stores a run, so
   a fresh load can't rebuild one. Going back lets the browser show the page it kept. Only Chrome is
   checked.
+
+## 2026-12-17 — T10: the pages and documents that live mode changes
+
+- **The threat model counts only the controls that code and tests show.** The private live
+  service, Secret Manager, Cloudflare's rule on `/live/`, one instance at most and the budget alert
+  exist only as T11 and T12's plans. So the section on live mode lists them as planned. T12 moves
+  each into the count from its record, or keeps it listed with the reason.
+- **The amount a run reserves is not the most it can cost.** The gateway counts each model call's
+  input at `GATEWAY_RESERVED_INPUT_TOKENS_PER_CALL` tokens, so a call with longer input costs more.
+  The threat model and the page first called it the most a run can cost, and the statement check
+  found it. They now say what the gateway counts. `reservation_cost`'s docstring still says "the
+  most one run can cost".
+- **The proofread found lines that the statement check passed.** "The Worker's secret header",
+  "the code's rate of runs" and "settles the run's cost" were true, but a visitor couldn't follow
+  them. A statement check asks whether a sentence holds, not whether a visitor understands it. One
+  miss, so this is logged, with no new rule.

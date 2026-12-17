@@ -1281,13 +1281,14 @@ It runs these steps in order, and stops at the first that fails:
    describes. Next, it opens every table on the page "How DeployDesk is tested", and follows that
    page's links, as
    [test option 26](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports)
-   describes. Next, it checks the picture on the page "How DeployDesk is built" at three
-   widths. They are the width where the picture changes form, and half a pixel either side of it.
-   At each, the picture must show one head for each arrow, and each sign must have a width. That
-   width may be at most 40 px less than the sign's width 10 px further into the same form. Last, it
-   compares the page "Limits and cost" with `site/data/limits.json`, with the list of recordings in
-   `site/data/manifest.json` and with every recording. It also measures the line in that page's first
-   picture, and the loops in its second. Then it follows the page's links, as
+   describes. Next, it checks the two pictures on the page "How DeployDesk is built", of the web
+   service's parts and of live mode's, each at three widths. They are the width where both pictures
+   change form, and half a pixel either side of it. At each, a picture must show as many heads as
+   it has arrows, and each sign must have a width. That width may be at most 40 px less than the sign's
+   width 10 px further into the same form. Last, it compares the page "Limits and cost" with
+   `site/data/limits.json`, with the list of recordings in `site/data/manifest.json` and with every
+   recording. It also measures the line in that page's first picture, and the loops in its second.
+   Then it follows the page's links, as
    [test option 27](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings)
    describes.
 
@@ -1307,8 +1308,9 @@ which test option 21 lists. The lines of nine more deep dives follow, and test o
 24 list them. The lines of the prompt loop's deep dive come after those, and test option 25 lists
 them. The lines of the page "How DeployDesk is tested" come after those, and test option 26 lists
 them.
-Then comes `How DeployDesk is built — The picture as it changes form: passed. Signs: 8. Switch:
-884 px.`, where the switch is 884 px at the default text size.
+Then comes `How DeployDesk is built — The two pictures as they change form: passed. In the picture
+of the web service, signs: 8, and arrows: 9. In the picture of live mode, signs: 6, and arrows: 8.
+Switch: 884 px.`, where the switch is 884 px at the default text size.
 The lines of the page "Limits and cost" come after it, and test option 27 lists them.
 The last line reads `Browser check time: <n> s.`, and the only
 lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
@@ -3590,8 +3592,8 @@ don't need an API key, Docker or a search index. Nothing here calls a model.
 
 The demo site's home page draws DeployDesk's loop: the steps it takes to answer one question. It
 plays one recorded question through that loop. A recording is one real run of one question, saved
-with each step it took. The page is `site/index.html`. It calls no language model and makes no
-search, so it costs nothing.
+with each step it took. The page is `site/index.html`. In recorded mode it calls no language model
+and makes no search, so it costs nothing.
 
 **You need:** `make install`, and the two sets of browser libraries that
 [test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or

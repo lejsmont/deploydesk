@@ -131,3 +131,10 @@ docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.
 docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	215	5 seconds	Source: .env.example
 docs/ARCHITECTURE.md	1182	$1.00	Decision: the allowance agreed at kickoff, in dev/milestones/milestone-13-ring11-live-mode.md
 docs/running.md	5315	30 seconds	Source: dev/demo-design/tools/live_serve.py
+docs/threat-model.md	802	5 seconds	Source: .env.example
+docs/threat-model.md	823	30 days	Decision: Cloud Logging's default retention, which the kickoff of milestone 13 read for the notice (dev/milestones/milestone-13-ring11-live-mode.md, agreed at kickoff)
+docs/threat-model.md	831	30 days	Source: site/index.html
+docs/threat-model.md	915	$8	Source: .env.example
+docs/threat-model.md	921	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
+docs/threat-model.md	922	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
+docs/threat-model.md	936	30 days	Decision: Cloud Logging's default retention, as for line 823

@@ -3,8 +3,8 @@
 The demo site's animation shows DeployDesk answering a question one step at a time. To do that,
 the player needs to know which step ran, in what order, and what each step found. **Step events**
 are the messages that carry this. One format serves both of the site's modes, so one player can show
-both. Recorded mode replays the events of a run that already happened. Live mode, which isn't built
-yet, will receive them while DeployDesk answers.
+both. Recorded mode replays the events of a run that already happened. Live mode receives them
+while DeployDesk answers, through live mode's gateway.
 
 DeployDesk sends the three events below while it answers, to a **listener**: a function the
 caller passes to `answer_with_trace`, with the question's id. Without a listener, DeployDesk

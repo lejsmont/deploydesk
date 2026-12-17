@@ -182,7 +182,7 @@ planned to take one real failure through the self-improvement loop, and the pers
 | In the records | Meaning | Today's term |
 | --- | --- | --- |
 | `recorded mode` | The demo site replays a run that was saved earlier. It calls no model. | |
-| `live mode` | The demo site shows a question while DeployDesk answers it. It isn't built yet. | |
+| `live mode` | The demo site shows a question while DeployDesk answers it. From ADR-0069 on, a visitor needs an access code to use it. | |
 | `recording`, for the demo site | The file of one real run of one question, which recorded mode replays | |
 | `player` | The part of the home page that shows a question moving through the steps | |
 | `listener`, in ADR-0055 | A question's id and a function that a caller gives DeployDesk, to receive each step event | |

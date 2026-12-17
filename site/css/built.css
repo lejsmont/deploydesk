@@ -1,24 +1,30 @@
 /*
- * What only the page "How DeployDesk is built" draws: the note on testing, and the picture of
- * the web service: eight signs, a dashed frame round six of them, and nine arrows.
+ * What only the page "How DeployDesk is built" draws: the note on testing, and two pictures.
+ * - The picture of the web service: eight signs, a dashed frame round six of them, and nine
+ *   arrows.
+ * - The picture of live mode: six signs and eight arrows.
  * The page links this file after deep-dive.css. Every colour is a token from tokens.css.
- * No rule here tests the screen's width: the picture measures its own width.
+ * No rule here tests the screen's width: each picture measures its own width.
  */
 
 /* The note on testing, under the picture: a small card as wide as a column of text. */
 .callout { max-inline-size: var(--measure); }
 .callout > h2 { font-size: var(--s0); }
 
-/* why: the measure keeps long text easy to read. The picture's words and its caption are a
+/* why: the measure keeps long text easy to read. A picture's words and its heading are a
  * sentence or two each, so they take the whole width they have. */
 .built .picture > figcaption,
-.built .picture > figcaption > *,
-.wiring :is(p, h3) { max-inline-size: none; }
+.built .picture > figcaption > :is(.tag, h2),
+.wiring :is(p, h3, li) { max-inline-size: none; }
 
 /* ------------------------------------------------------------------------------------- */
-/* The picture of the web service */
+/* What the two pictures share, and the picture of the web service */
 
-/* The picture has two forms, and takes the wide one when it is at least 55.25rem wide.
+/* Each picture is a container named wiring, and holds one .wiring-body. That box sets the
+ * lengths that both pictures draw with: a line's width, a head's size, and where an arrow
+ * comes down into a sign. One container query gives both pictures their wide form.
+ * The picture of the web service comes first.
+ * The picture has two forms, and takes the wide one when it is at least 55.25rem wide.
  * - Wide: the routes lie across the top. Under them the answer graph and approval sit side
  *   by side, with the graph's three parts in a row under the graph. The two outside
  *   services sit under the frame. Every arrow is one straight line.
@@ -41,7 +47,8 @@
  * wide form still holds about 20 characters on a line. Look at the picture at 960 px again
  * after changing it: there the wide form is near its narrowest.
  * why: the lines and the lanes are counted in pixels, as the look's line widths are. So the
- * lanes take no more of a phone's width when the text is enlarged. */
+ * lanes take no more of a phone's width when the text is enlarged.
+ * The query is the last rule in this file, so that it outranks every rule it changes. */
 .wiring { container: wiring / inline-size; }
 .wiring-body {
   --rail: var(--edge-width);
@@ -93,14 +100,6 @@
   /* why: the narrow form on a screen of middle width would be one very wide column. */
   max-inline-size: max(calc(var(--measure) * 1.25), var(--wide));
 }
-@container wiring (inline-size >= 55.25rem) {
-  .wiring-body {
-    --wide: 99999px;
-    --narrow: 0px;
-    --flip: -99999px;
-  }
-}
-
 /* The frame: a dashed line round the six parts that run in the web service's process. */
 .frame {
   display: flex;
@@ -151,6 +150,7 @@
   font-size: var(--s-1);
 }
 .part-sign .does { font-size: var(--s-1); }
+.part-sign :is(ul, ol).does { padding-inline-start: var(--s0); }
 .part-sign .body > * + * { margin-block-start: var(--s-5); }
 
 /* The two branches under the routes. The source keeps the answer graph first. The narrow
@@ -392,10 +392,11 @@
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
-  /* why: a band in a step's colour would say that a service outside is one of
-   * DeployDesk's own parts. The words over its name say where it runs. */
-  --kind: var(--muted);
 }
+/* why: a band in a step's colour would say that a service outside is one of
+ * DeployDesk's own parts. The words over its name say where it runs. In the picture of
+ * live mode, the gateway's database and the model provider are such services. */
+.out, .outer { --kind: var(--muted); }
 /* why: in the narrow form the model provider is set in as far as the model client over
  * it, so the arrow between them is straight. The two lanes to the database pass it. */
 .out-provider {
@@ -468,4 +469,211 @@
   inline-size: min(var(--head), var(--narrow));
   block-size: min(var(--head), var(--narrow));
   clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The picture of live mode */
+
+/* Six signs. Four make a chain: the home page, the site's Worker, the gateway and the live
+ * service. Between two signs of the chain run two arrows. The request goes down, at the
+ * left. The reply comes up, at the right. Each of the other two signs is reached by one
+ * arrow: the gateway's database from the gateway, and the model provider from the live
+ * service.
+ * - Wide: the chain takes the left of the picture. The database sits at the right of the
+ *   gateway, and the model provider at the right of the live service. Each is reached by a
+ *   line across, with its words under the line.
+ * - Narrow: the six signs stack. The database comes straight under the gateway, set in from
+ *   both sides. The chain's two lines pass it, one on each side.
+ * why: a grid with named places, not rows that wrap. In the page, a reply's words come
+ * before the sign above them, where the reply ends. On the screen they belong under that
+ * sign, beside the request's words. Only a grid puts a box where the page's order doesn't.
+ * why: the container query at the end of this file gives the wide form its columns and
+ * its places. Every length that differs between the two forms comes from --wide and
+ * --narrow, as in the picture of the web service. So one number sets the switch of both
+ * pictures.
+ * Between two signs of the chain, the narrow form stacks the request's words on the reply's
+ * words. There each of the two boxes draws its own line and the piece of the other line
+ * that passes it. The upper box draws the head of the reply, and the lower box the head of
+ * the request: in the narrow form, a box shows the other arrow's head. Under the gateway,
+ * the upper box is the database's arrow, as its rules say further down. */
+.live-path {
+  /* Where one of the chain's two lines runs, from the side of the box that draws it. */
+  --run: calc(var(--arm) - var(--rail) / 2);
+  /* How far the gateway's database is set in from each side, in the narrow form: past a
+   * line of the chain and its head. */
+  --side: min(var(--arm) + var(--head), var(--narrow));
+  /* The room for a line across and its words, in the wide form. */
+  --reach: calc(var(--s0) * 9);
+  /* Where a line across runs, from the top of its box: under the band of the sign it
+   * reaches. */
+  --y: calc(var(--overlap) + var(--across));
+  /* The room that an arrow's words leave for a line and its head, at one side. */
+  --clear: calc(var(--arm) + var(--head));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "page" "request-1" "reply-1"
+    "worker" "request-2" "reply-2"
+    "gateway" "to-store" "store" "request-3" "reply-3"
+    "service" "to-provider" "provider";
+}
+.at-page { grid-area: page; }
+.at-worker { grid-area: worker; }
+.at-gateway { grid-area: gateway; }
+.at-store { grid-area: store; }
+.at-service { grid-area: service; }
+.at-provider { grid-area: provider; }
+.request-1 { grid-area: request-1; }
+.request-2 { grid-area: request-2; }
+.request-3 { grid-area: request-3; }
+.reply-1 { grid-area: reply-1; }
+.reply-2 { grid-area: reply-2; }
+.reply-3 { grid-area: reply-3; }
+.to-store { grid-area: to-store; }
+.to-provider { grid-area: to-provider; }
+
+/* why: in the wide form the database is shorter than the gateway beside it, and the model
+ * provider than the live service. A sign as tall as its row would be mostly empty. */
+.live-path > .outer { align-self: start; }
+/* In the narrow form the database is set in, and the chain's two lines pass it. */
+.live-path > .at-store {
+  margin-block: calc(var(--overlap) * -1);
+  padding: var(--overlap) var(--side);
+  background:
+    var(--ink) left var(--run) top 0 / min(var(--rail), var(--narrow)) 100%,
+    var(--ink) right var(--run) top 0 / min(var(--rail), var(--narrow)) 100%;
+}
+
+/* why: in the narrow form a request's words and its reply's words stack, so each needs
+ * room for one line of words only. Room for two lines each would pull two signs apart. */
+.live-path > :is(.request, .reply) {
+  min-block-size: calc(var(--lead) + 2 * var(--overlap) - min(var(--s-1) * var(--leading), var(--narrow)));
+}
+
+/* A request: its line comes down at the left of its words.
+ * - Wide: the line and its head, as .lead-in draws them.
+ * - Narrow: the line runs on through the reply's words under it. The reply's line passes at
+ *   the right, and its head is at the top of this box. */
+.live-path > .request {
+  padding-inline-end: calc(var(--s-3) + min(var(--clear) - var(--s-3), var(--narrow)));
+  background:
+    var(--ink) left var(--run) top 0 / var(--rail) calc(100% - min(var(--head) / 2, var(--wide))),
+    var(--ink) right var(--run) bottom 0 / min(var(--rail), var(--narrow)) calc(100% - var(--head) / 2);
+}
+.live-path > .request::after {
+  inline-size: min(var(--head), var(--wide));
+  block-size: min(var(--head), var(--wide));
+}
+/* The head of a reply, pointing up. */
+.live-path > :is(.request, .reply, .to-store)::before {
+  display: block;
+  inset-block-start: var(--overlap);
+  inset-inline-end: calc(var(--arm) - var(--head) / 2);
+  inline-size: var(--head);
+  block-size: var(--head);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.live-path > .request::before {
+  inline-size: min(var(--head), var(--narrow));
+  block-size: min(var(--head), var(--narrow));
+}
+/* The request from the gateway to the live service. In the narrow form the database's
+ * arrow is the box under the gateway, so that box draws the reply's head, and here the
+ * reply's line only passes. */
+.live-path > .request-3 {
+  background:
+    var(--ink) left var(--run) top 0 / var(--rail) calc(100% - min(var(--head) / 2, var(--wide))),
+    var(--ink) right var(--run) top 0 / min(var(--rail), var(--narrow)) 100%;
+}
+.live-path > .request-3::before { display: none; }
+
+/* A reply: its line goes up at the right of its words, which end beside it.
+ * - Wide: the line, and its head at the top.
+ * - Narrow: the line starts at the sign under this box and runs on through the request's
+ *   words above. The request's line ends here, at the left, with its head. */
+.live-path > .reply {
+  padding-inline: calc(var(--s-3) + min(var(--clear) - var(--s-3), var(--narrow))) var(--clear);
+  text-align: end;
+  background:
+    var(--ink) right var(--run) bottom 0 / var(--rail) calc(100% - min(var(--head) / 2, var(--wide))),
+    var(--ink) left var(--run) top 0 / min(var(--rail), var(--narrow)) calc(100% - var(--head) / 2);
+}
+.live-path > .reply::after {
+  inline-size: min(var(--head), var(--narrow));
+  block-size: min(var(--head), var(--narrow));
+}
+.live-path > .reply::before {
+  inline-size: min(var(--head), var(--wide));
+  block-size: min(var(--head), var(--wide));
+}
+
+/* An arrow to the database or to the model provider.
+ * - Wide: a line across from the sign at its left, with a head pointing right, and the
+ *   words under the line.
+ * - Narrow: a line down into the sign under it, as .lead-in draws it. */
+.live-path > .across {
+  padding-block-start: calc(var(--s-3) + var(--overlap) + min(var(--across) + var(--head) / 2, var(--wide)));
+  padding-inline-start: calc(var(--s-3) + min(var(--x) + var(--head) - var(--s-3), var(--narrow)));
+  background:
+    var(--ink) left 0 top calc(var(--y) - var(--rail) / 2) / calc(100% - var(--head) / 2) min(var(--rail), var(--wide)),
+    var(--ink) left calc(var(--x) - var(--rail) / 2) top 0 / min(var(--rail), var(--narrow)) calc(100% - var(--head) / 2);
+}
+.live-path > .across::after {
+  inline-size: min(var(--head), var(--narrow));
+  block-size: min(var(--head), var(--narrow));
+}
+/* The wide form's head, pointing right. */
+.live-path > .to-provider::before {
+  display: block;
+  inset-block-start: calc(var(--y) - var(--head) / 2);
+  inset-inline-end: 0;
+  inline-size: min(var(--head), var(--wide));
+  block-size: min(var(--head), var(--wide));
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+/* The database's arrow. In the narrow form it comes down into the database, which is set
+ * in, and the chain's two lines pass it. It is the box under the gateway there, so it
+ * draws the head of the reply that ends at the gateway.
+ * why: a box has two heads to give. In the narrow form this one needs a head pointing down
+ * and the reply's head, and in the wide form a head pointing right. So its ::before is the
+ * reply's head here, and the container query turns it into the head pointing right. */
+.live-path > .to-store {
+  --x: calc(var(--side) + var(--arm));
+  padding-inline-end: calc(var(--s-3) + min(var(--clear) - var(--s-3), var(--narrow)));
+  background:
+    var(--ink) left 0 top calc(var(--y) - var(--rail) / 2) / calc(100% - var(--head) / 2) min(var(--rail), var(--wide)),
+    var(--ink) left calc(var(--x) - var(--rail) / 2) top 0 / min(var(--rail), var(--narrow)) calc(100% - var(--head) / 2),
+    var(--ink) left var(--run) top 0 / min(var(--rail), var(--narrow)) 100%,
+    var(--ink) right var(--run) bottom 0 / min(var(--rail), var(--narrow)) calc(100% - var(--head) / 2);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The switch of both pictures */
+
+/* why: the last rule in the file. Two of its rules have the same weight as the rules they
+ * change, so they win only by coming later. */
+@container wiring (inline-size >= 55.25rem) {
+  .wiring-body {
+    --wide: 99999px;
+    --narrow: 0px;
+    --flip: -99999px;
+  }
+  /* The wide form of the picture of live mode: its columns and its places. */
+  .live-path {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) var(--reach) minmax(0, 4fr);
+    grid-template-areas:
+      "page      page    .           ."
+      "request-1 reply-1 .           ."
+      "worker    worker  .           ."
+      "request-2 reply-2 .           ."
+      "gateway   gateway to-store    store"
+      "request-3 reply-3 .           ."
+      "service   service to-provider provider";
+  }
+  /* The database's arrow: its head points right, at the end of the line across. */
+  .live-path > .to-store::before {
+    inset-block-start: calc(var(--y) - var(--head) / 2);
+    inset-inline-end: 0;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
 }

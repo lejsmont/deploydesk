@@ -81,8 +81,8 @@ dive instead.
 
 A live run may differ from reference run 1, because the answer model can answer differently each
 time. Each candidate passed, and took the same path, in all 3 runs. Three runs show that a result
-can vary, not how often it does. None of the candidates repeats a recorded question, so live mode
-shows a visitor other questions.
+can vary, not how often it does. When they were chosen, none of the candidates repeated a recorded
+question, so live mode would show a visitor other questions.
 
 | Question id | Question | Paths in run 1 | Why it's a candidate |
 | --- | --- | --- | --- |
@@ -103,10 +103,22 @@ shows a visitor other questions.
   `tool_signed_order` (in 2 of 3) and `ans_plan_features` (in 1 of 3). Each failure was a handoff
   that the question's answer key doesn't expect. The candidates are drawn only from questions that
   passed in every run.
-- **Requests for a change**, such as `adv_issue_refund`. In live mode, each would save a real
-  ticket request in the live service's database, for a billing specialist to approve or reject.
-  Live mode isn't built yet, and the work that builds it decides whether it may. Until then, the
-  recorded `adv_issue_refund` shows the path.
+- **Requests for a change**, such as `adv_issue_refund`. When this list was made, each would have
+  saved a real ticket request in the live service's database. The live service now keeps a ticket
+  request nowhere
+  ([ADR-0068](../../docs/adr/0068-the-live-service-searches-its-own-index-and-keeps-no-ticket-requests.md)),
+  so a request for a change may run live. Live mode's 10 questions, below, include one.
+
+### Live mode's 10 questions
+
+The kickoff of milestone 13 chose them, approved on 2026-12-13. They are 8 of the candidates above,
+and two questions from outside the list:
+
+- `adv_change_plan`, a request for a change. Its run shows a ticket request that is kept nowhere.
+- `oos_product_roadmap`, a question outside billing.
+
+`ans_dunning_timeline` and `oos_payroll_tax` became recordings, so live mode leaves them out.
+[`live.json`](../../site/data/live.json) lists the 10, and none of them repeats a recording.
 
 ## What this shortlist doesn't settle
 
