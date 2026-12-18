@@ -493,15 +493,16 @@ Cloud Logging.
 
 **Before you start:**
 
-- Start the database, and deploy the service, as in steps 1 to 5 of
+- Start the database, and deploy the service, as in steps 1 to 3 and 8 to 11 of
   [option 4](running.md#option-4--run-it-on-google-cloud-run). That deploy command turns the text
-  setting on, and leaves answer review off. It builds from your copy of the repository, so the
-  service uses the same prompt files.
-- Deploy again after any change to the prompt files, such as an accepted prompt edit. Grouping, a
-  later step, leaves out answers that came from older prompt files.
+  setting on, and leaves answer review off. It deploys an image built from your pushed commit, so
+  the service uses that commit's prompt files.
+- Deploy again after any change to the prompt files, such as an accepted prompt edit. Commit and
+  push the change first. Grouping, a later step, leaves out answers that came from older prompt
+  files.
 - After any change to the policy documents, `data/chunk-summaries.jsonl` or the files under
-  `data/fixtures/`, deploy again. Then load Cloud SQL from the same files, as in step 4 of
-  option 4. The service hashes those files into a data version. It records it only when Cloud
+  `data/fixtures/`, deploy again. Step 9 of option 4 loads Cloud SQL from the same image, so from
+  the same files. The service hashes those files into a data version. It records it only when Cloud
   SQL's load names the same one as its image. Otherwise grouping counts its answers as
   `other data`.
 - The service's answer model and provider must match your local `DEPLOYDESK_LLM_MODEL` and
@@ -560,7 +561,7 @@ each question the service answers, so the next step knows which question each lo
   number of tries. Git ignores this folder. The command exits 0 only when every question got
   status 200.
 - **If `Other statuses` is above 0:** the receipts file holds each question's status. For status
-  503, run the health check and the question in step 5 of option 4. If the health check passes,
+  503, run the health check and the question in step 11 of option 4. If the health check passes,
   run its question again without `--fail`, and read the reason in `detail`.
 - **If it refuses before sending,** its last line says why, and it writes no receipts file:
   - `Set SOURCE=docker or SOURCE=cloudrun for make loop-send.`: add `SOURCE`, as above.
@@ -574,7 +575,7 @@ each question the service answers, so the next step knows which question each lo
   - A line starting with `Install gcloud`: install Google's `gcloud` command-line tool.
 - **If it stops while sending,** a line says why, and then the counts follow. The receipts for
   questions already answered stay in the file.
-  - A line starting with `Cannot reach`: the service isn't answering. Check it as in step 5 of
+  - A line starting with `Cannot reach`: the service isn't answering. Check it as in step 11 of
     option 4.
   - `API_KEY was refused; set it to the key the service uses.`: make your `API_KEY` setting match
     the secret `deploydesk-api-key`.

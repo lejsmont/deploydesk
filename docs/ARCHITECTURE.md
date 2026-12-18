@@ -383,11 +383,15 @@ Option 5 starts a local MCP server that calls policy search and the account tool
 
 - **Path:** an authorized HTTPS client → Cloud Run's access check → FastAPI's API-key check for
   protected routes → the same answer graph.
-- **Build:** the documented `--source .` deployment builds from this repository's Dockerfile.
-- **Data:** the deployment selects pgvector in Cloud SQL. The image's built-in Chroma index stays
-  in the image, unused. Both stores use the bge-small search model.
+- **Build:** Cloud Build builds the image once, from a clean copy of a pushed commit. Two
+  services and a one-off load job then run that image, named by its digest.
+- **Two services:** `deploydesk` selects pgvector in Cloud SQL, and leaves the image's built-in
+  Chroma index unused. `deploydesk-live`, live mode's service, searches that index and keeps no
+  ticket requests. [Checking the live service](#checking-the-live-service) shows who may call it.
+  Both stores use the bge-small search model.
 - **Database connection:** the Cloud SQL attachment and a socket-based database URL connect the
-  service to PostgreSQL. Setup commands use the local Cloud SQL proxy; the answer graph doesn't.
+  service to PostgreSQL. The load job, `deploydesk-load`, connects the same way. It creates the
+  tables and loads the chunks from the image, so the load's data version matches the service's.
 - **Secrets:** Secret Manager supplies the database URL, the model key and the application API
   key to the deployed service. Hosting adds this way of passing settings, not another layer of
   answering.

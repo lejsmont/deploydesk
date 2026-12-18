@@ -209,48 +209,47 @@ def test_running_documents_pgvector_container_ingest_step() -> None:
 
 
 def test_running_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
-    """Assert the prepared deploy uses the socket connector, primary key, and private access."""
+    """Keep the pgvector deploy private and on the built image, and the token out of commands."""
 
     running = RUNNING.read_text(encoding="utf-8")
     cloud_run_section = running.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[1]
-    # why: Free image checks can precede the deploy command in this option.
+    cloud_run_section = cloud_run_section.split("\n## ", maxsplit=1)[0]
+    # why: The live service's deploy comes first and uses different settings.
     commands = (
         block.split("```", maxsplit=1)[0]
         for block in cloud_run_section.split("```bash")[1:]
     )
     command = next(
         block for block in commands
-        if any(line.startswith("gcloud run deploy ") for line in block.splitlines())
+        if any(line.startswith("gcloud run deploy deploydesk \\") for line in block.splitlines())
     )
 
     for flag in [
-        "gcloud run deploy deploydesk --source .",
-        "--project deploydesk",
-        "--region europe-central2",
-        "--max-instances 1",
-        "--memory 2Gi",
-        "--cpu 2",
-        "--timeout 120s",
-        "--add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg",
-        "--set-env-vars LOG_ANSWER_TEXT=true,EMBEDDINGS=local,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5,LLM_TIMEOUT_SECONDS=30,LLM_CONNECT_TIMEOUT_SECONDS=5,LLM_MAX_RETRIES=1,REQUEST_DEADLINE_SECONDS=120",
-        "--set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest",
+        "--project=deploydesk",
+        "--region=europe-central2",
+        '--image="$IMAGE"',
+        '--service-account="$PG_IDENTITY"',
+        "--min-instances=0",
+        "--max-instances=1",
+        "--memory=2Gi",
+        "--cpu=2",
+        "--timeout=120s",
+        "--add-cloudsql-instances=deploydesk:europe-central2:deploydesk-pg",
+        "--set-env-vars=LOG_ANSWER_TEXT=true,EMBEDDINGS=local,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5,LLM_TIMEOUT_SECONDS=30,LLM_CONNECT_TIMEOUT_SECONDS=5,LLM_MAX_RETRIES=1,REQUEST_DEADLINE_SECONDS=120",
+        "--set-secrets=DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest",
         "--no-allow-unauthenticated",
     ]:
         assert flag in command
+    assert "--source" not in command
     assert "--allow-unauthenticated" not in command
     assert "keeps the service private" in cloud_run_section
-    assert "read -rs DB_PASSWORD" in cloud_run_section
-    assert (
-        "EMBEDDINGS=local VECTOR_STORE=pgvector "
-        'DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" '
-        "python3 -m src.ingest"
-    ) in cloud_run_section
-    assert "<password>" not in cloud_run_section.split("\n## ", maxsplit=1)[0]
     assert "check and the rate limit are a second layer on top" in collapse_whitespace(
         cloud_run_section
     )
     assert "gcloud auth print-identity-token" in cloud_run_section
-    assert "curl --fail --header \"$AUTHORIZATION\" \"$SERVICE_URL/health\"" in cloud_run_section
+    assert "--header @-" in cloud_run_section
+    assert '"$SERVICE_URL/health"' in cloud_run_section
+    assert '--header "$AUTHORIZATION"' not in cloud_run_section
 
 
 def test_running_docker_run_uses_the_model_baked_into_the_image() -> None:

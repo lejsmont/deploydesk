@@ -613,17 +613,21 @@ def test_running_documents_query_auth_and_rate_limit() -> None:
 
 
 def test_running_documents_cloud_sql_load_and_measurement() -> None:
-    """Keep production database credentials distinct from local Compose credentials."""
+    """Keep the database load on Secret Manager's credentials, and keep the measurement steps."""
 
     text = RUNNING.read_text(encoding="utf-8")
     cloud = _section(text, "## Option 4 — Run it on Google Cloud Run")
     for fact in (
-        "cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg",
-        "read -rs DB_PASSWORD",
-        'DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" python3 -m src.governance',
-        'EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" python3 -m src.ingest',
+        "gcloud run jobs create deploydesk-load",
+        "--set-cloudsql-instances=deploydesk:europe-central2:deploydesk-pg",
+        "--set-secrets=DATABASE_URL=deploydesk-db-url:latest",
+        "--set-env-vars=VECTOR_STORE=pgvector,EMBEDDINGS=local",
+        "--max-retries=0",
+        "--args='-c,python -m src.governance && python -m src.ingest'",
     ):
         assert fact in cloud
+    assert "cloud-sql-proxy deploydesk:" not in cloud
+    assert "DB_PASSWORD" not in cloud
     assert "<password>" not in cloud
     assert "postgresql://deploydesk:deploydesk@localhost" not in cloud
     scores = collapse_whitespace(_section(

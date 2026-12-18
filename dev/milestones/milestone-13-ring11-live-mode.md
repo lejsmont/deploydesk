@@ -1062,13 +1062,21 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - `make loop-read-logs SERVICE=deploydesk-live` reads the live service's logs. The command
       already takes that setting.
   - Done when (each asserted):
-    - [ ] the deploy's output in `dev/reviews/<date>-live-deploy.md`, with the revision and its
-      ready status, and no secret
-    - [ ] a call to `deploydesk-live` with no identity token gets status 403, and one with your
+    - [x] the deploy's output in `dev/reviews/<date>-live-deploy.md`, with the revision and its
+      ready status, and no secret — `dev/reviews/2026-12-18-live-deploy.md`: revisions
+      `deploydesk-live-00001-9rs` and `deploydesk-00008-hhr`, each serving 100 percent of traffic,
+      with `Ready revision: deploydesk-live-00001-9rs.` from the service check
+    - [x] a call to `deploydesk-live` with no identity token gets status 403, and one with your
       identity and no API key gets status 401. The service's access policy names only the gateway's
-      identity as a caller
-    - [ ] the `deployed` row for each service deployed
-    - [ ] the `docs/running.md` steps written from your run
+      identity as a caller — `make live-service-check` on 2026-12-18, in the clean copy of
+      `8996bc3`: `Calls with no identity token: status 403.`, `Calls with identity token and no API
+      key: status 401.` and `Service access policy: passed.`
+    - [x] the `deployed` row for each service deployed — rows 33 and 34 of
+      `prompt_loop/data/history.jsonl`, both for `8996bc3`: `deploydesk-live-00001-9rs` and
+      `deploydesk-00008-hhr`
+    - [x] the `docs/running.md` steps written from your run — option 4, steps 1 to 14. The run
+      covered steps 1 and 3 to 13. Step 2's image check ran before `8996bc3`, on the files that
+      became it
     - [ ] committed
 
 - [ ] **T12 — The gateway deployed, and the first live runs**
@@ -1308,7 +1316,7 @@ builds, Claude Code reviews and writes the docs, and you commit.
       diagrams passing and the browser checks in 345.6 s, run on `9867fa2` plus this fix's files only
     - [x] committed — `793a0cb`
 
-- [ ] **F3 — The back-link check after a live run waits for the home page, not for a quiet network**
+- [x] **F3 — The back-link check after a live run waits for the home page, not for a quiet network**
   - Why: found by CI on 2026-12-17.
     - CI run 50072011191 tested `8996bc3`, the first run since 2026-12-13. Attempt 1 failed, and
       attempt 2 passed on the same commit.
@@ -1332,8 +1340,10 @@ builds, Claude Code reviews and writes the docs, and you commit.
     - [x] `make check` green — exit 0 on 2026-12-17, run on `8996bc3` plus F3's files only:
       statement coverage at 99.15%, 95/95 diagrams, and the browser checks in 509.2 s, with `Live —
       Runs that the stack's gateway started: 19, the number that live.mjs counts.`
-    - [ ] CI green on the commit
-    - [ ] committed
+    - [x] CI green on the commit — run 50263882703 on `4c782ec`, success on its first attempt: both
+      back-link visits passed (the delayed one in 3.5 s), `Runs that the stack's gateway started:
+      19`, statement coverage 99.15% and 95/95 diagrams
+    - [x] committed — `4c782ec`
 
 ---
 

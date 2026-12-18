@@ -1005,9 +1005,9 @@ The question set includes hard questions on purpose:
 ## Measuring the deployed service yourself
 
 These steps measure how long the deployed service takes to answer, and what one question costs.
-They reuse the three variables from step 5 of
-[option 4 in the running guide](running.md#option-4--run-it-on-google-cloud-run): `SERVICE_URL`,
-`AUTHORIZATION` and `QUERY_API_KEY`.
+They use three variables: `SERVICE_URL`, `AUTHORIZATION` and `QUERY_API_KEY`. The first block of
+step 11 in [option 4 in the running guide](running.md#option-4--run-it-on-google-cloud-run) sets
+them. Run that block again first, because the end of step 11 removes the last two.
 
 **Each question costs money, because the service calls its answer model.** By default, an
 ordinary question makes at most 6 calls to the answer model. A question that DeployDesk's first check stops, such
@@ -1029,8 +1029,8 @@ for n in {1..21}; do curl --silent --output /dev/null --write-out '%{http_code} 
 3. Take the median of the rest.
 
 Keep to fewer than 30 requests a minute, the default rate limit. A request over the limit gets
-`429` instead of an answer. Step 5's own rate-limit check uses the whole minute's budget, so wait a
-minute after it before you start.
+`429` instead of an answer. Step 11's own rate-limit check uses the whole minute's budget, so wait
+a minute after it before you start.
 
 **Cost.** Work out the cost of one question from the provider's own figures:
 
@@ -1045,7 +1045,7 @@ Each request's log line also holds the tokens that the provider reported, in `mo
 estimate from Cloud Run's published prices per CPU-second and per GiB-second, for the deploy's 2
 CPUs and 2 GiB, not a measurement. It leaves out Cloud Build and the image's storage. The Cloud SQL
 instance costs a fixed amount per hour while it runs, and its storage still bills after you stop
-it. So stop it when you don't use it, as step 6 of option 4 shows. Track its cost separately,
+it. So stop it when you don't use it, as step 13 of option 4 shows. Track its cost separately,
 instead of adding it to a cost per question.
 
 **What a local test can't show.** `make test-pgvector` uses the same search mode and summary file as

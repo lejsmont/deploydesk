@@ -4743,3 +4743,19 @@ This fixes the fault the T2 entry above found in the service's log.
 - **A timing fault can pass every local run.** T9's check passed on the Mac, failed its first CI
   run and passed on the re-run. The commits from T0 to T11 reached CI together, so CI first ran
   T9's check two tasks after its commit. One miss, so this is logged, with no new rule.
+
+## 2026-12-18 — T11: one image for both Cloud Run services
+
+- **Build once from a clean copy of the pushed commit, and deploy by digest.** `--source .`
+  uploads whatever folder the terminal is in. Built once, the image runs both services and the
+  load job. The first question's log line then held the same data version and prompt version as
+  the copy. That match is the evidence that the database and the service came from one commit.
+  [The deploy record](dev/reviews/2026-12-18-live-deploy.md) holds the output.
+- **Load Cloud SQL with a Cloud Run job from that image, not through a tunnel.** The job reads the
+  database URL from Secret Manager, so no password reaches a laptop. Its load can't name another
+  data version than the image's.
+- **Check the folder and the variable before a paid build.** The first build ran in the working
+  repository, with `$COMMIT` empty. Only Cloud Build's refusal of the image name stopped it. Option
+  4's step 3 now prints `Ready to build.` only in the clean copy, with the commit set.
+- **Read a job's last log line again after a minute.** The ingest prints its line just before the
+  job ends. A read seconds later returned the line before it, not that one.

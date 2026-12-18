@@ -33,7 +33,7 @@ Pick **one** option below, and follow it from the top. Each option lists all of 
 | [1. Ask questions from the terminal](#option-1--ask-questions-from-the-terminal) | Answers printed in your terminal | The fastest look at what DeployDesk does |
 | [2. Run the web API locally](#option-2--run-the-web-api-locally) | An HTTP server on your machine | Trying the real API |
 | [3. Run it in Docker](#option-3--run-it-in-docker) | The same server in a container | Checking the container image before you deploy it |
-| [4. Run it on Google Cloud Run](#option-4--run-it-on-google-cloud-run) | A private service in Google Cloud | Deploying it for real |
+| [4. Run it on Google Cloud Run](#option-4--run-it-on-google-cloud-run) | Two private services in Google Cloud, from one image: one with Cloud SQL, and live mode's | Deploying it for real |
 | [5. Connect a local MCP client](#option-5--connect-a-local-mcp-client) | DeployDesk's policy search and account look-ups, as tools for an AI coding tool such as Claude Code | Letting an AI tool on your machine use DeployDesk |
 
 ## What you need before any option
@@ -744,111 +744,463 @@ the database with `docker compose stop db`.
 
 ## Option 4 — Run it on Google Cloud Run
 
-This option deploys DeployDesk as a private service on Google Cloud Run, which runs containers.
-The service keeps the policy documents, the ticket requests and their history in Cloud SQL,
-Google's hosted PostgreSQL. A ticket request is a request to create a ticket, saved until a billing
-specialist, a person, approves or rejects it.
+This option deploys DeployDesk to Google Cloud Run, which runs containers. You build one image, then
+deploy it as two private services:
+
+- `deploydesk` keeps the policy documents, the ticket requests and their history in Cloud SQL,
+  Google's hosted PostgreSQL. A ticket request is a request to create a ticket, saved until a
+  billing specialist, a person, approves or rejects it.
+- `deploydesk-live` answers the demo site's live mode. It searches the index inside the image, and
+  keeps no ticket requests. Only live mode's gateway may call it, as
+  [Manage live mode](#manage-live-mode) explains.
+
+Steps 4 to 7 deploy the live service. Skip them if you don't use live mode.
 
 > This section assumes that the Google Cloud project already exists. Billing is on, the APIs are
-> enabled, and a Cloud SQL instance exists. The service account, the identity that the service
-> runs as, may read secrets and connect to Cloud SQL. A separate private runbook covers that
-> setup; it is not in this repository.
+> enabled, and a Cloud SQL instance exists. So do the Artifact Registry repository
+> `cloud-run-source-deploy`, and the three secrets that `deploydesk` reads. The `deploydesk`
+> service was deployed once before, as an identity that may read those secrets and connect to Cloud
+> SQL. A separate private runbook covers that setup; it is not in this repository.
 
 **These commands cost money and create real cloud resources, so a person runs them, never a
-coding assistant.** The database bills for every hour it runs, from step 2 until step 6. Each
-question also costs money. By default, an ordinary question makes at most 6 calls to the
-answer model, the language model that drafts each answer. Step 1 is free.
+coding assistant.** The build bills for its minutes, and the image for its storage. The database
+bills for every hour it runs, from step 8 until step 13. Each question also costs money. By
+default, an ordinary question makes at most 6 calls to the answer model, the language model that
+drafts each answer. Steps 1 and 2 are free.
 
 **You need:**
 
-- Docker Desktop, running, for the free check in step 1.
+- A commit pushed to the `master` branch on GitHub. You deploy that commit, never the files on
+  your computer.
+- Docker Desktop, running, for the free check in step 2.
+- Git, Python 3.12 or newer, `pip` and Make.
 - The `gcloud` command-line tool, logged in. Run `gcloud auth login`, then
   `gcloud config set project deploydesk`.
+- curl 7.84 or later, for step 11. Run `curl --version` to check.
 - Permission for your own Google account to:
-  - deploy to Cloud Run, and build from source: `--source .` runs Cloud Build and stores the
-    image in Artifact Registry;
-  - start and stop the Cloud SQL instance, and connect to it through `cloud-sql-proxy`;
-  - call the service, and read its logs;
-  - read the secrets in Secret Manager.
-- The `cloud-sql-proxy` tool, Python 3.12 or newer, `pip` and Make, for step 4.
-- curl 7.84 or later, for step 5. Run `curl --version` to check.
+  - build with Cloud Build, and store images in Artifact Registry;
+  - deploy Cloud Run services and jobs, and change who may call a service;
+  - create service accounts and secrets, and let an identity read a secret, the first time only;
+  - start and stop the Cloud SQL instance;
+  - call the services, read their logs, and read the secrets in Secret Manager.
+
+  The project's Owner role has all of these.
+
+You don't need the database's password or `cloud-sql-proxy`. A Cloud Run job loads the database
+from the image, in step 9.
 
 The commands use this repository's own names: the project `deploydesk`, the region
-`europe-central2`, the database instance `deploydesk-pg`, and three secrets whose names start with
+`europe-central2`, the database instance `deploydesk-pg`, and secrets whose names start with
 `deploydesk-`. Replace them with yours.
 
-**Step 1.** Build the container image, and check it on your machine. The deploy in step 3 builds
-the image again in Google Cloud, from the same `Dockerfile`, so this local build is only a check.
-If option 3's container is still running, remove it first with `docker rm --force deploydesk`,
-because both use port 8080:
+**Run every step in one terminal.** Later steps use the shell variables that earlier steps set,
+such as `$IMAGE`. Step 3 shows how to set them again if the terminal closes.
+
+**Step 1.** Make a clean copy of the pushed commit, outside your repository, and install the
+project in it. Run this from your own repository, at the commit you pushed:
 
 ```bash
-# Check that Docker is running; an error means that it isn't
-docker info
-# Build the image for Cloud Run's processor type, which a Mac with Apple silicon must ask for
-docker build --platform linux/amd64 -t deploydesk .
-# Start it with a sample key and no model key; it only has to report ready
-docker run --detach --rm --name deploydesk-check --platform linux/amd64 -p 127.0.0.1:8080:8080 \
-  -e API_KEY=local-check -e EMBEDDINGS=local -e VECTOR_STORE=chroma deploydesk
-# Wait until the server answers its health check; an image for another processor type starts slowly
-until curl --silent --fail http://localhost:8080/health > /dev/null; do sleep 2; done
-# Check that it reports "ready":true
-curl --max-time 30 http://localhost:8080/health
-# Stop and remove the container
-docker stop deploydesk-check
+# Remember your repository's folder
+ORIGINAL_REPO="$(git rev-parse --show-toplevel)"
+# Remember the commit to deploy
+COMMIT="$(git rev-parse HEAD)"
+# Read the commit at the tip of GitHub's master branch
+REMOTE_COMMIT="$(git ls-remote origin refs/heads/master | cut -f1)"
+# Print the commit only if GitHub holds the same one
+test "$COMMIT" = "$REMOTE_COMMIT" && printf 'Pushed commit: %s\n' "$COMMIT"
+# Make a new, empty folder for the copy
+DEPLOY_CHECKOUT="$(mktemp -d /tmp/deploydesk-deploy.XXXXXX)"
+# Copy the pushed repository into it
+git clone --no-checkout "$(git remote get-url origin)" "$DEPLOY_CHECKOUT"
+# Check out the commit to deploy
+git -C "$DEPLOY_CHECKOUT" checkout --detach "$COMMIT"
+# Move into the copy
+cd "$DEPLOY_CHECKOUT"
+# Check that nothing in the copy differs from the commit
+test -z "$(git status --porcelain --untracked-files=all)" && echo "Checkout is clean."
+# Print the copy's folder, to note it
+echo "Checkout folder: $DEPLOY_CHECKOUT"
+# Make a Python environment inside the copy
+python3 -m venv .venv
+# Install the project there, from uv.lock
+make install
 ```
 
-**Success:** the last `curl` command prints JSON that holds `"ready":true`.
+**Success:** `Pushed commit:` with the commit's hash, then `Checkout is clean.` and the folder's
+name. Note the folder. The install ends with its list of packages. If `Pushed commit:` doesn't
+appear, stop: push the commit first.
 
-If the wait goes on for more than a few minutes, press Ctrl+C. If `docker ps` doesn't list
-`deploydesk-check`, the container stopped, and `--rm` removed it with its log. To see its error,
-run the same `docker run` command without `--detach` and `--rm`. Then remove that container with
-`docker rm -f deploydesk-check`.
-
-**Step 2.** Start the database. A stopped Cloud SQL instance bills only for its storage. Starting
-it can take more than ten minutes, which is longer than `gcloud` waits:
+**Step 2.** Check the image on your computer. This builds the image from the copy, and starts it
+with the live service's settings and no network. So it calls no model. The build can take several
+minutes:
 
 ```bash
-# Start the database; it bills for every hour it runs
-gcloud sql instances patch deploydesk-pg --project deploydesk --activation-policy=always --quiet
-# Check that it runs: expect RUNNABLE and ALWAYS
-gcloud sql instances describe deploydesk-pg --project deploydesk --format='value(state,settings.activationPolicy)'
+# Build the image, start it with no network, and send it four requests
+make live-image-check
 ```
 
-If `gcloud` says the operation is taking longer than expected, it prints an operation id. Wait for
-it with that id in place of `<operation-id>`, then run the check above again:
+**Success:** four lines, one for each request:
 
-```bash
-# Keep waiting for the database to start
-gcloud sql operations wait <operation-id> --project deploydesk --timeout=unlimited
+```text
+Health: status 200, ready true.
+Calls without API key: status 401.
+Question over the length limit: status 422, question_too_long.
+Ticket request approval: status 404, ticket_requests_not_kept.
 ```
 
-**Step 3.** Deploy the service:
+**Step 3.** Build the image once, in Cloud Build. Both services and the load job then run this
+same image. `gcloud builds submit .` uploads the folder you are in, so check that first:
 
 ```bash
-# Build from this repository, and deploy it as a private Cloud Run service
-gcloud run deploy deploydesk --source . \
-  --project deploydesk \
-  --region europe-central2 \
-  --max-instances 1 \
-  --memory 2Gi \
-  --cpu 2 \
-  --timeout 120s \
-  --add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg \
-  --set-env-vars LOG_ANSWER_TEXT=true,EMBEDDINGS=local,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5,LLM_TIMEOUT_SECONDS=30,LLM_CONNECT_TIMEOUT_SECONDS=5,LLM_MAX_RETRIES=1,REQUEST_DEADLINE_SECONDS=120 \
-  --set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest \
+# Stop here unless the commit is set and this is the clean copy
+test -n "$COMMIT" && test "$PWD" = "$DEPLOY_CHECKOUT" && echo "Ready to build." || echo "STOP: not ready."
+```
+
+If it prints `Ready to build.`, build. **This costs money:**
+
+```bash
+# Check that the image repository holds Docker images: expect DOCKER
+gcloud artifacts repositories describe cloud-run-source-deploy \
+  --project=deploydesk --location=europe-central2 \
+  --format='value(format)'
+# Name the image
+IMAGE_REPO="europe-central2-docker.pkg.dev/deploydesk/cloud-run-source-deploy/deploydesk"
+# Tag it with the commit
+IMAGE_TAG="$IMAGE_REPO:$COMMIT"
+# Upload the copy, and build and store the image in Google Cloud
+gcloud builds submit . \
+  --project=deploydesk \
+  --region=europe-central2 \
+  --tag="$IMAGE_TAG"
+# Look up the image's digest, which names this exact build
+IMAGE="$(gcloud artifacts docker images describe "$IMAGE_TAG" \
+  --project=deploydesk \
+  --format='value(image_summary.fully_qualified_digest)')"
+# Print the image that every deploy below uses
+printf 'Image: %s\n' "$IMAGE"
+```
+
+**Success:** `DOCKER`, then a build that ends with a row whose status is `SUCCESS`. The last line
+reads `Image:`, then the image's name, `@sha256:` and its digest. The upload leaves out
+`.venv` and every other file that Git ignores.
+
+If the build fails, read its last lines. Fix the cause in your repository, commit and push it,
+and start again from step 1. Never change files in the copy.
+
+If the terminal closes after this step, set the variables again. Put the copy's folder, the commit
+and your repository's folder in place of `<folder>`, `<commit>` and `<repository>`:
+
+```bash
+# Go back into the copy
+cd <folder>
+# Set the commit again
+COMMIT=<commit>
+# Set your repository's folder again
+ORIGINAL_REPO=<repository>
+# Set the copy's folder again
+DEPLOY_CHECKOUT="$PWD"
+# Name the image's tag again
+IMAGE_TAG="europe-central2-docker.pkg.dev/deploydesk/cloud-run-source-deploy/deploydesk:$COMMIT"
+# Look up the image's digest again
+IMAGE="$(gcloud artifacts docker images describe "$IMAGE_TAG" --project=deploydesk \
+  --format='value(image_summary.fully_qualified_digest)')"
+# Print it: it must end in the digest that step 3 printed
+echo "$IMAGE"
+```
+
+Steps 9, 11 and 12 set more variables in their first commands. Step 10 uses `$PG_IDENTITY` from
+step 9. So if the terminal closes after step 9, run step 9's first block again before step 10.
+
+**Step 4.** Live mode only, and the first time only: create the two service identities and the
+live service's API key. Each service runs as an identity of its own. The live service may read
+only the model key and its own API key:
+
+```bash
+# Create the live service's identity
+gcloud iam service-accounts create deploydesk-live \
+  --project=deploydesk \
+  --display-name="DeployDesk live service"
+# Create the gateway's identity
+gcloud iam service-accounts create deploydesk-gateway \
+  --project=deploydesk \
+  --display-name="DeployDesk gateway"
+# Make a pipe fail when any command in it fails
+set -o pipefail
+# Make a random key, and store it in Secret Manager without showing it
+python3 -c 'import secrets, sys; sys.stdout.write(secrets.token_hex(32))' | \
+  gcloud secrets create deploydesk-live-api-key \
+    --project=deploydesk \
+    --replication-policy=user-managed \
+    --locations=europe-central2 \
+    --data-file=-
+# Let the live service read the model key
+gcloud secrets add-iam-policy-binding deploydesk-llm-key \
+  --project=deploydesk \
+  --member=serviceAccount:deploydesk-live@deploydesk.iam.gserviceaccount.com \
+  --role=roles/secretmanager.secretAccessor \
+  --condition=None
+# Let the live service read its own API key
+gcloud secrets add-iam-policy-binding deploydesk-live-api-key \
+  --project=deploydesk \
+  --member=serviceAccount:deploydesk-live@deploydesk.iam.gserviceaccount.com \
+  --role=roles/secretmanager.secretAccessor \
+  --condition=None
+```
+
+**Success:** two `Created service account` lines, then `Created version [1] of the secret`. Each
+secret's policy then lists `serviceAccount:deploydesk-live@…` under
+`roles/secretmanager.secretAccessor`.
+
+If a create command says the identity or the secret already exists, an earlier run made it. Check
+that the secret holds a key:
+
+```bash
+# List the secret's versions: their numbers and states, never the key
+gcloud secrets versions list deploydesk-live-api-key --project=deploydesk
+```
+
+Expect a version whose state is `enabled`. If none is, stop: step 5 would fail without a key.
+
+**Step 5.** Live mode only: deploy the live service. Its settings that aren't secret come from
+`dev/live-mode/service-env.yaml`, and step 6's check compares the service with that same file:
+
+```bash
+# Stop here unless the image is set and this is the clean copy
+[[ "$IMAGE" == *@sha256:* && "$PWD" == "$DEPLOY_CHECKOUT" ]] && echo "Ready to deploy." || echo "STOP: not ready."
+```
+
+If it prints `Ready to deploy.`, deploy. **This costs money** while the service runs:
+
+```bash
+# Deploy the private live service from the image
+gcloud run deploy deploydesk-live \
+  --project=deploydesk \
+  --region=europe-central2 \
+  --image="$IMAGE" \
+  --service-account=deploydesk-live@deploydesk.iam.gserviceaccount.com \
+  --min=0 \
+  --min-instances=0 \
+  --max-instances=1 \
+  --cpu=2 \
+  --memory=2Gi \
+  --timeout=150s \
+  --clear-cloudsql-instances \
+  --env-vars-file=dev/live-mode/service-env.yaml \
+  --set-secrets=LLM_API_KEY=deploydesk-llm-key:latest,REVIEWER_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-live-api-key:latest \
+  --startup-probe=initialDelaySeconds=0,timeoutSeconds=10,periodSeconds=15,failureThreshold=16,httpGet.port=8080,httpGet.path=/health \
   --no-allow-unauthenticated
 ```
 
-What each flag does:
+What the flags do:
 
-- `--source .`: builds from this repository's `Dockerfile`.
-- `--project` / `--region`: the cloud project and region to deploy into.
-- `--max-instances 1`: caps the spending. It also keeps the built-in rate limit correct, because
+- `--service-account`: runs the service as `deploydesk-live`, which may read only its two keys.
+- `--min=0` / `--min-instances=0`: keeps no copy running while the service is idle, so it costs
+  nothing then. The first question after a quiet spell waits for a copy to start.
+- `--max-instances=1`: caps the spending, and keeps the built-in rate limit correct.
+- `--timeout=150s`: gives DeployDesk's own 120-second limit on a question 30 seconds to spare.
+- `--clear-cloudsql-instances`: connects no database. The service searches the index inside the
+  image (`VECTOR_STORE=chroma`), and keeps no ticket requests (`TICKET_REQUEST_STORE=none`).
+- `--env-vars-file`: the settings that aren't secret, from the file. Among them,
+  `REVIEWER_MODEL` names the answer-review model. So a visitor with an access code can switch
+  answer review on.
+- `--set-secrets`: reads the model key, for both models, and the live service's API key.
+- `--startup-probe`: Cloud Run asks `/health` every 15 seconds, at most 16 times. So a new copy has
+  240 seconds to load the search model and the index. Until `/health` says ready, Cloud Run sends
+  it no request.
+- `--no-allow-unauthenticated`: refuses every caller without an identity token. Step 6 lets the
+  gateway in.
+
+**Success:** `Service [deploydesk-live] revision [deploydesk-live-…] has been deployed and is
+serving 100 percent of traffic.`, then a `Service URL:` line. If it says the container failed the
+startup probe, open the logs link that it prints. Cloud Run keeps the traffic on the revision
+before, if there is one.
+
+**Step 6.** Live mode only: let the gateway call the live service. Do this after the first deploy;
+later deploys keep it:
+
+```bash
+# Let the gateway's identity call the live service
+gcloud run services add-iam-policy-binding deploydesk-live \
+  --project=deploydesk \
+  --region=europe-central2 \
+  --member=serviceAccount:deploydesk-gateway@deploydesk.iam.gserviceaccount.com \
+  --role=roles/run.invoker \
+  --condition=None
+```
+
+**Success:** under `bindings:`, `roles/run.invoker` lists only
+`serviceAccount:deploydesk-gateway@…`.
+
+**Step 7.** Live mode only: check the live service, then record its deploy. The check reads the
+service and its access policy, and changes nothing. Its two requests carry a blank question, so
+neither calls a model:
+
+```bash
+# Check the deployed live service
+make live-service-check
+```
+
+**Success:** 16 lines, none of them `FAILED`, ending with:
+
+```text
+Service access policy: passed.
+Calls with no identity token: status 403.
+Calls with identity token and no API key: status 401.
+```
+
+The second request uses your own identity, so it can start one copy of the service, which bills a
+little running time. If the check prints `Service check: unavailable`, the copy may have started
+too slowly. Run it once more. [Checks and repository tools](reference.md#checks-and-repository-tools)
+lists everything it checks.
+
+If every line passed, record the deploy in the copy's history file:
+
+```bash
+# Read the name of the revision that passed the check
+LIVE_REVISION="$(gcloud run services describe deploydesk-live \
+  --project=deploydesk --region=europe-central2 \
+  --format='value(status.latestReadyRevisionName)')"
+# Print the revision's name
+echo "Live revision: $LIVE_REVISION"
+# Add a deployed row for the commit and that revision
+make loop-deployed REVISION="$LIVE_REVISION"
+```
+
+**Success:** `Live revision:` and the revision's name. Then the command prints a `git add` line and
+a `git commit` line. **Don't run those two lines** in the copy: step 13 moves the rows to your
+repository.
+
+**Step 8.** Start the database. **From here, the database bills for every hour it runs, until step
+13 stops it.** Starting can take more than ten minutes:
+
+```bash
+# Start the database
+START_OPERATION="$(gcloud sql instances patch deploydesk-pg \
+  --project=deploydesk --activation-policy=always \
+  --async --quiet --format='value(name)')"
+# Print the operation's id
+echo "Start operation: $START_OPERATION"
+# Wait until it has started
+gcloud sql operations wait "$START_OPERATION" \
+  --project=deploydesk --timeout=unlimited
+# Check that it runs: expect RUNNABLE and ALWAYS
+gcloud sql instances describe deploydesk-pg \
+  --project=deploydesk \
+  --format='value(state,settings.activationPolicy)'
+```
+
+**Success:** an operation id, then a table whose status is `DONE`, then `RUNNABLE` and `ALWAYS`.
+
+**Step 9.** Load the database from the image, with a one-off Cloud Run job. The job runs two
+commands. `src.governance` creates the tables for ticket requests and their history, if they are
+missing, and keeps the rows in them. `src.ingest` replaces the database's chunks with the image's
+policy documents.
+
+The job runs as the `deploydesk` service's identity, which may already reach the database and read
+its secret. First, read that identity:
+
+```bash
+# Read the identity of the deploydesk service
+PG_IDENTITY="$(gcloud run services describe deploydesk \
+  --project=deploydesk --region=europe-central2 \
+  --format='value(spec.template.spec.serviceAccountName)')"
+# Stop here unless the identity was found
+test -n "$PG_IDENTITY" && echo "Service identity: $PG_IDENTITY" || echo "STOP: identity is blank."
+```
+
+If it prints `STOP`, don't go on: stop the database with step 13. If it prints an identity, create
+and run the job:
+
+```bash
+# Create the job that sets up and loads the database
+gcloud run jobs create deploydesk-load \
+  --project=deploydesk \
+  --region=europe-central2 \
+  --image="$IMAGE" \
+  --service-account="$PG_IDENTITY" \
+  --set-cloudsql-instances=deploydesk:europe-central2:deploydesk-pg \
+  --set-secrets=DATABASE_URL=deploydesk-db-url:latest \
+  --set-env-vars=VECTOR_STORE=pgvector,EMBEDDINGS=local \
+  --cpu=2 \
+  --memory=2Gi \
+  --tasks=1 \
+  --parallelism=1 \
+  --max-retries=0 \
+  --task-timeout=10m \
+  --command=sh \
+  --args='-c,python -m src.governance && python -m src.ingest'
+# Show the job's image and identity
+gcloud run jobs describe deploydesk-load \
+  --project=deploydesk --region=europe-central2 \
+  --format='yaml(spec.template.spec.template.spec.containers[0].image,spec.template.spec.template.spec.serviceAccountName)'
+# Run the job once, and wait for it to finish
+EXECUTION="$(gcloud run jobs execute deploydesk-load \
+  --project=deploydesk --region=europe-central2 \
+  --wait --format='value(metadata.name)')"
+# Print the run's name
+printf 'Load execution: %s\n' "$EXECUTION"
+```
+
+**Success:** `Job [deploydesk-load] has successfully been created.`, then the image and the
+identity. The run takes a few minutes. It ends with `Execution […] has successfully completed.`
+and `Load execution:` with the execution's name.
+
+The job makes no second try. If it fails, read its logs before you run it again. Then read the two
+lines that say what it did:
+
+```bash
+# Read the job's two result lines
+gcloud logging read \
+  "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXECUTION\" AND (textPayload:\"Governance schema is ready.\" OR textPayload:\"Ingested \")" \
+  --project=deploydesk --freshness=1h --limit=10 \
+  --format='value(textPayload)'
+```
+
+**Success:** `Ingested <n> chunks into pgvector.` and `Governance schema is ready.` The ingest
+prints its line just before the job ends. So if it's missing, wait a minute, and run the read
+again.
+
+The load also records the data version: a hash of the policy documents in `data/corpus/`,
+`data/chunk-summaries.jsonl` and every file under `data/fixtures/`. The service writes it into each
+request log line only when it matches the files in its image. The job loads from the image itself,
+so the two match.
+
+**Step 10.** Deploy the `deploydesk` service from the same image. **This costs money** while the
+service runs:
+
+```bash
+# Deploy the pgvector service from the image
+gcloud run deploy deploydesk \
+  --project=deploydesk \
+  --region=europe-central2 \
+  --image="$IMAGE" \
+  --service-account="$PG_IDENTITY" \
+  --min=0 \
+  --min-instances=0 \
+  --max-instances=1 \
+  --memory=2Gi \
+  --cpu=2 \
+  --timeout=120s \
+  --add-cloudsql-instances=deploydesk:europe-central2:deploydesk-pg \
+  --set-env-vars=LOG_ANSWER_TEXT=true,EMBEDDINGS=local,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5,LLM_TIMEOUT_SECONDS=30,LLM_CONNECT_TIMEOUT_SECONDS=5,LLM_MAX_RETRIES=1,REQUEST_DEADLINE_SECONDS=120 \
+  --set-secrets=DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest \
+  --no-allow-unauthenticated
+# Check which revision gets the traffic, and which image it runs
+gcloud run services describe deploydesk \
+  --project=deploydesk --region=europe-central2 \
+  --format='yaml(status.latestReadyRevisionName,status.traffic,spec.template.spec.containers[0].image)'
+```
+
+What the flags do:
+
+- `--image` / `--service-account`: the image from step 3, and the identity the service already
+  had.
+- `--min=0` / `--min-instances=0`: keeps no copy running while the service is idle.
+- `--max-instances=1`: caps the spending. It also keeps the built-in rate limit correct, because
   the limiter counts requests inside one instance only.
-- `--memory 2Gi` / `--cpu 2`: leaves room for the image, the search model and its processor
+- `--memory=2Gi` / `--cpu=2`: leaves room for the image, the search model and its processor
   work. Watch the first requests before you lower either value.
-- `--timeout 120s`: limits how long a caller waits for the HTTP response. Work inside the
+- `--timeout=120s`: limits how long a caller waits for the HTTP response. Work inside the
   application can go on after the timeout.
 - `--add-cloudsql-instances`: connects the service to the database.
 - `--set-env-vars`: the settings that aren't secret.
@@ -868,145 +1220,180 @@ What each flag does:
 - `--no-allow-unauthenticated`: keeps the service private. The `X-API-Key` check and the rate
   limit are a second layer on top.
 
-**Success:** `gcloud` ends by printing the service's URL, on a line that starts with
-`Service URL:`. On the first deploy from source, `gcloud` may ask to create an Artifact Registry
-repository; answer `y`.
+**Success:** `Service [deploydesk] revision [deploydesk-…] has been deployed and is serving 100
+percent of traffic.` The describe then shows that revision with `latestRevision: true` and
+`percent: 100`, and the image ending in the digest from step 3.
 
-Then check which revision gets the traffic. A deploy builds a new revision, but traffic stays on an
-older one if an earlier command pinned it there by name:
-
-```bash
-# Show where traffic goes; expect latestRevision: true
-gcloud run services describe deploydesk --region europe-central2 --project deploydesk --format='yaml(status.traffic)'
-```
-
-If the output has no `latestRevision: true`, move the traffic to the newest revision. Later deploys
-then take the traffic too:
+If the traffic stays on an older revision, an earlier command pinned it there by name. Move it to
+the newest revision, so that later deploys take the traffic too:
 
 ```bash
 # Send all traffic to the newest revision, and follow new deploys from now on
-gcloud run services update-traffic deploydesk --to-latest --region europe-central2 --project deploydesk
+gcloud run services update-traffic deploydesk \
+  --project=deploydesk --region=europe-central2 \
+  --to-latest
 ```
 
-**Step 4.** Load the policy documents into the database. Cloud Run connects to the database while
-it runs, but someone still has to fill it.
-
-**Use two terminals.** The tunnel runs in the first, and must keep running while the second loads
-the documents. Without it, the second terminal's commands fail with `Connection refused`.
-
-In the first terminal, open a local tunnel to the cloud database. It listens on port 5432 of your
-machine, so first stop any local database on that port. Stop option 2b's with
-`docker compose stop db`, and test option 2's with `make stop-pgvector`. Then run:
-
-```bash
-# Open a local tunnel to the Cloud SQL database; leave it running
-cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg
-```
-
-Wait until it says it's ready for new connections.
-
-In a second terminal, install the project, then create the tables and load the documents. Use the
-Cloud SQL `postgres` password here, **not** the local `deploydesk` / `deploydesk` credentials from
-option 2b. The `read` command reads the password without showing it, so it stays out of your shell
-history. The password goes inside a URL: if it holds `@`, `:`, `/`, `%` or `#`, type those
-characters percent-encoded, such as `%40` for `@`:
-
-```bash
-# Make a Python environment for this project only, and switch to it
-python3 -m venv .venv && source .venv/bin/activate
-# Install DeployDesk and the libraries it uses
-make install
-# Type the Cloud SQL postgres password, then press Enter; nothing is shown
-read -rs DB_PASSWORD
-# Create the tables for ticket requests and their history, through the tunnel
-DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" python3 -m src.governance
-# Load the policy documents into the cloud database, through the tunnel
-EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" python3 -m src.ingest
-```
-
-- **Success:** the table command prints `Governance schema is ready.` The load prints
-  `Ingested <n> chunks into pgvector.` On its first run, the load also downloads the bge-small
-  search model.
-- **Later:** you can run both commands again. The table command is safe to repeat. Loading
-  replaces the documents, which is what you want when the policies change.
-- **Data version:** changed policy documents or account records can change answers. So the load
-  also records a data version: a hash of the policy documents in `data/corpus/`,
-  `data/chunk-summaries.jsonl` and every file under `data/fixtures/`. The service writes it into
-  each request log line only when it matches the files in its image. After deploying changed
-  files, load Cloud SQL again from those same files. While the image and the load record differ,
-  request log lines hold `""`.
-
-**Step 5.** Check the deployed service. Anyone with the right cloud permissions can do this,
-without opening the service to the public:
+**Step 11.** Check the deployed service. These commands pass your identity token and the API key
+to `curl` through its input, so neither appears in a command line. First, the health check:
 
 ```bash
 # Find the service's address
-SERVICE_URL="$(gcloud run services describe deploydesk --project deploydesk --region europe-central2 --format='value(status.url)')"
-# Get a token that proves to Cloud Run who you are
-AUTHORIZATION="Authorization: Bearer $(gcloud auth print-identity-token)"
-# Read the service's API key from Secret Manager
-QUERY_API_KEY="$(gcloud secrets versions access latest --secret deploydesk-api-key --project deploydesk)"
-
-# Check that the service is running
-curl --fail --header "$AUTHORIZATION" "$SERVICE_URL/health"
-
-# Ask a question: print the answer, and keep its request id from the X-Request-Id header
-REQUEST_ID="$(curl --fail --silent --show-error --output /dev/stderr \
-  --write-out '%header{x-request-id}' --request POST \
-  --header "$AUTHORIZATION" \
-  --header "X-API-Key: $QUERY_API_KEY" \
-  --header 'content-type: application/json' \
-  --data '{"question":"What is the refund window for an annual subscription renewal?"}' \
-  "$SERVICE_URL/query")"
-# Show the request id, a 32-character hex value
-echo "$REQUEST_ID"
+SERVICE_URL="$(gcloud run services describe deploydesk \
+  --project=deploydesk --region=europe-central2 \
+  --format='value(status.url)')"
+# Get a token that proves to Cloud Run who you are, without showing it
+AUTHORIZATION="Authorization: Bearer $(gcloud auth print-identity-token --project=deploydesk)"
+# Read the service's API key from Secret Manager, without showing it
+QUERY_API_KEY="$(gcloud secrets versions access latest \
+  --secret=deploydesk-api-key --project=deploydesk)"
+# Check that the service is ready; a new copy may take a minute to start
+printf '%s\n' "$AUTHORIZATION" | \
+  curl -q --fail --silent --show-error --header @- \
+    "$SERVICE_URL/health"
 ```
 
-- **Success:** the health check prints JSON that holds `"ready":true`. The question prints the
-  answer as JSON, then its request id.
-- **If the health check fails with `503`:** run
-  `curl --header "$AUTHORIZATION" "$SERVICE_URL/health"` without `--fail`, and read the reason in
-  `detail`:
-  - `loaded pgvector store has no completed load record`: step 4 didn't run. Run it.
-  - A reason that names `embedding mode`: the chunks in the cloud database came from a load with
-    the other search mode, set by `EMBEDDINGS`. The service uses `EMBEDDINGS=local`, so run the
-    load in step 4 again, with `EMBEDDINGS=local` as written there.
+- **Success:** JSON that holds `"ready":true` and `"store_connected":true`.
+- **If it fails with `503`:** run it again without `--fail`, and read the reason in `detail`:
+  - `loaded pgvector store has no completed load record`: step 9's load didn't finish. Run it.
+  - A reason that names `embedding mode`: the chunks in the database came from a load with the
+    other search mode, set by `EMBEDDINGS`. Run step 9 again, with `EMBEDDINGS=local` as written
+    there.
   - Only an error name, such as `OperationalError`: the service can't reach the database. Check
-    that step 2 shows `RUNNABLE`.
+    that step 8 shows `RUNNABLE`.
 
-Three more checks make no model call:
+If it's ready, ask one question, then make four checks that call no model. **The question costs
+money.** The whole block takes a little over a minute, because of the wait:
 
 ```bash
+# Ask a question: print the answer, and keep its request id from the X-Request-Id header
+REQUEST_ID="$(printf '%s\n%s\n' "$AUTHORIZATION" "X-API-Key: $QUERY_API_KEY" | \
+  curl -q --fail --silent --show-error --output /dev/stderr \
+    --write-out '%header{x-request-id}' \
+    --request POST --header @- \
+    --header 'content-type: application/json' \
+    --data '{"question":"What is the refund window for an annual subscription renewal?"}' \
+    "$SERVICE_URL/query")"
+# Print the request id
+printf '\nRequest id: %s\n' "$REQUEST_ID"
 # A request without the API key is refused: expect 401
-curl --include --request POST --header "$AUTHORIZATION" --header 'content-type: application/json' \
-  --data '{"question":"What is the refund window for an annual subscription renewal?"}' "$SERVICE_URL/query"
+printf '%s\n' "$AUTHORIZATION" | \
+  curl -q --include --request POST --header @- \
+    --header 'content-type: application/json' \
+    --data '{"question":" "}' "$SERVICE_URL/query"
 # Wait a minute, so that the log line arrives and the question above leaves the request budget
 sleep 60
 # Find the question's log line by its request id
-gcloud logging read "jsonPayload.event=\"request_completed\" jsonPayload.request_id=\"$REQUEST_ID\"" \
-  --project deploydesk --freshness=1h --limit=1
+gcloud logging read \
+  "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"deploydesk\" AND jsonPayload.event=\"request_completed\" AND jsonPayload.request_id=\"$REQUEST_ID\"" \
+  --project=deploydesk --freshness=1h --limit=1
 # Use up the budget of 30 requests a minute with blank questions, which make no model call: expect 30 lines of 200
-for n in {1..30}; do curl --silent --output /dev/null --write-out "$n %{http_code}\n" \
-  --request POST --header "$AUTHORIZATION" --header "X-API-Key: $QUERY_API_KEY" \
-  --header 'content-type: application/json' --data '{"question":" "}' "$SERVICE_URL/query"; done
+for n in {1..30}; do \
+  printf '%s\n%s\n' "$AUTHORIZATION" "X-API-Key: $QUERY_API_KEY" | \
+    curl -q --silent --output /dev/null --write-out "$n %{http_code}\n" \
+      --request POST --header @- \
+      --header 'content-type: application/json' \
+      --data '{"question":" "}' "$SERVICE_URL/query"; \
+done
 # The next request in the same minute is refused: expect 429, with a Retry-After header
-curl --include --request POST --header "$AUTHORIZATION" --header "X-API-Key: $QUERY_API_KEY" \
-  --header 'content-type: application/json' --data '{"question":" "}' "$SERVICE_URL/query"
+printf '%s\n%s\n' "$AUTHORIZATION" "X-API-Key: $QUERY_API_KEY" | \
+  curl -q --include --request POST --header @- \
+    --header 'content-type: application/json' \
+    --data '{"question":" "}' "$SERVICE_URL/query"
+# Remove the token and the key from this terminal
+unset AUTHORIZATION QUERY_API_KEY
 ```
 
-- The log line holds the same request id as the response. With `LOG_ANSWER_TEXT=true`, as
-  deployed above, it also holds the question, the answer and the chunks.
-- The wait also empties the request budget. The question above used one of the 30 requests a
-  minute. After the wait, it no longer counts, so all 30 blank questions fit.
+**Success:**
 
-**Step 6.** Stop the database when you're done, so that it bills only for its storage:
+1. The answer as JSON, then `Request id:` and a 32-character hex value.
+2. A response that starts `HTTP/2 401`.
+3. One log entry with the same `request_id`. With `LOG_ANSWER_TEXT=true`, as deployed above, it
+   also holds the question, the answer and the chunks. Its `data_version` holds a 12-character
+   hash, not `""`, because step 9 loaded the database from the same image.
+4. Thirty lines, from `1 200` to `30 200`. The wait emptied the request budget, so the question
+   above no longer counts.
+5. A response that starts `HTTP/2 429`, with a `retry-after` header.
+
+If the log entry is missing, run only the `gcloud logging read` command again.
+
+**Step 12.** Record the deploy of `deploydesk` in the copy's history file:
 
 ```bash
-# Stop the database
-gcloud sql instances patch deploydesk-pg --project deploydesk --activation-policy=never --quiet
+# Read the name of the revision that passed the checks
+PG_REVISION="$(gcloud run services describe deploydesk \
+  --project=deploydesk --region=europe-central2 \
+  --format='value(status.latestReadyRevisionName)')"
+# Print the revision's name
+echo "pgvector revision: $PG_REVISION"
+# Add a deployed row for the commit and that revision
+make loop-deployed REVISION="$PG_REVISION"
+# Show the deployed rows: one for each service you deployed
+tail -n 2 prompt_loop/data/history.jsonl
 ```
 
-After that, `/health` answers `503`, because the service can't reach its database.
+**Success:** `pgvector revision:` and the revision's name, then the `git add` and `git commit` lines,
+which you **don't run** in the copy. Each deployed row holds the commit and one revision's name.
+
+**Step 13.** Delete the load job and stop the database. Deleting the job keeps anyone from running
+an old image's load later:
+
+```bash
+# Delete the load job
+gcloud run jobs delete deploydesk-load \
+  --project=deploydesk --region=europe-central2 --quiet
+# Stop the database's hourly charge; its storage still bills
+STOP_OPERATION="$(gcloud sql instances patch deploydesk-pg \
+  --project=deploydesk --activation-policy=never \
+  --async --quiet --format='value(name)')"
+# Print the operation's id
+echo "Stop operation: $STOP_OPERATION"
+# Wait until it has stopped
+gcloud sql operations wait "$STOP_OPERATION" \
+  --project=deploydesk --timeout=unlimited
+# Check that it has stopped: expect STOPPED and NEVER
+gcloud sql instances describe deploydesk-pg \
+  --project=deploydesk \
+  --format='value(state,settings.activationPolicy)'
+```
+
+**Success:** `Deleted job [deploydesk-load].`, an operation id, then `STOPPED` and `NEVER`. After
+that, the `deploydesk` service's `/health` answers `503`, because it can't reach its database.
+
+Then move the deployed rows into your repository. This works only while your repository is still
+at the deployed commit, with no change to its history file:
+
+```bash
+# Print your repository's folder
+echo "Your repository: $ORIGINAL_REPO"
+# Move the rows, but only if your repository is still at the deployed commit
+test "$(git -C "$ORIGINAL_REPO" rev-parse HEAD)" = "$COMMIT" && \
+  test -z "$(git -C "$ORIGINAL_REPO" status --porcelain -- prompt_loop/data/history.jsonl)" && \
+  echo "Your repository is ready." && \
+  git diff -- prompt_loop/data/history.jsonl | git -C "$ORIGINAL_REPO" apply --check - && \
+  git diff -- prompt_loop/data/history.jsonl | git -C "$ORIGINAL_REPO" apply - && \
+  echo "Rows moved."
+```
+
+**Success:** your repository's folder, `Your repository is ready.` and `Rows moved.`
+
+**Step 14.** Go back to your repository, check the rows, and commit them. Then remove the copy:
+
+```bash
+# Go back to your repository
+cd "$ORIGINAL_REPO"
+# Show every deployed row, newest last
+make loop-history
+# Stage the history file alone
+git add -- prompt_loop/data/history.jsonl
+# Commit it
+git commit -m "Record the deploys of $COMMIT"
+# Remove the copy, which holds nothing that isn't in Git or the cloud
+rm -rf "${DEPLOY_CHECKOUT:?}"
+```
+
+**Success:** `make loop-history` ends with one `deployed` line for each service you deployed, each
+with the commit and its revision. Then Git prints the new commit.
 
 ---
 
