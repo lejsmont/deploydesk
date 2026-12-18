@@ -41,12 +41,12 @@ const REVIEW = "[data-answer-review]";
  * - `playsEach`: one for each predefined question in live.json, 10. Its two plants: 1 each;
  * - `asksOwn`: 1. Its plant: 1;
  * - `reviewsWhenOn`: 1. Its plant: 1;
- * - `returnsToRun`: 1. Its plant: 1.
+ * - `returnsToRun`: 2, one with a delayed recording. Its plant: 1.
  * why: check.mjs starts the stack with GATEWAY_RUNS_PER_CODE at this number, the smallest
  * that lets them all through. `checkLiveMode` fails when the gateway's log shows another
  * number of runs.
  */
-export const REAL_RUNS = 18;
+export const REAL_RUNS = 19;
 const SWITCH = "[data-mode-switch]";
 const PANEL = "[data-live]";
 const CHOICE = {live: 'input[name="mode"][value="live"]', recorded: 'input[name="mode"][value="recorded"]'};
@@ -1556,9 +1556,10 @@ const STEPS_BACK = 3;
  * show the home page it kept: the same run, at the same step, with a value that the check
  * left in the page's memory. Nothing may have stored the run: the address, the history's
  * state, the cookies, both storages and IndexedDB must hold nothing. `planted` is what
- * `open` takes.
+ * `open` takes. With `lateRecording`, wait for `requested` before pressing the back link,
+ * and call `release` once the home page is back.
  */
-export async function returnsToRun(page, url, code, planted = {}) {
+export async function returnsToRun(page, url, code, planted = {}, lateRecording = null) {
   const {questions} = JSON.parse(await readFile(LIVE_JSON, "utf8"));
   await open(page, url, planted);
   const problem = await enter(page, code);
@@ -1593,9 +1594,24 @@ export async function returnsToRun(page, url, code, planted = {}) {
   const problems = [];
   if (deep.address !== before.link) problems.push(`The deep dive opened at ${deep.address}, not ${before.link}`);
   if (!deep.back) return {problems: [...problems, "The deep dive has no back link"]};
+  if (lateRecording) {
+    let timer;
+    // why: Unless the deep dive has asked for the recording before the back link, nothing is held,
+    // and this visit checks nothing that the first one doesn't.
+    const requested = await Promise.race([lateRecording.requested, new Promise(resolve => {
+      timer = setTimeout(resolve, WAIT_MS, false);
+    })]);
+    clearTimeout(timer);
+    if (!requested) return {problems: [...problems, "The deep dive didn't ask for the recording to hold back"]};
+  }
   await page.click("a[data-back-link]");
-  await until(page, playerMark => location.pathname === "/" && Boolean(document.querySelector(playerMark)?.dataset.recordingState), WAIT_MS, PLAYER);
-  await page.waitForNetworkIdle({idleTime: 300});
+  // why: Wait for the home page's player, not for a quiet network. A request that the deep dive
+  // left unfinished can stay in Puppeteer's count after Chrome shows the kept home page again, so
+  // the network never looks quiet. CI's slower computer timed out that way.
+  if (!await until(page, playerMark => location.pathname === "/" && Boolean(document.querySelector(playerMark)?.dataset.recordingState), WAIT_MS, PLAYER)) {
+    return {problems: [...problems, "The back link didn't return to the home page's player"]};
+  }
+  lateRecording?.release();
   const after = await look();
   if (after.kept !== before.kept) problems.push("The back link loaded the home page afresh, so the page in memory, and its run, were gone");
   for (const [what, was, is] of [["run", before.run, after.run], ["step", before.step, after.step], ["step panel", before.panel, after.panel],
@@ -1613,6 +1629,27 @@ export async function returnsToRun(page, url, code, planted = {}) {
     if (state && state !== "null") problems.push(`The history's state on ${where} holds: ${state.slice(0, 60)}`);
   }
   return {problems, step: Number(after.step)};
+}
+
+/** Repeat the back-link check with the deep dive's recording held until the home page returns. */
+async function returnsToRunWithLateRecording(page, url, code) {
+  // why: The deep dive that this check opens asks for this recording, and holding it back made
+  // the old wait time out locally, as CI's did.
+  const path = "/data/recordings/oos_slack.json";
+  let release, started;
+  const held = new Promise(resolve => { release = resolve; });
+  const requested = new Promise(resolve => { started = resolve; });
+  const planted = {[path]: request => {
+    if (new URL(request.frame()?.url() ?? url, url).pathname.startsWith("/steps/")) {
+      started(true);
+      return held;
+    }
+  }};
+  try {
+    return await returnsToRun(page, url, code, planted, {requested, release});
+  } finally {
+    release();
+  }
 }
 
 /**
@@ -2042,6 +2079,10 @@ export async function checkLiveMode(browser, url, withPage, {code, log}) {
     () => 'passed. The request carried "answer_review": true, and the loop lit the review step');
   await visit("A deep dive's back link after a run on the stack", page => returnsToRun(page, url, code),
     result => `passed. The browser showed the same run again, at step: ${result.step}. Nothing stored the run`);
+  const delayedVisitStarted = performance.now();
+  await visit("A deep dive's back link with a delayed recording on the stack", page => returnsToRunWithLateRecording(page, url, code),
+    result => `passed. The browser showed the same run again, at step: ${result.step}. Nothing stored the run. `
+      + `Visit time: ${((performance.now() - delayedVisitStarted) / 1000).toFixed(1)} s`);
   // why: the gateway writes one line for each request. A check that started a run nobody
   // counted would make a later one fail with too_many_runs, on another day.
   const started = gatewayLines(log).filter(line => line.route === "/live/run" && line.outcome === "finished").length;

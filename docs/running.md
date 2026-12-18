@@ -5446,6 +5446,9 @@ missed its fault. Later, after the home page's lines, each check prints one line
 - `A deep dive's back link after a run on the stack`: after a run and a few presses of **Back**,
   the step's deep dive opened, and its back link showed the same run again, at the same step.
   Nothing had stored the run. It ends with `The browser showed the same run again, at step: <n>.`
+- `A deep dive's back link with a delayed recording on the stack`: the same check, but one of the
+  deep dive's recordings stays unfinished until the home page is back. A slow computer can leave
+  the deep dive like that. It ends like the line above, then `Visit time: <n> s.`
 - `Runs that the stack's gateway started: <n>, the number that live.mjs counts.`: the gateway's own
   log lines count the runs it started, and the count is `REAL_RUNS`.
 

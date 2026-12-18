@@ -4733,3 +4733,13 @@ This fixes the fault the T2 entry above found in the service's log.
   "the code's rate of runs" and "settles the run's cost" were true, but a visitor couldn't follow
   them. A statement check asks whether a sentence holds, not whether a visitor understands it. One
   miss, so this is logged, with no new rule.
+
+## 2026-12-17 — F3: the back-link check after a live run
+
+- **After going back, wait for the page, not for a quiet network.** Chrome shows the kept home page
+  without a request. A request that the deep dive left unfinished can stay in Puppeteer's count, so
+  `waitForNetworkIdle` never ends. The check now waits for the home page's player. A second visit
+  holds one recording back on every run, so the gate keeps checking this.
+- **A timing fault can pass every local run.** T9's check passed on the Mac, failed its first CI
+  run and passed on the re-run. The commits from T0 to T11 reached CI together, so CI first ran
+  T9's check two tasks after its commit. One miss, so this is logged, with no new rule.

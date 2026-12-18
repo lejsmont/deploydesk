@@ -1308,6 +1308,33 @@ builds, Claude Code reviews and writes the docs, and you commit.
       diagrams passing and the browser checks in 345.6 s, run on `9867fa2` plus this fix's files only
     - [x] committed — `793a0cb`
 
+- [ ] **F3 — The back-link check after a live run waits for the home page, not for a quiet network**
+  - Why: found by CI on 2026-12-17.
+    - CI run 50072011191 tested `8996bc3`, the first run since 2026-12-13. Attempt 1 failed, and
+      attempt 2 passed on the same commit.
+    - Attempt 1 stopped the browser checks in "A deep dive's back link after a run on the stack",
+      with `Timed out after waiting 15000ms`. T9 added that check, and this was its first CI run.
+    - After the back link, the check waited for the network to go quiet. A request that the deep
+      dive left unfinished stayed in Puppeteer's count, so the network never looked quiet.
+  - Decided on 2026-12-17: a fix of its own, before T11's second commit. It touches only
+    `dev/demo-site/checks/live.mjs`, which the image leaves out, so the deploy goes ahead from
+    `8996bc3`.
+  - Done when (each asserted):
+    - [x] holding one of the deep dive's recordings until the home page is back made the old wait
+      time out locally, with CI's words — `oos_slack.json` held, then `Timed out after waiting
+      15000ms`; with the old wait put back, the new visit failed the same way
+    - [x] the check waits for the home page's player, and fails if the player doesn't come back. It
+      keeps every assertion it had — `dev/demo-site/checks/live.mjs:1612`
+    - [x] a second visit holds that recording on every run, so the gate keeps checking it, and
+      `REAL_RUNS` counts its run — `returnsToRunWithLateRecording` at `live.mjs:1635`, its visit at
+      `live.mjs:2083`, and `REAL_RUNS = 19`. Three local runs of `make demo-site-check` passed it,
+      each in 3.4 s or 3.5 s
+    - [x] `make check` green — exit 0 on 2026-12-17, run on `8996bc3` plus F3's files only:
+      statement coverage at 99.15%, 95/95 diagrams, and the browser checks in 509.2 s, with `Live —
+      Runs that the stack's gateway started: 19, the number that live.mjs counts.`
+    - [ ] CI green on the commit
+    - [ ] committed
+
 ---
 
 ## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
