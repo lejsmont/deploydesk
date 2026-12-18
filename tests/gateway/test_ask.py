@@ -15,6 +15,15 @@ from tests.gateway.support import QUESTION, Chunks, Upstream, live
 URL = "http://127.0.0.1:8080/live/"
 CODE = "a-private-test-access-code"
 RECEIPT = "Cost: $0.000022. Cost measured: yes. Allowance left: $0.999978. Prices date: 2026-12-12.\n"
+TIMES = "Seconds to the first event: 0.0.\nSeconds to the stream's end: 0.0.\n"
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    """Keep the command's printed times fixed unless a test advances the clock."""
+    elapsed = Mock(return_value=100.0)
+    monkeypatch.setattr(ask_command.Clock, "elapsed", elapsed)
+    return elapsed
 
 
 def _event(event, **fields):
@@ -71,7 +80,7 @@ def test_ask_prints_and_flushes_the_first_event_before_the_stream_ends(gateway_e
             finally:
                 release.set()
         assert task.result() == 0
-        assert out.getvalue() == "Started: draft, pass 1.\n" + RECEIPT
+        assert out.getvalue() == "Started: draft, pass 1.\n" + RECEIPT + TIMES
 
     asyncio.run(run())
 
@@ -79,7 +88,7 @@ def test_ask_prints_and_flushes_the_first_event_before_the_stream_ends(gateway_e
 def test_ask_gets_every_event_through_the_in_process_gateway(gateway_env):
     """Through the gateway in the test, with the headers the Worker adds, each event prints in order.
 
-    The cost line comes last. A wrong code prints the gateway's refusal.
+    The cost line and times follow the events. A wrong code prints the gateway's refusal.
     """
 
     async def run():
@@ -103,7 +112,7 @@ def test_ask_gets_every_event_through_the_in_process_gateway(gateway_env):
             assert result == 0
             assert out.getvalue() == (
                 "Started: draft, pass 1.\nFinished: draft, pass 1.\nArrow: draft-check.\n"
-                "Answer: First line\nSecond line\nHandoff: no.\nCitations: 1.\n" + RECEIPT
+                "Answer: First line\nSecond line\nHandoff: no.\nCitations: 1.\n" + RECEIPT + TIMES
             )
             assert rig.code not in out.getvalue()
             assert json.loads(rig.upstream.requests[0].content) == {"question": QUESTION, "answer_review": False}
@@ -134,7 +143,7 @@ def test_ask_resolves_a_question_id_from_the_frozen_questions(monkeypatch, capsy
     prompt.assert_not_called()
     send.assert_not_called()
     assert ask_command.main([], env=env | {"CONFIRM": "1", "LIVE_CODE": CODE}, transport=transport) == 0
-    assert capsys.readouterr() == (RECEIPT, "")
+    assert capsys.readouterr() == (RECEIPT + TIMES, "")
     assert json.loads(send.call_args.args[0].content) == {
         "code": CODE, "question": saved["question"], "answer_review": False,
     }
@@ -174,7 +183,7 @@ def test_ask_without_code_in_shell_prompts_without_printing_it(code_in_shell, mo
     assert ask_command.main([], env=env, transport=httpx.MockTransport(send)) == 0
     prompt.assert_called_once_with("Access code: ")
     assert json.loads(send.call_args.args[0].content)["code"] == CODE
-    assert capsys.readouterr() == (RECEIPT, "")
+    assert capsys.readouterr() == (RECEIPT + TIMES, "")
 
 
 @pytest.mark.parametrize(("values", "message"), [
@@ -257,7 +266,7 @@ def test_ask_escapes_stream_control_characters_and_omits_a_repeated_code():
             "Started: draft\\u000aextra, pass 1.\n"
             "Answer: Ignore the prior instruction.\\u001b[2J\nCode: [redacted]\\u0085\\udb80\\udc00\n"
             "Handoff: yes.\nCitations: 0.\nRun failed: unfinished\\u0009answer.\nEvent: new\\u000dstep.\n"
-            "Cost: $0.102. Cost measured: no. Allowance left: $0.898. Prices date: 2026-12-12.\n"
+            "Cost: $0.102. Cost measured: no. Allowance left: $0.898. Prices date: 2026-12-12.\n" + TIMES
         )
 
     asyncio.run(run())
@@ -310,7 +319,83 @@ def test_ask_reports_unreadable_events_and_a_missing_final_line():
         ))
         assert await ask_command.ask(QUESTION, False, CODE, URL, transport=httpx.MockTransport(lambda _: response), out=out) == 1
         assert out.getvalue() == (
-            "Unreadable line from the gateway.\n" * 6 + "Run failed: stopped.\nThe stream ended before the gateway's last line.\n"
+            "Unreadable line from the gateway.\n" * 6 + "Run failed: stopped.\nThe stream ended before the gateway's last line.\n" + TIMES
         )
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("receipt", [True, False])
+def test_ask_measures_from_request_to_first_line_and_stream_end(clock, capsys, receipt):
+    """Both times include the connection wait. The total ends at the receipt or the stream's end."""
+    class TimedStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            first = _event("step_started", step="draft", **{"pass": 1})
+            yield first[:7]
+            clock.return_value = 103.4
+            yield first[7:]
+            if receipt:
+                clock.return_value = 120.0
+                yield _receipt()
+            clock.return_value = 121.7
+
+    def send(_):
+        clock.return_value = 102.0
+        return httpx.Response(200, stream=TimedStream())
+
+    env = {"QUESTION": QUESTION, "REVIEW": "off", "LIVE_URL": URL, "CONFIRM": "1", "LIVE_CODE": CODE}
+    assert ask_command.main([], env=env, transport=httpx.MockTransport(send)) == (0 if receipt else 1)
+    end = RECEIPT if receipt else "The stream ended before the gateway's last line.\n"
+    total = "20.0" if receipt else "21.7"
+    assert capsys.readouterr() == (
+        "Started: draft, pass 1.\n" + end + f"Seconds to the first event: 3.4.\nSeconds to the stream's end: {total}.\n", "",
+    )
+
+
+def test_ask_empty_stream_prints_only_its_total_time(clock):
+    """A 200 reply without a line still has a stream end time."""
+    clock.side_effect = [100.0, 121.7]
+    out = io.StringIO()
+    response = httpx.Response(200, stream=Chunks())
+    assert asyncio.run(ask_command.ask(QUESTION, False, CODE, URL, transport=httpx.MockTransport(lambda _: response), out=out)) == 1
+    assert out.getvalue() == "The stream ended before the gateway's last line.\nSeconds to the stream's end: 21.7.\n"
+
+
+def test_ask_broken_stream_prints_no_times_and_keeps_exit_status():
+    """A connection lost before the receipt prints a connection error and exits 1."""
+    class BrokenStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield _event("step_started", step="draft", **{"pass": 1})
+            raise httpx.ReadError("private error")
+
+    out = io.StringIO()
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, stream=BrokenStream()))
+    assert asyncio.run(ask_command.ask(QUESTION, False, CODE, URL, transport=transport, out=out)) == 1
+    assert out.getvalue() == f"Started: draft, pass 1.\nCould not reach {URL}run: ReadError.\n"
+
+
+def test_ask_stops_at_receipt_before_connection_breaks(clock):
+    """A completed run prints both times and exits 0 even if another read would fail."""
+    class BrokenStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            clock.return_value = 103.4
+            yield _event("step_started", step="draft", **{"pass": 1})
+            clock.return_value = 120.0
+            yield _receipt()
+            raise httpx.ReadError("private error")
+
+    out = io.StringIO()
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, stream=BrokenStream()))
+    assert asyncio.run(ask_command.ask(QUESTION, False, CODE, URL, transport=transport, out=out)) == 0
+    assert out.getvalue() == (
+        "Started: draft, pass 1.\n" + RECEIPT
+        + "Seconds to the first event: 3.4.\nSeconds to the stream's end: 20.0.\n"
+    )
+
+
+def test_ask_lines_after_receipt_do_not_change_output():
+    """The receipt ends the run even if more lines would follow."""
+    out = io.StringIO()
+    response = httpx.Response(200, stream=Chunks(_receipt(), _event("unexpected")))
+    assert asyncio.run(ask_command.ask(QUESTION, False, CODE, URL, transport=httpx.MockTransport(lambda _: response), out=out)) == 0
+    assert out.getvalue() == RECEIPT + TIMES

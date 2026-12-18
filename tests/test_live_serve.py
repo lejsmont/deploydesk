@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import re
 import secrets
 import signal
 import socket
@@ -233,9 +234,11 @@ def test_live_ask_runs_a_predefined_question_on_the_local_stack(tmp_path: Path, 
         url, code, _ = _stack_ready(process)
         programs, stack_pid = _stack_programs(process)
         direct = stand_in.run(_QUESTION)
-        *printed, receipt = _ask(url, code, _QUESTION_ID, "off")
+        *printed, receipt, first_time, end_time = _ask(url, code, _QUESTION_ID, "off")
         assert printed == _terminal_lines(direct)
         assert receipt == "Cost: $0.00. Cost measured: yes. Allowance left: $1.00. Prices date: 2026-12-12."
+        assert re.fullmatch(r"Seconds to the first event: \d+\.\d\.", first_time)
+        assert re.fullmatch(r"Seconds to the stream's end: \d+\.\d\.", end_time)
 
         *relayed, last = _post(f"{url}live/run", _QUESTION, code=code)
         assert _without_run_times(relayed) == _without_run_times(direct)

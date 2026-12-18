@@ -143,3 +143,5 @@ docs/threat-model.md	915	$8	Source: .env.example
 docs/threat-model.md	921	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
 docs/threat-model.md	922	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
 docs/threat-model.md	936	30 days	Decision: Cloud Logging's default retention, as for line 823
+docs/running.md	3380	900 seconds	Source: dev/live-mode/gateway-env.yaml
+docs/running.md	3380	3600 seconds	Source: dev/live-mode/gateway-env.yaml

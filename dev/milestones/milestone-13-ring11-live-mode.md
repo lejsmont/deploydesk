@@ -1038,7 +1038,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
 
 ### Deploying
 
-- [ ] **T11 — DeployDesk's live service, and the pgvector service brought up to date**
+- [x] **T11 — DeployDesk's live service, and the pgvector service brought up to date**
   - Tool: Codex writes the commands and their checks; Claude Code reviews and writes the
     `docs/running.md` steps after your run · you deploy.
   - Why: decision 9, and the item carried from milestone 12: the deployed service is behind.
@@ -1077,7 +1077,8 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - [x] the `docs/running.md` steps written from your run — option 4, steps 1 to 14. The run
       covered steps 1 and 3 to 13. Step 2's image check ran before `8996bc3`, on the files that
       became it
-    - [ ] committed
+    - [x] committed — step 1 in `8996bc3`; the deploy's record, docs and history rows in
+      `a72c104`, with CI run 50272403464 green
 
 - [ ] **T12 — The gateway deployed, and the first live runs**
   - Tool: you set up Firestore and the service identities, deploy, create codes and run · Claude

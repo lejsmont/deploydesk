@@ -16,6 +16,7 @@ from typing import TextIO
 
 import httpx
 
+from deploydesk_gateway.clock import Clock
 from deploydesk_gateway.cost import parse_json
 from deploydesk_gateway.settings import MILLIONTHS_PER_DOLLAR, http_url, terminal_text, usd
 
@@ -114,7 +115,8 @@ async def ask(
     """Send one question to `url` + "run", and print a line for each event as it arrives.
 
     The code goes only in the request's JSON body. The caller has already checked `url`, which ends
-    in `/live/`.
+    in `/live/`. Print the times to the first line and the last line, in seconds. If the gateway's
+    last line never arrives, measure the stream's end instead.
 
     Returns:
         0 when the gateway's last line arrives. 1 when the gateway refuses the run, can't be
@@ -122,8 +124,12 @@ async def ask(
     """
 
     endpoint = url + "run"
+    clock = Clock()
+    first_event: float | None = None
+    finished = False
     try:
         async with httpx.AsyncClient(transport=transport, timeout=_TIMEOUT, trust_env=False) as client:
+            started = clock.elapsed()
             async with client.stream(
                 "POST", endpoint, json={"code": code, "question": question, "answer_review": review},
             ) as response:
@@ -131,6 +137,9 @@ async def ask(
                     await _print_refusal(response, code, out)
                     return 1
                 async for raw in _stream_lines(response):
+                    received = clock.elapsed() - started
+                    if first_event is None:
+                        first_event = received
                     try:
                         event = parse_json(raw)
                         if not isinstance(event, dict) or not isinstance(name := event.get("event"), str):
@@ -142,12 +151,21 @@ async def ask(
                     for line in lines:
                         print(line, file=out, flush=True)
                     if name == "gateway_finished":
-                        return 0
+                        finished = True
+                        # why: The run is complete even if the connection breaks after this line.
+                        total = received
+                        break
+                else:
+                    total = clock.elapsed() - started
     except (httpx.RequestError, httpx.InvalidURL, OSError, UnicodeError) as exc:
         print(f"Could not reach {_text(endpoint, code)}: {type(exc).__name__}.", file=out, flush=True)
         return 1
-    print("The stream ended before the gateway's last line.", file=out, flush=True)
-    return 1
+    if not finished:
+        print("The stream ended before the gateway's last line.", file=out, flush=True)
+    if first_event is not None:
+        print(f"Seconds to the first event: {first_event:.1f}.", file=out, flush=True)
+    print(f"Seconds to the stream's end: {total:.1f}.", file=out, flush=True)
+    return int(not finished)
 
 
 def _question(value: str) -> tuple[str | None, str]:

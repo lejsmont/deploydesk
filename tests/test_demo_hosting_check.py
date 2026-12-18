@@ -8,6 +8,7 @@ import socket
 import subprocess
 from functools import partial
 from io import BytesIO
+from itertools import cycle
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -24,10 +25,23 @@ with pytest.MonkeyPatch.context() as imports:
     imports.syspath_prepend(str(TOOLS))
     SPEC.loader.exec_module(hosting)
     serve = importlib.import_module("serve")
+    live_hosting = importlib.import_module("live_hosting_check")
 
 DOMAIN = "private-site.example"
 URL = f"https://{DOMAIN}"
 WORKERS = "https://sample-worker.private-account.workers.dev"
+GATEWAY = "https://deploydesk-gateway-example.run.app"
+WRONG_CODE = "test_wrong_token"
+ADDRESS_CODE = "test_address_token"
+QUESTION = {"question": "Hosting check.", "answer_review": False}
+LIVE_REQUESTS = [
+    (URL + "/live/status", "", None),
+    (URL + "/live/status", "https://example.com", None),
+    (URL + "/live/run", URL, QUESTION),
+    (URL + "/live/run", URL, QUESTION | {"code": WRONG_CODE}),
+    (URL + "/live/run?code=" + ADDRESS_CODE, URL, {}),
+    (GATEWAY + "/live/status", "", None),
+]
 OFF = "HTTP/2 404\r\n\r\n"
 WWW = f"https://www.{DOMAIN}"
 LOGIN = "https://private-team.cloudflareaccess.com/cdn-cgi/access/login/private?token=private-cookie"
@@ -52,6 +66,48 @@ GOOD = (
 )
 
 
+def _live_reply(status, body):
+    return subprocess.CompletedProcess([], 0, json.dumps(body).encode() + f"\n{status:03d} 1.234567".encode(), b"")
+
+
+def _live_replies(on):
+    runs = [(403, "code_not_accepted"), (403, "code_not_accepted"), (400, "code_in_address")]
+    return [
+        _live_reply(200, {"live": on}),
+        _live_reply(403, {"reason": "origin_not_allowed"}),
+        *(_live_reply(status, {"reason": reason}) for status, reason in (runs if on else [(503, "switched_off")] * 3)),
+        _live_reply(403, {"reason": "forbidden"}),
+    ]
+
+
+def _live_lines(on):
+    run_label = "Status 403, code_not_accepted: passed." if on else "Status 503, switched_off: passed."
+    return [
+        "Check: https://<site>/live/status.",
+        "Status 200: passed.",
+        f"Live mode: {'on' if on else 'off'}.",
+        "Seconds to reply: 1.2.",
+        "",
+        "Check: https://<site>/live/status from another origin.",
+        "Status 403, origin_not_allowed: passed.",
+        "",
+        "Check: https://<site>/live/run without a code.",
+        run_label,
+        "",
+        "Check: https://<site>/live/run with a wrong code.",
+        run_label,
+        "",
+        "Check: https://<site>/live/run with a code in the address.",
+        "Status 400, code_in_address: passed." if on else run_label,
+        "",
+        "Check: <gateway>/live/status without the Worker's secret.",
+        "Status 403, forbidden: passed.",
+        "",
+        f"Failed attempts this check added for your address: {2 if on else 0}.",
+        "",
+    ]
+
+
 @pytest.fixture
 def setup_check(tmp_path, monkeypatch):
     """Return a one-page folder and a process stand-in with good recorded replies."""
@@ -66,6 +122,8 @@ def setup_check(tmp_path, monkeypatch):
     monkeypatch.setattr(hosting, "ROOT", tmp_path)
     monkeypatch.delenv("OPEN", raising=False)
     monkeypatch.delenv("DEMO_WORKERS_DEV_URL", raising=False)
+    monkeypatch.delenv("DEMO_GATEWAY_URL", raising=False)
+    monkeypatch.setattr(live_hosting.secrets, "token_urlsafe", Mock(side_effect=cycle([WRONG_CODE, ADDRESS_CODE])))
     monkeypatch.setenv("DEMO_SITE_URL", URL)
     monkeypatch.setenv("CF_ACCESS_CLIENT_ID", "private-client-id")
     monkeypatch.setenv("CF_ACCESS_CLIENT_SECRET", "private-secret")
@@ -76,7 +134,21 @@ def setup_check(tmp_path, monkeypatch):
         f"HTTP/2 308\r\nlocation: {URL}/index.html\r\n\r\n",
         GOOD,
     ]
-    process = Mock(side_effect=lambda *args, **kwargs: subprocess.CompletedProcess([], 0, replies.pop(0), ""))
+    def run(args, **kwargs):
+        if "--write-out" not in args:
+            return subprocess.CompletedProcess([], 0, replies.pop(0), "")
+        origin = next((arg.removeprefix("Origin: ") for arg in args if arg.startswith("Origin: ")), "")
+        body = json.loads(kwargs["input"]) if kwargs["input"] else None
+        index = LIVE_REQUESTS.index((args[-1], origin, body))
+        reply = process.live_replies[index]
+        if isinstance(reply, Exception):
+            raise reply
+        raw, _, metadata = reply.stdout.rpartition(b"\n")
+        Path(args[args.index("--output") + 1]).write_bytes(raw)
+        return subprocess.CompletedProcess(args, reply.returncode, metadata, reply.stderr)
+
+    process = Mock(side_effect=run)
+    process.live_replies = _live_replies(True)
     monkeypatch.setattr(hosting.subprocess, "run", process)
     return folder, process, replies
 
@@ -84,6 +156,7 @@ def setup_check(tmp_path, monkeypatch):
 def _open_site(monkeypatch, replies):
     monkeypatch.setenv("OPEN", "1")
     monkeypatch.setenv("DEMO_WORKERS_DEV_URL", WORKERS)
+    monkeypatch.setenv("DEMO_GATEWAY_URL", GATEWAY)
     replies[1] = OFF
 
 
@@ -111,7 +184,7 @@ def test_hosting_each_plant_fails_then_restoration_passes(setup_check, monkeypat
         old = "HTTP/2 404"
     replies[index] = replies[index].replace(old, new)
     assert hosting.main() == 1, f"Plant {plant} wasn't detected"
-    assert process.call_count == 5
+    assert process.call_count == (11 if opened else 5)
     planted = capsys.readouterr().out
     assert "FAILED" in planted and "Checks failed: 1." in planted
     if plant == "robots":
@@ -125,13 +198,15 @@ def test_hosting_each_plant_fails_then_restoration_passes(setup_check, monkeypat
 
 @pytest.mark.parametrize("opened", [False, True])
 @pytest.mark.parametrize("origin", [URL, f"https://{DOMAIN.upper()}"])
+@pytest.mark.parametrize("on", [True, False])
 def test_hosting_good_replies_keep_credentials_off_arguments_and_output(
-    setup_check, monkeypatch, capsys, origin, opened,
+    setup_check, monkeypatch, capsys, origin, opened, on,
 ):
     """Only the authenticated request gets the service token, delivered as stdin headers."""
     _, process, replies = setup_check
     if opened:
         _open_site(monkeypatch, replies)
+        process.live_replies = _live_replies(on)
     monkeypatch.setenv("DEMO_SITE_URL", origin)
     assert hosting.main() == 0
     output = capsys.readouterr()
@@ -158,13 +233,14 @@ def test_hosting_good_replies_keep_credentials_off_arguments_and_output(
         "Content-Type: passed.",
         "Content-Encoding: zstd.",
         "",
+        *(_live_lines(on) if opened else []),
         "Requests sent again: 0.",
         "Checks failed: 0.",
     ]
-    assert [call.args[0][-1] for call in process.call_args_list] == [
+    assert [call.args[0][-1] for call in process.call_args_list[:5]] == [
         f"http://{DOMAIN}/", (WORKERS if opened else URL) + "/", WWW + "/", WWW + "/index.html", URL + "/",
     ]
-    for number, call in enumerate(process.call_args_list):
+    for number, call in enumerate(process.call_args_list[:5]):
         args = call.args[0]
         assert args[:2] == ["curl", "-q"]
         assert ("-I" in args) == (not opened or number != 1)
@@ -179,6 +255,31 @@ def test_hosting_good_replies_keep_credentials_off_arguments_and_output(
         assert "private-secret" not in str(args) and "private-client-id" not in str(args)
     for value in (DOMAIN, "cloudflareaccess.com", "private-secret", "private-client-id", "private-cookie"):
         assert value not in output.out
+    assert len(process.call_args_list) == (11 if opened else 5)
+    if opened:
+        hosting.load_local_env.assert_called_once_with(only={"DEMO_SITE_URL", "DEMO_WORKERS_DEV_URL", "DEMO_GATEWAY_URL"})
+        assert [call.args[0][-1] for call in process.call_args_list[5:]] == [item[0] for item in LIVE_REQUESTS]
+        for call, (_, origin_header, body) in zip(process.call_args_list[5:], LIVE_REQUESTS, strict=True):
+            args = call.args[0]
+            assert args[:2] == ["curl", "-q"] and "--location" not in args and "-I" not in args
+            assert args[args.index("--max-time") + 1] == "30"
+            assert args[args.index("--connect-timeout") + 1] == "10"
+            assert args[args.index("--max-filesize") + 1] == "4096"
+            assert args[args.index("--write-out") + 1] == "%{http_code} %{time_total}"
+            assert (f"Origin: {origin_header}" in args) if origin_header else not any(
+                arg.startswith("Origin:") for arg in args
+            )
+            assert not any("X-Gateway-Secret" in arg for arg in args)
+            if body is None:
+                assert call.kwargs["input"] == b"" and "--data-binary" not in args
+            else:
+                assert json.loads(call.kwargs["input"]) == body
+                assert args[args.index("--data-binary") + 1] == "@-"
+                assert "Content-Type: application/json" in args
+                assert WRONG_CODE not in str(args) and "Hosting check." not in str(args)
+        assert live_hosting.secrets.token_urlsafe.call_args_list == [((16,), {}), ((16,), {})]
+        for private in (GATEWAY, WRONG_CODE, ADDRESS_CODE, '{"live":', '{"reason":'):
+            assert private not in str(output)
 
 
 @pytest.mark.parametrize("missing, option", [
@@ -460,8 +561,9 @@ def test_hosting_checks_every_file_in_real_folder(setup_check, monkeypatch, caps
             reply = reply.replace("public, max-age=0, must-revalidate", "public, max-age=31536000")
         replies.append(reply)
     assert hosting.main() == 0
-    args = [call.args[0] for call in process.call_args_list[4:]]
+    args = [call.args[0] for call in process.call_args_list[4:4 + len(files)]]
     assert len(args) == len(files)
+    assert process.call_count == 4 + len(files) + (6 if opened else 0)
     assert {call[-1] for call in args} == {URL + hosting.asset_path(file.relative_to(SITE)) for file in files}
     assert "Checks failed: 0." in capsys.readouterr().out
 
@@ -620,11 +722,13 @@ def test_open_never_uses_access_credentials(setup_check, monkeypatch, capsys, wi
     replies[4] = GOOD.replace("content-encoding: zstd\r\n", "")
     replies.append(GOOD.replace("zstd", "private-encoding"))
     assert hosting.main() == 0
-    assert [call.args[0][-1] for call in process.call_args_list] == [
+    assert [call.args[0][-1] for call in process.call_args_list[:6]] == [
         f"http://{DOMAIN}/", WORKERS + "/", WWW + "/", WWW + "/index.html", URL + "/", URL + "/",
     ]
-    for call in process.call_args_list:
+    for call in process.call_args_list[:6]:
         assert call.kwargs["input"] == "" and "@-" not in call.args[0]
+    for call in process.call_args_list:
+        assert "@-" not in call.args[0] or "--data-binary" in call.args[0]
         assert "--location" not in call.args[0]
         assert "CF_ACCESS_CLIENT_ID" not in call.kwargs["env"]
         assert "CF_ACCESS_CLIENT_SECRET" not in call.kwargs["env"]
@@ -644,6 +748,7 @@ def test_open_loads_only_addresses_from_file(setup_check, monkeypatch, tmp_path)
     replies[1] = OFF
     settings = tmp_path / "settings"
     settings.write_text(f"DEMO_SITE_URL={URL}\nexport DEMO_WORKERS_DEV_URL='{WORKERS}'\n"
+                        f"DEMO_GATEWAY_URL={GATEWAY}\n"
                         "CF_ACCESS_CLIENT_SECRET=private-secret\nCF_ACCESS_CLIENT_ID=private-id\n")
     monkeypatch.setattr(hosting, "load_local_env", partial(load_local_env, settings))
     monkeypatch.setenv("OPEN", "1")
@@ -654,6 +759,8 @@ def test_open_loads_only_addresses_from_file(setup_check, monkeypatch, tmp_path)
     # monkeypatch remove it after the test.
     monkeypatch.setenv("DEMO_WORKERS_DEV_URL", "")
     monkeypatch.delenv("DEMO_WORKERS_DEV_URL")
+    monkeypatch.setenv("DEMO_GATEWAY_URL", "")
+    monkeypatch.delenv("DEMO_GATEWAY_URL")
     assert hosting.main() == 0
     assert "CF_ACCESS_CLIENT_SECRET" not in hosting.os.environ
     assert "CF_ACCESS_CLIENT_ID" not in hosting.os.environ
@@ -671,10 +778,13 @@ def test_open_bad_reply_fails_then_restoration_passes(setup_check, monkeypatch, 
     _, process, replies = setup_check
     _open_site(monkeypatch, replies)
     original = process.side_effect
-    process.side_effect = [
+    static_replies = iter([
         subprocess.CompletedProcess([], code, reply, "private-error") if i == index
         else subprocess.CompletedProcess([], 0, good, "") for i, good in enumerate(replies)
-    ]
+    ])
+    process.side_effect = lambda args, **kwargs: (
+        original(args, **kwargs) if "--write-out" in args else next(static_replies)
+    )
     assert hosting.main() == 1
     output = capsys.readouterr()
     label = "workers.dev request" if code else "Status 404" if index == 1 else "Status 200"
@@ -683,3 +793,135 @@ def test_open_bad_reply_fails_then_restoration_passes(setup_check, monkeypatch, 
     process.side_effect = original
     assert hosting.main() == 0
     assert "Checks failed: 0." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("bad", [
+    None, "", GATEWAY.replace("deploydesk-gateway", "deploydesk-live"), GATEWAY.replace("https:", "http:"),
+    GATEWAY.replace(".run.app", ".example.com"), GATEWAY.replace("example", "-example_"),
+    *(GATEWAY + suffix for suffix in ("/", "/path", ":443", "?", "?x=y", "#", "#fragment", "\n")),
+    GATEWAY.replace("https://", "https://user:password@"),
+])
+def test_open_bad_gateway_address_stops_before_requests(setup_check, monkeypatch, capsys, bad):
+    """Only the gateway's HTTPS origin may receive the direct check."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    if bad is None:
+        monkeypatch.delenv("DEMO_GATEWAY_URL")
+    else:
+        monkeypatch.setenv("DEMO_GATEWAY_URL", bad)
+    assert hosting.main() == 1
+    assert capsys.readouterr() == (
+        "", "Set DEMO_GATEWAY_URL in .env to https://deploydesk-gateway-<...>.run.app.\n",
+    )
+    process.assert_not_called()
+
+
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("index", range(6))
+def test_open_each_live_check_fails_then_restoration_passes(setup_check, monkeypatch, capsys, on, index):
+    """Each wrong live reply adds one failure. Only an unreadable switch skips the run checks."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    original = list(replies)
+    process.live_replies = _live_replies(on)
+    good = process.live_replies[index]
+    process.live_replies[index] = _live_reply(502, {"reason": "gateway_unavailable"})
+    assert hosting.main() == 1
+    output = capsys.readouterr().out
+    assert output.count("FAILED.") == 1 and "Checks failed: 1." in output
+    assert "Reply: status 502, reason gateway_unavailable." in output
+    assert process.call_count == (8 if index == 0 else 11)
+    assert ("Run checks: skipped, because the status route failed." in output) == (index == 0)
+    replies[:] = original
+    process.live_replies[index] = good
+    process.reset_mock()
+    assert hosting.main() == 0
+    assert "Checks failed: 0." in capsys.readouterr().out
+    assert process.call_count == 11
+
+
+@pytest.mark.parametrize("body", [{"live": 1}, {"live": "false"}, {"live": True, "extra": 1}, [], {}])
+def test_open_invalid_switch_reply_skips_run_checks(setup_check, monkeypatch, capsys, body):
+    """Status 200 alone does not establish whether the switch is on or off."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    process.live_replies[0] = _live_reply(200, body)
+    assert hosting.main() == 1
+    assert [call.args[0][-1] for call in process.call_args_list[5:]] == [LIVE_REQUESTS[i][0] for i in (0, 1, 5)]
+    output = capsys.readouterr().out
+    assert "Status 200: FAILED.\nReply: status 200, reason none." in output
+    assert "Live mode:" not in output and "Seconds to reply:" not in output
+    assert "Checks failed: 1." in output
+
+
+def test_open_repeated_live_field_skips_run_checks(setup_check, monkeypatch, capsys):
+    """Two different switch values in one reply cannot establish which run checks to use."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    process.live_replies[0] = subprocess.CompletedProcess([], 0, b'{"live":false,"live":true}\n200 1.2', b"")
+    assert hosting.main() == 1
+    assert process.call_count == 8
+    output = capsys.readouterr().out
+    assert "Run checks: skipped, because the status route failed." in output
+    assert "Checks failed: 1." in output
+
+
+@pytest.mark.parametrize("index", range(1, 6))
+@pytest.mark.parametrize("on", [True, False])
+def test_open_live_refusal_needs_the_reason_as_well_as_status(setup_check, monkeypatch, capsys, index, on):
+    """An unrelated refusal with the same status must fail its check."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    process.live_replies = _live_replies(on)
+    status = int(process.live_replies[index].stdout.rsplit(b"\n", 1)[1].split()[0])
+    process.live_replies[index] = _live_reply(status, {"reason": WRONG_CODE, "extra": ADDRESS_CODE})
+    assert hosting.main() == 1
+    output = capsys.readouterr().out
+    assert f"Reply: status {status}, reason other." in output and "Checks failed: 1." in output
+    assert WRONG_CODE not in output and ADDRESS_CODE not in output and GATEWAY not in output
+
+
+@pytest.mark.parametrize("failure", [
+    subprocess.CompletedProcess([], 7, b"", b"private-error"),
+    subprocess.TimeoutExpired("curl", 35), OSError("private-error"),
+])
+@pytest.mark.parametrize("index", range(6))
+def test_open_live_lost_connection_never_retries(setup_check, monkeypatch, capsys, failure, index):
+    """A failed live request goes out once and the other applicable checks still run."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    process.live_replies[index] = failure
+    assert hosting.main() == 1
+    assert process.call_count == (8 if index == 0 else 11)
+    output = capsys.readouterr().out
+    assert "Reply: status 0, reason none." in output
+    assert "private-error" not in output and "Requests sent again: 0." in output and "Checks failed: 1." in output
+
+
+def test_open_block_warning_prints_once_and_counts_only_refused_codes(setup_check, monkeypatch, capsys):
+    """Two blocked guesses produce one warning, and only the earlier wrong code adds an attempt."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    process.live_replies[3:5] = [_live_reply(429, {"reason": "too_many_attempts"})] * 2
+    assert hosting.main() == 1
+    output = capsys.readouterr().out
+    assert output.count("The gateway has blocked your address. make live-blocks lists the block, and make live-unblock lifts it.") == 1
+    assert "Failed attempts this check added for your address: 1." in output
+    assert "Checks failed: 2." in output
+
+
+@pytest.mark.parametrize("body,reason", [
+    (b"not json", "none"), (b"\xff", "none"), (b'{"reason":null}', "other"),
+    (b'{"reason":"private-token!"}', "other"), (b'{"reason":"' + b"a" * 41 + b'"}', "other"),
+    (b'{"reason":"forbidden","extra":"' + b"a" * 4096 + b'"}', "none"),
+    (b'{"reason":"forbidden","extra":NaN}', "none"),
+])
+def test_open_live_failure_only_prints_safe_reason(setup_check, monkeypatch, capsys, body, reason):
+    """An unreadable, oversized or private reply cannot pass or print its body."""
+    _, process, replies = setup_check
+    _open_site(monkeypatch, replies)
+    process.live_replies[5] = subprocess.CompletedProcess([], 0, body + b"\n403 1.2", b"")
+    assert hosting.main() == 1
+    output = capsys.readouterr().out
+    assert f"Reply: status 403, reason {reason}." in output and "Checks failed: 1." in output
+    assert "private-token" not in output and body.decode(errors="replace") not in output

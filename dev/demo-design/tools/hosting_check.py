@@ -3,6 +3,8 @@
 By default it checks a site behind Cloudflare Access: a request without a login must be redirected to
 the login page, and the Access service token goes only to the site's files. OPEN=1 checks a site without the
 login: every file must load without a token, and the Worker's workers.dev address must return 404.
+With OPEN=1, it then checks live mode's routes: through the site, and straight at the gateway's
+Cloud Run address.
 
 Either way, the site's address must match the Custom Domain in the Wrangler config before any
 request, and curl reports redirects without following them.
@@ -18,6 +20,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+from live_hosting_check import check_live, gateway_origin
 from upload import CONFIG, DOMAIN_NAME, ROOT, custom_domain
 
 from deploydesk.config import load_local_env
@@ -32,6 +35,11 @@ CONTENT_TYPES = {
 # why: Re-measure how often lost connections recover and how long a full check takes before changing this.
 MAX_TRIES = 3
 TOKEN_NAMES = ("CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET")
+# why: -q ignores local curl settings that could add cookies, logs or redirect following.
+CURL_ARGS = [
+    "curl", "-q", "--silent", "--show-error", "--max-time", "30",
+    "--connect-timeout", "10", "--proto", "=http,https",
+]
 CHECKED_HEADERS = (
     "Cache-Control", "X-Robots-Tag", "Content-Security-Policy", "X-Content-Type-Options",
 )
@@ -114,6 +122,11 @@ def parse_response(raw: str) -> tuple[int, dict[str, str]]:
     return status, headers
 
 
+def _curl_environment() -> dict[str, str]:
+    # why: curl would inherit the token from this process. Only its stdin may carry the token.
+    return {key: os.environ[key] for key in os.environ if key not in TOKEN_NAMES}
+
+
 class _Requests:
     """Count extra curl calls across all checks in one run."""
 
@@ -126,18 +139,12 @@ class _Requests:
         `token` holds header lines passed only on stdin. Raises ValueError on curl failure,
         timeout, missing curl, or malformed headers. Process errors never reach printed output.
         """
-        # why: -q ignores local curl settings that could add cookies, logs or redirect following.
-        args = [
-            "curl", "-q", "--silent", "--show-error", "--max-time", "30",
-            "--connect-timeout", "10", "--proto", "=http,https",
-            "-H", "Accept-Encoding: zstd, br, gzip",
-        ]
+        args = [*CURL_ARGS, "-H", "Accept-Encoding: zstd, br, gzip"]
         args += ["--dump-header", "-", "--output", os.devnull] if get else ["-I"]
         if token:
             args += ["-H", "@-"]
         args += ["--url", url]
-        # why: curl would inherit the token from this process. Only its stdin may carry the token.
-        environment = {key: os.environ[key] for key in os.environ if key not in TOKEN_NAMES}
+        environment = _curl_environment()
         for attempt in range(MAX_TRIES):
             if attempt:
                 self.sent_again += 1
@@ -232,7 +239,7 @@ def _print_result(label: str, passed: bool) -> None:
 
 
 def main() -> int:
-    """Check the site's redirects, then its files. Return 1 if any check fails.
+    """Check the site's redirects, files and, with OPEN=1, live routes. Return 1 on failure.
 
     OPEN=1 checks a site without the login; unset or empty, a site behind it.
     Setup errors print one repair instruction and return 1 before requesting anything.
@@ -246,7 +253,7 @@ def main() -> int:
             raise ValueError("Use OPEN=1 for the open site or omit OPEN for the login check.")
         open_site = mode == "1"
         if open_site:
-            load_local_env(only={"DEMO_SITE_URL", "DEMO_WORKERS_DEV_URL"})
+            load_local_env(only={"DEMO_SITE_URL", "DEMO_WORKERS_DEV_URL", "DEMO_GATEWAY_URL"})
         else:
             load_local_env()
         folder = ROOT / "site"
@@ -254,6 +261,7 @@ def main() -> int:
         if not files:
             raise ValueError("site/ holds no files to check. Restore the site's files.")
         site_host, token, workers = site_settings(open_site)
+        gateway = gateway_origin() if open_site else ""
         rules = read_rules(folder / "_headers")
         for file in files:
             path = asset_path(file.relative_to(folder))
@@ -341,6 +349,8 @@ def main() -> int:
         except ValueError:
             _print_result("File request", False)
             failed += 1
+    if open_site:
+        failed += check_live(site_origin, gateway, curl_args=CURL_ARGS, environment=_curl_environment())
     print(f"\nRequests sent again: {requests.sent_again}.")
     print(f"Checks failed: {failed}.")
     return int(failed > 0)

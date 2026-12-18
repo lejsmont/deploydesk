@@ -1554,7 +1554,7 @@ question set, and new questions that have no answer key.
 | [11. Turn one question's saved run into step events for the demo site](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site) | That one question's saved run turns into step events, which the demo site's prototypes play step by step | No |
 | [12. Compare the demo site's prototypes in a browser](#test-option-12--compare-the-demo-sites-prototypes-in-a-browser) | That each prototype plays the recorded question in order, stays readable on a phone, and works with the keyboard and with reduced motion. And how large and how smooth each one is | No |
 | [13. Look at the sample deep dive](#test-option-13--look-at-the-sample-deep-dive) | How the sample deep dive looks in a browser | No |
-| [14. Upload the demo site and check its hosting](#test-option-14--upload-the-demo-site-and-check-its-hosting) | That plain HTTP and `www.` redirect to `https://deploydesk.dev`, that the login holds, and that each file gets the headers set for it | The domain's yearly fee; the rest is on Cloudflare's free plans |
+| [14. Upload the demo site and check its hosting](#test-option-14--upload-the-demo-site-and-check-its-hosting) | That plain HTTP and `www.` redirect to `https://deploydesk.dev`, that the login holds, and that each file gets the headers set for it. On the open site, also that live mode's routes refuse what they must | The domain's yearly fee; the rest is on Cloudflare's free plans. The live checks call the gateway, never a model |
 | [15. Check search ranks after adding policies](#test-option-15--check-search-ranks-after-adding-policies) | Whether a wanted chunk moved out of the answer window, and which new chunks need a person's reading | No |
 | [16. Compare search in Docker and PostgreSQL](#test-option-16--compare-search-in-docker-and-postgresql) | Whether the image and PostgreSQL return the same chunks in the same order | No |
 | [17. Record a question for the demo site](#test-option-17--record-a-question-for-the-demo-site) | One question's steps, arrows and answer, saved for replay | Only the model calls |
@@ -1916,6 +1916,12 @@ when it starts, with an error that names it. `.env.example` holds the suggested 
   different secrets, each at least 32 characters long.
 - `GATEWAY_LIVE_SERVICE_URL` and `GATEWAY_LIVE_SERVICE_API_KEY`: no suggested value. They are the
   live service's address and its `API_KEY`.
+
+`dev/live-mode/gateway-env.yaml` holds the values that the deployed gateway uses. Its prices carry
+the date they were checked. It leaves out four settings, which the deploy adds: the two secrets, the
+live service's API key, and its address, which holds the project's number.
+`tests/gateway/test_deploy_files.py` checks that the file and those four give the gateway every
+setting, and that each key in the file is one the gateway reads.
 
 [The reference](reference.md#live-modes-gateway) says what each one does.
 
@@ -3348,21 +3354,38 @@ While Access stands in front of the site, `make demo-hosting-check` checks four 
   compressed the file.
 
 Once Access is off, `make demo-hosting-check OPEN=1` checks the open site. It uses no service token,
-and differs in two ways:
+and differs in three ways:
 
 - no file may ask for a login;
 - the Worker's other address, `https://deploydesk-demo.<account>.workers.dev`, must not serve the
   site. `<account>` is the name your account uses in such addresses. With Access off, this address
-  would be a second copy of the site.
+  would be a second copy of the site;
+- live mode's routes must refuse what they must. The check sends six requests, none with a real
+  access code, and none reaches DeployDesk:
+  1. It asks `https://deploydesk.dev/live/status` whether live mode is on, and prints how long
+     the reply took.
+  2. It asks the same route from another site's origin, which the gateway must refuse.
+  3. It sends three runs, which the gateway must refuse: one without a code, one with a wrong code,
+     and one with a code in the address. With live mode off, each must be refused as switched off.
+  4. It calls the gateway's own Cloud Run address without the Worker's secret, which the gateway
+     must refuse.
 
 When no reply arrives, either check sends the same request again, at most twice more. So one lost
 connection doesn't fail the run. The check never repeats a request that got a reply, even a wrong
-one.
+one. The live checks' requests go out once each, because a repeated wrong code would count twice
+against your address.
+
+**The live checks count against your address.** The run without a code and the one with a wrong
+code are 2 failed attempts. With the gateway's settings in `dev/live-mode/gateway-env.yaml`, 5
+failed attempts within 900 seconds block your address for 3600 seconds. So run the check at most
+twice in that window, or lift the block with
+[`make live-unblock`](#see-and-lift-blocks).
 
 Neither check prints an address or a secret, so the output can go in a record.
 
 **What costs money:** the domain, yearly. Cloudflare's registrar shows its price before you buy.
-Everything else is on Cloudflare's free plans. Zero Trust's
+Everything else is on Cloudflare's free plans, except the live checks' requests to the gateway on
+Google Cloud. They call no model. Zero Trust's
 free plan, which includes Access, asks for a payment card when you switch it on. It allows at most
 50 users.
 
@@ -3376,8 +3399,10 @@ free plan, which includes Access, asks for a payment card when you switch it on.
   plan;
 - a domain in the same Cloudflare account, with its status **Active**. Buying it from
   Cloudflare's registrar does this. To use a domain other than `deploydesk.dev`, change the
-  Custom Domain's `pattern` in `dev/demo-design/hosting/wrangler.json` first. Then use your
-  domain wherever these steps say `deploydesk.dev`, and expect it on the plan's `Domain` line.
+  Custom Domain's `pattern` in `dev/demo-design/hosting/wrangler.json` first, and
+  `GATEWAY_ALLOWED_ORIGIN` in `dev/live-mode/gateway-env.yaml` to match. Then use your
+  domain wherever these steps say `deploydesk.dev`, and expect it on the plan's `Domain` line;
+- for `OPEN=1`, live mode's gateway deployed on Cloud Run, as `deploydesk-gateway`.
 
 You don't need Docker, a database or a model's API key.
 
@@ -3553,10 +3578,18 @@ this step, every upload is public at once.
    public, and confirm. The account's other Workers stay behind Access.
 5. Open `https://deploydesk.dev` in a private browser window. The home page should load without a
    login.
-6. Check the open site:
+6. Print the gateway's Cloud Run address, and add it to `.env` as `DEMO_GATEWAY_URL`, with nothing
+   after `.run.app`:
+
+   ```bash
+   # Print the gateway's Cloud Run address; changes nothing
+   gcloud run services describe deploydesk-gateway --region=europe-central2 --format='value(status.url)'
+   ```
+
+7. Check the open site:
 
 ```bash
-# Check the redirects, the workers.dev address, and each file without a login
+# Check the redirects, the workers.dev address, each file without a login, and live mode's routes
 make demo-hosting-check OPEN=1
 ```
 
@@ -3566,6 +3599,38 @@ In place of the login's block, it prints this one:
 Check: <workers.dev>/.
 Status 404: passed.
 ```
+
+After the files' blocks come the live checks' blocks. With live mode on, they read:
+
+```text
+Check: https://<site>/live/status.
+Status 200: passed.
+Live mode: on.
+Seconds to reply: 1.2.
+
+Check: https://<site>/live/status from another origin.
+Status 403, origin_not_allowed: passed.
+
+Check: https://<site>/live/run without a code.
+Status 403, code_not_accepted: passed.
+
+Check: https://<site>/live/run with a wrong code.
+Status 403, code_not_accepted: passed.
+
+Check: https://<site>/live/run with a code in the address.
+Status 400, code_in_address: passed.
+
+Check: <gateway>/live/status without the Worker's secret.
+Status 403, forbidden: passed.
+
+Failed attempts this check added for your address: 2.
+```
+
+- `<gateway>` stands for the gateway's Cloud Run address, which holds your project's number.
+- `Seconds to reply` is how long the status route took. After the gateway has been idle, it
+  includes the gateway's start.
+- With live mode off, `Live mode:` says `off`, and each of the three runs passes as
+  `Status 503, switched_off`. They count no failed attempt, so the last line says 0.
 
 **To put the login back,** open the same **Access** tab, and remove the setting from step 11.4. The
 account's own Access setting, from step 5, then covers this Worker again. Do step 10 to check it.
@@ -3596,7 +3661,9 @@ The checks in steps 10 and 11 report their results the same way:
   `identity`. `absent` means the file came with no `Content-Encoding` header, and `other` means a
   value the check doesn't print. A `.woff2` font arrives uncompressed: Cloudflare doesn't compress
   that type, whose files are compressed already.
-- **A failed check** shows `FAILED` on its line. The command runs every check, then fails:
+- **A failed check** shows `FAILED` on its line. The command runs every check, then fails. One
+  exception: when the status route fails, the three runs depend on it, so the command skips them
+  and prints `Run checks: skipped, because the status route failed.`
   - `Redirect to https://<site>/: FAILED.`, under `Check: http://<site>/.`: the plain HTTP request
     got no redirect to the same address over HTTPS. Cloudflare's setting for this is **Always Use
     HTTPS**, in step 11.3.
@@ -3605,7 +3672,8 @@ The checks in steps 10 and 11 report their results the same way:
   - `Redirect to https://<site>/css/base.css: FAILED.`, under `Check: https://www.<site>/css/base.css.`:
     `www.` sent no redirect to the same path on `https://<site>`. The same goes for `/`. The check
     needs status 301 or 308. Check step 8.
-  - `Status 200: FAILED.`: the file didn't come back with status 200. Check that the upload passed.
+  - `Status 200: FAILED.`, under a file's `Check:` line: the file didn't come back with status 200.
+    Check that the upload passed.
     - In step 10, also check step 4: the check's rule uses **Service Auth**, it is on the
       application, and `.env` holds that rule's token.
     - In step 11, also check that Access is off. A login page in front of a file fails.
@@ -3630,12 +3698,29 @@ The checks in steps 10 and 11 report their results the same way:
     - If other files passed, run the check again. When the same line fails on another file each time,
       your own connection is dropping requests.
     - If every request fails, check the address in `.env`, and your connection.
+  - A failed live check is followed by `Reply: status <n>, reason <word>.`, which says what came
+    back. A request that got no reply shows status 0.
+    - `Status 200: FAILED.`, under `Check: https://<site>/live/status.`: the status route didn't
+      answer `{"live": true}` or `{"live": false}`.
+    - `reason gateway_not_set_up`: the Worker lacks one of its two settings, `GATEWAY_URL` and
+      `GATEWAY_WORKER_SECRET`.
+    - `reason gateway_unavailable`: the Worker couldn't reach the gateway.
+    - `reason none`: the reply held no reason, such as a page from Cloudflare or Cloud Run. Under
+      `Check: <gateway>/live/status without the Worker's secret.`, status 403 with `reason none`
+      means that Cloud Run refused the request itself. So the gateway's service isn't public, and
+      the Worker can't reach it either.
+    - `reason other`: a reason the check doesn't print. It holds more than lowercase letters and
+      `_`, or more than 40 characters.
+  - `The gateway has blocked your address.`: a live check got `too_many_attempts`.
+    [See and lift blocks](#see-and-lift-blocks) shows how to list the block and lift it.
 - **If it stops before any check:** one line says why.
   - `... is missing; set it in .env`: do step 3 or step 4.
   - `Use OPEN=1 for the open site`: `OPEN` was set to something other than 1. Leave `OPEN` out to
     check a site behind Access.
   - `Set DEMO_WORKERS_DEV_URL in .env`: the address is missing, or its form differs from the one in
     step 11.
+  - `Set DEMO_GATEWAY_URL in .env`: the address is missing, or isn't the gateway's `https` address
+    ending in `.run.app`, with nothing after it. Do step 11.6.
   - `Set DEMO_SITE_URL in .env to https:// followed by the site hostname`: the address must be
     `https://` and the domain, with nothing after it.
   - `Set DEMO_SITE_URL in .env to the HTTPS origin for the Custom Domain in wrangler.json`: the
@@ -5598,7 +5683,8 @@ The command reads these values:
    make live-ask QUESTION=<question id> REVIEW=off LIVE_URL=https://deploydesk.dev/live/ CONFIRM=1
    ```
 
-   It prints a line for each event as it arrives. The gateway's last line comes last:
+   It prints a line for each event as it arrives. The gateway's last line comes after the events,
+   then two times:
 
    ```text
    Access code:
@@ -5609,8 +5695,13 @@ The command reads these values:
    Handoff: no.
    Citations: <count>.
    Cost: $<amount>. Cost measured: yes. Allowance left: $<amount>. Prices date: YYYY-MM-DD.
+   Seconds to the first event: <seconds>.
+   Seconds to the stream's end: <seconds>.
    ```
 
+- Both times count from when the command sent the question. The stream ends at the gateway's last
+  line, or where it broke off. The first time is missing when no event arrived. A refused run
+  prints neither.
 - `Cost measured: no` means that the gateway couldn't measure or save the run's real cost. So it
   charged the run its whole reservation.
 - A refused run prints `Refused: <reason>. Status: <HTTP status>.`
@@ -5715,6 +5806,8 @@ Its answers come from stand-ins, not from the real models:
 
    ```text
    Cost: $<amount>. Cost measured: yes. Allowance left: $<amount>. Prices date: YYYY-MM-DD.
+   Seconds to the first event: <seconds>.
+   Seconds to the stream's end: <seconds>.
    ```
 
    The cost is zero, so the allowance left is the whole dollar. The prices' date is the one in
