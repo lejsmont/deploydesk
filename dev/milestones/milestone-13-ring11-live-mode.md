@@ -1080,7 +1080,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - [x] committed — step 1 in `8996bc3`; the deploy's record, docs and history rows in
       `a72c104`, with CI run 50272403464 green
 
-- [ ] **T12 — The gateway deployed, and the first live runs**
+- [x] **T12 — The gateway deployed, and the first live runs**
   - Tool: you set up Firestore and the service identities, deploy, create codes and run · Claude
     Code writes the record and the `docs/running.md` steps.
   - Why: decisions 5 to 8, 16, 21 and 23. The checks so far ran against the store in memory and the
@@ -1129,8 +1129,9 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       the controls it counts, with the record's evidence, or keeps it listed with the reason
       (approved 2026-12-16, in T10).
   - Done when (each asserted):
-    - [ ] `dev/reviews/<date>-live-runs.md` committed: each run's question id or "own question",
-      answer review off or on, time, cost and allowance left, and no code
+    - [x] `dev/reviews/<date>-live-runs.md` committed: each run's question id or "own question",
+      answer review off or on, time, cost and allowance left, and no code —
+      `dev/reviews/2026-12-19-live-runs.md` in `42c0b48`, "The measured runs"
     - [x] the first run's log line on `deploydesk-live` holds the commit's prompt version and data
       version, in the record — `dev/reviews/2026-12-19-live-runs.md`, "The versions": run 1's
       line holds `9819793ff90f` and `5b017edb5c56`, those of `8996bc3`, which built the image
@@ -1144,9 +1145,9 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       record — "The budget alert": 80 PLN, the billing account's currency, about $19.30, warnings
       at 0.5, 0.9 and 1.0 (the Locked line's $20, in PLN, decided 2026-12-19). "The wait after idle
       time": 31.1 s and 28.6 s
-    - [ ] `STATUS_WAIT_MS` in `site/js/live.js` set from that wait, in a commit. It stays at 20
+    - [x] `STATUS_WAIT_MS` in `site/js/live.js` set from that wait, in a commit. It stays at 20
       seconds. The status route reaches only the gateway, which started cold in 4.4 s (decided
-      2026-12-19). Its comment now cites the record.
+      2026-12-19). Its comment cites the record — `42c0b48`
     - [x] the switch tested off and on, and the revoked code refused, in the record — "The switch,
       and a revoked code": `switched_off` 503, then `code_not_accepted` 403
     - [x] the block from wrong codes, and its lifting, on the deployed gateway, in the record —
@@ -1165,7 +1166,8 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - [x] each planned control in the threat model counted from the record, or still listed with
       its reason — `docs/threat-model.md`, "Checked on the deployment": all six planned controls,
       plus the ceiling under load, the switch, the bad setting and the two alerts
-    - [ ] committed
+    - [x] committed — step 1 in `1fd291a`; the record, the deploy steps, the threat model and
+      `STATUS_WAIT_MS` in `42c0b48`, with CI run 50521495121 green
 
 ### Opening
 
