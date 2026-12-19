@@ -763,10 +763,12 @@ its tests are in [`tests/gateway/`](../tests/gateway/). The Worker's script is
 page's live checks, in [`live.mjs`](../dev/demo-site/checks/live.mjs), against a gateway and a live
 service on one computer, with the stand-in answer model.
 
-Live mode isn't deployed yet. The home page shows its switch only on a host that
-[`live.json`](../site/data/live.json) lists, and today it lists only local addresses: the live
-check `No switch on a host that the data doesn't list`. So this section counts only the controls in
-the code, each with its test. The list "Planned for the deployment", below, names the rest.
+Live mode's two services run on Cloud Run. They were deployed and checked on 2026-12-18 and
+2026-12-19, as [the record of the first live runs](../dev/reviews/2026-12-19-live-runs.md) shows.
+The home page still shows its switch only on a host that [`live.json`](../site/data/live.json)
+lists, and today it lists only local addresses: the live check `No switch on a host that the data
+doesn't list`. This section counts the controls in the code, each with its test. The list "Checked
+on the deployment", below, counts the deployment's own controls, each with what the record shows.
 
 **What the gateway receives:**
 
@@ -875,8 +877,8 @@ on an address after wrong codes, with its test. Besides that:
 
 Nobody can expect to guess 128 random bits. The block limits the load that guesses cause.
 
-**How a flood is stopped.** Cloudflare's rate-limit rule is to stop a flood before the gateway, and
-it is planned for the deployment. In the code:
+**How a flood is stopped.** Cloudflare's rate-limit rule stops a flood before the gateway, as the
+list "Checked on the deployment" shows. In the code:
 
 - A request without the Worker's secret is refused before any read of Firestore. So a flood sent
   straight to the gateway's Cloud Run address reads nothing and starts no run:
@@ -916,17 +918,38 @@ that:
   to the millionth of a dollar:
   [`test_monthly_ceiling_controls_spending_to_the_millionth`](../tests/gateway/test_settings.py).
 
-**Planned for the deployment, and not counted here:**
+**Checked on the deployment,** in [the record](../dev/reviews/2026-12-19-live-runs.md):
 
-- Cloudflare's rate-limit rule for paths under `/live/`: 15 requests in 10 seconds from one address,
-  then a block of 10 seconds.
-- A private live service. Only the gateway's identity is given the right to call it. The project's
-  owners hold that right through their role, so DeployDesk's API key is what refuses them.
-- The Worker's secret and the API key, kept in Secret Manager.
-- One instance each of the gateway and the live service.
-- A budget alert on the Google Cloud project, which warns and stops nothing.
-- Checks of the deployed gateway. A request straight to its Cloud Run address, without the Worker's
-  secret, is refused, and Cloudflare refuses a flood.
+- **Cloudflare's rate-limit rule** for paths under `/live/`: 15 requests in 10 seconds from one
+  address, then a block of 10 seconds. A timed flood sent 30 status requests in 2.6 seconds. The
+  first 15 got 200, and the other 15 got 429. The gateway logged 15 of them, and the Worker's
+  metrics counted 15. So a refused request runs neither the Worker nor the gateway.
+- **A request straight to the gateway's Cloud Run address,** without the Worker's secret, gets 403
+  with `forbidden`: the live checks of `make demo-hosting-check OPEN=1`.
+- **A private live service.** Only the gateway's identity holds `roles/run.invoker` on
+  `deploydesk-live`. The project's owners hold that right through their role, so DeployDesk's API
+  key is what refuses them, with 401, as [the live service's deploy
+  record](../dev/reviews/2026-12-18-live-deploy.md) shows.
+- **Secrets in Secret Manager:** the Worker's secret, the key for hashing addresses, and the live
+  service's API key. Only the gateway's identity may read the first two. The API key may also be
+  read by the live service's identity. The Worker keeps the gateway's address and its secret as
+  its own secret settings.
+- **At most one instance** of the gateway and of the live service, and none kept running while
+  idle.
+- **The ceiling under load.** A revision's ceiling held 2 reservations, and 10 runs were sent at
+  once. 2 ran, 8 were refused with `monthly_limit_reached`, and the month's total stayed under the
+  ceiling.
+- **The switch, a revoked code and the block.** With live mode off, a run was refused with
+  `switched_off`. A revoked code was refused with `code_not_accepted`. Five failed attempts blocked
+  the address for an hour. A right code was then refused with `too_many_attempts`, until
+  `make live-unblock` lifted the block.
+- **A bad setting.** A revision with one limit blank didn't start, and its log named the setting.
+  The revision before it went on serving.
+- **The alert on the warning.** A log alert emails the operator when the gateway writes its
+  warning about wrong codes from many addresses. In the test, its email arrived in the minute the
+  alert opened.
+- **A budget alert** on the Google Cloud project: 80 PLN a month, about $20, in the billing
+  account's currency. It warns at 50%, 90% and 100%, and stops nothing.
 
 **What stays open:**
 
@@ -945,6 +968,8 @@ that:
 - A run can cost more than its reservation, and take the month's total past the ceiling
   ([`LLM10`](#llm102025-unbounded-consumption)).
 - The monthly ceiling counts model calls only. Cloud Run, Firestore and the logs cost money outside
+  it. The budget alert warns about them, and stops nothing.
+- An earlier, untimed flood of 30 status requests let 26 through, and the record doesn't explain
   it.
 - An instruction in a question may make the answer model say something odd. The visitor who asked
   could then show it as DeployDesk's answer.

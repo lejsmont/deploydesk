@@ -143,5 +143,15 @@ docs/threat-model.md	915	$8	Source: .env.example
 docs/threat-model.md	921	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
 docs/threat-model.md	922	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
 docs/threat-model.md	936	30 days	Decision: Cloud Logging's default retention, as for line 823
+docs/threat-model.md	924	2.6 seconds	Source: dev/reviews/2026-12-19-live-runs.md
+docs/threat-model.md	950	$20,	Source: dev/reviews/2026-12-19-live-runs.md
+docs/threat-model.md	951	50%	Source: dev/reviews/2026-12-19-live-runs.md
+docs/threat-model.md	951	90%	Source: dev/reviews/2026-12-19-live-runs.md
+docs/threat-model.md	951	100%	Source: dev/reviews/2026-12-19-live-runs.md
 docs/running.md	3380	900 seconds	Source: dev/live-mode/gateway-env.yaml
 docs/running.md	3380	3600 seconds	Source: dev/live-mode/gateway-env.yaml
+docs/running.md	5919	210s	Decision: the gateway's Cloud Run request timeout in its deploy command, GATEWAY_TIMEOUT_SECONDS=180 in dev/live-mode/gateway-env.yaml plus 30 seconds
+docs/running.md	5931	210s	Decision: explanation of the gateway's request timeout in its deploy command
+docs/running.md	5994	10 seconds	Source: dev/reviews/2026-12-19-live-runs.md
+docs/running.md	5995	10 seconds	Source: dev/reviews/2026-12-19-live-runs.md
+docs/running.md	6034	5 minutes	Source: dev/reviews/2026-12-19-live-runs.md

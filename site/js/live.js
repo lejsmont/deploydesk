@@ -46,10 +46,11 @@ import {copy} from "./templates.js";
 import {setText, textElement} from "./text.js";
 
 // How long the page waits for the gateway's reply to one request, in milliseconds.
-// why: 20 seconds for now. The deployed gateway keeps no instance running while idle, so its
-// first reply waits for an instance to start. The cold start measured on the deployed
-// gateway sets this later. A wait shorter than that start would show "switched off" for a
-// gateway that is only starting.
+// why: The deployed gateway keeps no instance running while idle, so its first reply waits for
+// an instance to start. On 2026-12-19, a cold gateway answered its status route in 4.4 seconds,
+// as dev/reviews/2026-12-19-live-runs.md records. 20 seconds leaves room for a slower start,
+// such as the first after a deploy. A wait shorter than a start would show "switched off" for a
+// gateway that is only starting. To change it, time a status request after 30 idle minutes.
 export const STATUS_WAIT_MS = 20_000;
 
 // The reasons of a `run_failed` line that the page has words for, under "The answer".

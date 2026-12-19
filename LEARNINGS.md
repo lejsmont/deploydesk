@@ -4759,3 +4759,30 @@ This fixes the fault the T2 entry above found in the service's log.
   4's step 3 now prints `Ready to build.` only in the clean copy, with the commit set.
 - **Read a job's last log line again after a minute.** The ingest prints its line just before the
   job ends. A read seconds later returned the line before it, not that one.
+
+## 2026-12-19 — T12: the gateway deployed, and the first live runs
+
+- **Nearly all of a cold run's wait is the live service's start.** After both services were idle,
+  the first event took 31.1 seconds. With the gateway already running, it still took 27.5. The
+  gateway alone started in 4.4. The live service's probe asks every 15 seconds, and `/health` loads
+  the search model on its first call. F5 measures the parts and shortens the wait.
+  [The record](dev/reviews/2026-12-19-live-runs.md) holds the timelines.
+- **`STATUS_WAIT_MS` stays at 20 seconds.** The page waits only for the gateway's status, and a
+  cold gateway answered in 4.4 seconds. The margin covers a slower start, such as the first after a
+  deploy.
+- **A budget's amount must be in the billing account's currency.** The milestone planned $20, but
+  the account bills in PLN, so the budget is 80 PLN. The deploy steps in `docs/running.md` read the
+  currency before they create the budget.
+- **Cloudflare's rule refuses a request before the Worker runs.** In a timed flood, 15 requests
+  passed and 15 got 429. The Worker's metrics counted only the 15 that passed. So refused requests
+  don't count against the Worker's daily limit, which T0 left open.
+- **A log alert can miss an entry logged just after its policy is saved.** The first warning, a
+  minute or two after saving, opened no alert. The second, after the warning's window, fired and
+  sent its email. A test of an alert waits a few minutes after saving it.
+- **For a revision that never started, read `ContainerHealthy`, not the first condition.**
+  `gcloud run revisions list` showed the blank-setting revision as ready. Its `Ready` condition
+  turned true only when Cloud Run retired it.
+- **Answer review made a run cost more than 3 times as much.** Measured on three questions, at the
+  prices of 2026-12-18: 3.15 to 3.35 times the run without it.
+- **An angle-bracket placeholder runs as a redirect in zsh.** `<ceiling>` made zsh look for a file,
+  and nothing ran. The run's steps now hold such values in shell variables.

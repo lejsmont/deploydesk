@@ -754,7 +754,9 @@ deploy it as two private services:
   keeps no ticket requests. Only live mode's gateway may call it, as
   [Manage live mode](#manage-live-mode) explains.
 
-Steps 4 to 7 deploy the live service. Skip them if you don't use live mode.
+Steps 4 to 7 deploy the live service. Skip them if you don't use live mode. To put live mode's
+gateway in front of it, follow [Deploy the gateway on Cloud Run](#deploy-the-gateway-on-cloud-run)
+after step 7.
 
 > This section assumes that the Google Cloud project already exists. Billing is on, the APIs are
 > enabled, and a Cloud SQL instance exists. So do the Artifact Registry repository
@@ -3402,7 +3404,8 @@ free plan, which includes Access, asks for a payment card when you switch it on.
   Custom Domain's `pattern` in `dev/demo-design/hosting/wrangler.json` first, and
   `GATEWAY_ALLOWED_ORIGIN` in `dev/live-mode/gateway-env.yaml` to match. Then use your
   domain wherever these steps say `deploydesk.dev`, and expect it on the plan's `Domain` line;
-- for `OPEN=1`, live mode's gateway deployed on Cloud Run, as `deploydesk-gateway`.
+- for `OPEN=1`, live mode's gateway deployed on Cloud Run, as `deploydesk-gateway`. See
+  [Deploy the gateway on Cloud Run](#deploy-the-gateway-on-cloud-run).
 
 You don't need Docker, a database or a model's API key.
 
@@ -5433,8 +5436,8 @@ live mode works this way.
 
 - Python 3.12 or newer, Make, and `gcloud`, Google Cloud's command-line tool.
 - The Google Cloud project that holds live mode's Firestore database. The commands use the project
-  `deploydesk` unless you set `PROJECT=<project id>`. The database is made when live mode is
-  deployed.
+  `deploydesk` unless you set `PROJECT=<project id>`.
+  [Deploy the gateway on Cloud Run](#deploy-the-gateway-on-cloud-run) makes the database.
 - For `make live-ask` only: a running gateway, and an access code.
 
 You need no model API key and no Docker.
@@ -5707,6 +5710,401 @@ The command reads these values:
 - A refused run prints `Refused: <reason>. Status: <HTTP status>.`
   [The gateway's section of ARCHITECTURE](ARCHITECTURE.md#live-modes-gateway) lists each reason.
 - The exit status is 0 only when the gateway's last line arrives.
+
+## Deploy the gateway on Cloud Run
+
+The gateway runs on Cloud Run as `deploydesk-gateway`, in front of the live service. Visitors reach
+it only through the site's Worker, which adds a secret that the gateway checks. The gateway keeps
+the access codes' hashes, the switch, the blocks and the month's spending in Firestore.
+
+**These commands cost money and create real cloud resources, so a person runs them, never a
+coding assistant.** The build bills once, and the gateway bills while it serves. Each run of
+`make live-ask` with `CONFIRM=1` is paid from an access code's allowance. Steps 1 and 2 are free.
+
+**You need:**
+
+- The live service deployed, and the gateway's identity made, by
+  [option 4's steps 1 to 7](#option-4--run-it-on-google-cloud-run).
+- A commit pushed to the `master` branch on GitHub. You deploy that commit, never the files on
+  your computer.
+- Docker Desktop, running, for the free check in step 2.
+- Node.js and npm, for the Wrangler version that the repository pins.
+- The site set up on Cloudflare, with its values in `.env`, as
+  [test option 14](#test-option-14--upload-the-demo-site-and-check-its-hosting) explains.
+- The permissions that option 4 lists, and the right to create Firestore databases and alerts.
+  The project's Owner role has these. The budget in step 9 also needs a role on the billing
+  account that may create budgets, such as Billing Account Administrator.
+
+**Run every step in one terminal.** Later steps use the shell variables that earlier steps set.
+
+**Step 1.** Make a clean copy of the pushed commit, outside your repository. `make demo-upload`
+refuses a checkout with any change, so the upload and the build both come from the copy. The copy
+links to your repository's `.env`, which Git ignores, so it stays clean. Run this from your own
+repository, at the commit you pushed:
+
+```bash
+# Remember your repository's folder
+ORIGINAL_REPO="$(git rev-parse --show-toplevel)"
+# Remember the commit to deploy
+COMMIT="$(git rev-parse HEAD)"
+# Read the commit at the tip of GitHub's master branch
+REMOTE_COMMIT="$(git ls-remote origin refs/heads/master | cut -f1)"
+# Print the commit only if GitHub holds the same one
+test "$COMMIT" = "$REMOTE_COMMIT" && printf 'Pushed commit: %s\n' "$COMMIT"
+# Make a new, empty folder for the copy
+DEPLOY_CHECKOUT="$(mktemp -d /tmp/deploydesk-deploy.XXXXXX)"
+# Copy the pushed repository into it
+git clone --no-checkout "$(git remote get-url origin)" "$DEPLOY_CHECKOUT"
+# Check out the commit to deploy
+git -C "$DEPLOY_CHECKOUT" checkout --detach "$COMMIT"
+# Move into the copy
+cd "$DEPLOY_CHECKOUT"
+# Link your repository's .env into the copy, for the upload and the hosting check
+ln -s "$ORIGINAL_REPO/.env" .env
+# Check that nothing in the copy differs from the commit
+test -z "$(git status --porcelain --untracked-files=all)" && echo "Checkout is clean."
+# Make a Python environment inside the copy
+python3 -m venv .venv
+# Install the project there, from uv.lock, with the gateway's libraries
+make install
+# Install the pinned Wrangler, for the upload and the Worker's settings
+npm ci --prefix dev/demo-design/hosting
+# Check that the live commands can sign in to Google Cloud as you; prints no token
+gcloud auth application-default print-access-token >/dev/null && echo "Application sign-in: ready."
+```
+
+**Success:** `Pushed commit:` and the commit, `Checkout is clean.`, the install's list, npm's
+summary, then `Application sign-in: ready.` If the last line is missing, run
+`gcloud auth application-default login`, then that line again.
+
+**Step 2.** Check the gateway's image on your computer. This builds it, and starts it with no
+settings:
+
+```bash
+# Build the gateway's image, and check that it stops at start when a setting is missing
+make gateway-image-check
+```
+
+**Success:** the build, then a line with `Missing or invalid gateway setting
+GATEWAY_MONTHLY_CEILING_USD`, and exit status 0.
+
+**Step 3.** The first time only: make the Firestore database, the gateway's two secrets, and its
+rights. Each secret is made at random, and nobody sees it:
+
+```bash
+# Switch on Firestore's API for the project
+gcloud services enable firestore.googleapis.com --project=deploydesk
+# Create the project's default Firestore database, in Warsaw
+gcloud firestore databases create \
+  --project=deploydesk \
+  --location=europe-central2 \
+  --type=firestore-native
+# Make a pipe fail when any command in it fails
+set -o pipefail
+# Make the Worker's secret at random, and store it without showing it
+python3 -c 'import secrets, sys; sys.stdout.write(secrets.token_hex(32))' | \
+  gcloud secrets create deploydesk-gateway-worker-secret \
+    --project=deploydesk \
+    --replication-policy=user-managed \
+    --locations=europe-central2 \
+    --data-file=-
+# Make the key for hashing visitors' addresses, and store it without showing it
+python3 -c 'import secrets, sys; sys.stdout.write(secrets.token_hex(32))' | \
+  gcloud secrets create deploydesk-gateway-address-hash-secret \
+    --project=deploydesk \
+    --replication-policy=user-managed \
+    --locations=europe-central2 \
+    --data-file=-
+# Let the gateway read and write Firestore
+gcloud projects add-iam-policy-binding deploydesk \
+  --member=serviceAccount:deploydesk-gateway@deploydesk.iam.gserviceaccount.com \
+  --role=roles/datastore.user \
+  --condition=None
+# Let the gateway read the Worker's secret
+gcloud secrets add-iam-policy-binding deploydesk-gateway-worker-secret \
+  --project=deploydesk \
+  --member=serviceAccount:deploydesk-gateway@deploydesk.iam.gserviceaccount.com \
+  --role=roles/secretmanager.secretAccessor \
+  --condition=None
+# Let the gateway read its key for hashing addresses
+gcloud secrets add-iam-policy-binding deploydesk-gateway-address-hash-secret \
+  --project=deploydesk \
+  --member=serviceAccount:deploydesk-gateway@deploydesk.iam.gserviceaccount.com \
+  --role=roles/secretmanager.secretAccessor \
+  --condition=None
+# Let the gateway read the live service's API key
+gcloud secrets add-iam-policy-binding deploydesk-live-api-key \
+  --project=deploydesk \
+  --member=serviceAccount:deploydesk-gateway@deploydesk.iam.gserviceaccount.com \
+  --role=roles/secretmanager.secretAccessor \
+  --condition=None
+# Check that the live commands reach Firestore
+GATEWAY_MONTHLY_CEILING_USD=8.00 make live-spend
+# Check that the switch starts off; changes nothing
+make live-switch STATE=on
+```
+
+**Success:**
+
+- the database, with `locationId: europe-central2` and `type: FIRESTORE_NATIVE`;
+- `Created version [1] of the secret`, twice;
+- four `Updated IAM policy` lines;
+- `Month (UTC):` with this month, and `Codes: 0.`;
+- `Live mode: off. Would switch it on.`, then `Nothing changed.`
+
+**Step 4.** Build the gateway's image once, in Cloud Build. `dev/live-mode/gateway-cloudbuild.yaml`
+builds `gateway.Dockerfile`, which `--tag` alone can't. Check the folder first:
+
+```bash
+# Stop here unless the commit is set and this is the clean copy
+test -n "$COMMIT" && test "$PWD" = "$DEPLOY_CHECKOUT" && echo "Ready to build." || echo "STOP: not ready."
+```
+
+If it prints `Ready to build.`, build. **This costs money:**
+
+```bash
+# Name the gateway's image, tagged with the commit
+GATEWAY_TAG="europe-central2-docker.pkg.dev/deploydesk/cloud-run-source-deploy/deploydesk-gateway:$COMMIT"
+# Upload the copy, and build and store the gateway's image in Google Cloud
+gcloud builds submit . \
+  --project=deploydesk \
+  --region=europe-central2 \
+  --config=dev/live-mode/gateway-cloudbuild.yaml \
+  --substitutions=_IMAGE="$GATEWAY_TAG"
+# Look up the image's digest, which names this exact build
+GATEWAY_IMAGE="$(gcloud artifacts docker images describe "$GATEWAY_TAG" \
+  --project=deploydesk \
+  --format='value(image_summary.fully_qualified_digest)')"
+# Print the image that the deploy below uses
+printf 'Gateway image: %s\n' "$GATEWAY_IMAGE"
+```
+
+**Success:** a build whose last row says `SUCCESS`, then `Gateway image:`, the image's name,
+`@sha256:` and its digest.
+
+**Step 5.** Deploy the gateway, with live mode still off. Its settings come from
+`dev/live-mode/gateway-env.yaml`, plus the live service's address. That address holds the project's
+number, so it goes in a file outside the copy:
+
+```bash
+# Make a folder outside the copy for the gateway's full settings
+GATEWAY_SETTINGS_DIR="$(mktemp -d /tmp/deploydesk-gateway.XXXXXX)"
+# Name the settings file there
+GATEWAY_ENV="$GATEWAY_SETTINGS_DIR/gateway-env.yaml"
+# Read the live service's address
+LIVE_SERVICE_URL="$(gcloud run services describe deploydesk-live \
+  --project=deploydesk --region=europe-central2 --format='value(status.url)')"
+# Copy the committed settings
+cp dev/live-mode/gateway-env.yaml "$GATEWAY_ENV"
+# Add the live service's address
+printf 'GATEWAY_LIVE_SERVICE_URL: "%s"\n' "$LIVE_SERVICE_URL" >> "$GATEWAY_ENV"
+# Stop here unless the image is set and this is the clean copy
+[[ "$GATEWAY_IMAGE" == *@sha256:* && "$PWD" == "$DEPLOY_CHECKOUT" ]] && echo "Ready to deploy." || echo "STOP: not ready."
+```
+
+If it prints `Ready to deploy.`, deploy. **This costs money** while the gateway serves:
+
+```bash
+# Deploy the gateway: public, so the Worker can reach it, and refusing every request without the secret
+gcloud run deploy deploydesk-gateway \
+  --project=deploydesk \
+  --region=europe-central2 \
+  --image="$GATEWAY_IMAGE" \
+  --service-account=deploydesk-gateway@deploydesk.iam.gserviceaccount.com \
+  --min=0 \
+  --min-instances=0 \
+  --max-instances=1 \
+  --cpu=1 \
+  --memory=512Mi \
+  --timeout=210s \
+  --env-vars-file="$GATEWAY_ENV" \
+  --set-secrets=GATEWAY_WORKER_SECRET=deploydesk-gateway-worker-secret:latest,GATEWAY_ADDRESS_HASH_SECRET=deploydesk-gateway-address-hash-secret:latest,GATEWAY_LIVE_SERVICE_API_KEY=deploydesk-live-api-key:latest \
+  --allow-unauthenticated
+```
+
+What the flags do:
+
+- `--min=0` / `--min-instances=0`: keeps no copy running while the gateway is idle. The first
+  request after a quiet spell waits for a copy to start.
+- `--max-instances=1`: the gateway counts each access code's runs in its memory, so a second copy
+  would count them apart.
+- `--timeout=210s`: `GATEWAY_TIMEOUT_SECONDS` is `180`. So the gateway, not Cloud Run, ends a long
+  run, and settles its cost.
+- `--set-secrets`: the Worker's secret, the key for hashing addresses, and the live service's API
+  key.
+- `--allow-unauthenticated`: the Worker calls the gateway without a Google identity. The gateway
+  itself refuses every request without the Worker's secret.
+- No startup probe: Cloud Run waits for the port, which the gateway opens only after it has read
+  its settings. A revision with a missing or invalid setting never starts, and the revision before
+  keeps the traffic.
+
+Then check it:
+
+```bash
+# Read the gateway's address
+GATEWAY_SERVICE_URL="$(gcloud run services describe deploydesk-gateway \
+  --project=deploydesk --region=europe-central2 --format='value(status.url)')"
+# Ask the gateway straight, without the Worker's secret: expect 403 and the reason forbidden
+curl -q --silent --write-out ' %{http_code}\n' "$GATEWAY_SERVICE_URL/live/status"
+# Check that the settings on Cloud Run match the file; prints names only
+gcloud run services describe deploydesk-gateway --project=deploydesk --region=europe-central2 --format=json | \
+  .venv/bin/python -c 'import json, sys, yaml; env = {e["name"]: e["value"] for e in json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0]["env"] if "value" in e}; want = yaml.safe_load(open(sys.argv[1])); print("Settings match the file." if env == want else "Settings differ: " + ", ".join(sorted(k for k in env.keys() | want.keys() if env.get(k) != want.get(k))))' "$GATEWAY_ENV"
+# Print the gateway's address, to copy into .env
+echo "$GATEWAY_SERVICE_URL"
+```
+
+**Success:** `Service [deploydesk-gateway] revision [deploydesk-gateway-…] has been deployed and is
+serving 100 percent of traffic.`, then `{"reason":"forbidden"} 403` and
+`Settings match the file.` Add the address it prints to your repository's `.env`, as
+`DEMO_GATEWAY_URL`, with nothing after `.run.app`.
+
+**Step 6.** Upload the site with the Worker's script, then give the Worker its two settings. The
+upload takes the committed `site/` and `worker.mjs` from the copy. Until the Worker has its
+settings, every `/live/` request gets 503 with `gateway_not_set_up`. The pages still load.
+
+```bash
+# Show what would be uploaded; changes nothing
+make demo-upload
+# Upload the site and the Worker's script to Cloudflare
+make demo-upload CONFIRM=1
+# Give the Worker the gateway's address, with no line break
+printf '%s' "$GATEWAY_SERVICE_URL" | \
+  dev/demo-design/hosting/node_modules/.bin/wrangler secret put GATEWAY_URL \
+    --config dev/demo-design/hosting/wrangler.json --env-file "$DEPLOY_CHECKOUT/.env"
+# Give the Worker the same secret as the gateway, straight from Secret Manager
+gcloud secrets versions access latest --secret=deploydesk-gateway-worker-secret --project=deploydesk | \
+  dev/demo-design/hosting/node_modules/.bin/wrangler secret put GATEWAY_WORKER_SECRET \
+    --config dev/demo-design/hosting/wrangler.json --env-file "$DEPLOY_CHECKOUT/.env"
+# Ask through the domain: expect {"live":false} 200
+curl -q --silent --write-out ' %{http_code}\n' https://deploydesk.dev/live/status
+```
+
+**Success:** the dry run's `Commit:` line names the commit you deploy. Then `Deploy: passed.`,
+`Success! Uploaded secret GATEWAY_URL`, the same for `GATEWAY_WORKER_SECRET`, and
+`{"live":false} 200`. If Wrangler asks you to log in, stop: it hasn't read the Cloudflare token
+from `.env`.
+
+**Step 7.** Add Cloudflare's rate-limit rule for `/live/`. It refuses a flood before it reaches
+the Worker or the gateway, so refused requests cost nothing. In Cloudflare's dashboard, open the
+domain, then **Security › WAF › Rate limiting rules**, and create a rule:
+
+1. Name: `Live mode`.
+2. If incoming requests match: field **URI Path**, operator **starts with**, value `/live/`.
+3. With the same characteristics: **IP**, which the free plan fixes.
+4. When rate exceeds: **15** requests per **10 seconds**.
+5. Then take action: **Block**, for **10 seconds**.
+6. Deploy it.
+
+**Step 8.** Check the open site with live mode off, then switch live mode on and check again:
+
+```bash
+# Check the open site, the Worker and the gateway, with live mode off
+make demo-hosting-check OPEN=1
+# Turn live mode on
+make live-switch STATE=on CONFIRM=1
+# Wait for the gateway to read the change
+sleep 6
+# Check again, with live mode on
+make demo-hosting-check OPEN=1
+```
+
+**Success:** each check ends with `Checks failed: 0.` The second prints `Live mode: on.`, and
+`Failed attempts this check added for your address: 2.` An address is blocked after
+`GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS` failed attempts within
+`GATEWAY_FAILED_ATTEMPT_WINDOW_SECONDS`. With the suggested settings, a third check with live mode
+on within a quarter of an hour blocks yours.
+[Test option 14](#test-option-14--upload-the-demo-site-and-check-its-hosting) lists what the
+check asks.
+
+**Step 9.** Add the two alerts. Neither stops anything.
+
+**The alert on the gateway's warning.** The gateway logs a warning when wrong access codes come
+from many addresses. `gcloud`'s alert commands need its alpha or beta component, so use the
+console:
+
+1. Open **Logging › Logs Explorer** in the project. Enter this query and run it:
+
+   ```text
+   resource.type="cloud_run_revision"
+   resource.labels.service_name="deploydesk-gateway"
+   jsonPayload.event="gateway_failed_attempts_warning"
+   ```
+
+2. Choose **Actions › Create log alert**. Name it `DeployDesk gateway: wrong codes from many
+   addresses`, and keep the query. Set the time between notifications to 5 minutes.
+3. Add an **Email** notification channel with your own address, choose it, and save the policy.
+   In the documentation box, say what to do: run `make live-blocks`, and switch live mode off if
+   the warnings go on.
+
+A warning logged in the first minutes after you save the policy may open no alert.
+
+**The budget alert.** It counts everything the project spends, beyond the model calls that the
+gateway's ceiling counts. A budget's amount must be in the billing account's currency, so read
+that first:
+
+```bash
+# Read the project's billing account; don't share it
+BILLING_ACCOUNT="$(gcloud billing projects describe deploydesk --format='value(billingAccountName)')"
+# Keep only its id
+BILLING_ACCOUNT="${BILLING_ACCOUNT#billingAccounts/}"
+# Print the account's currency, such as USD
+gcloud billing accounts describe "$BILLING_ACCOUNT" --format='value(currencyCode)'
+```
+
+Then create the budget. Put the amount and that currency in place of `<amount>`, such as `20USD`:
+
+```bash
+# Switch on the API for budgets
+gcloud services enable billingbudgets.googleapis.com --project=deploydesk
+# Create the budget for this project only, with warnings at half, nine tenths and all of it
+gcloud billing budgets create \
+  --billing-account="$BILLING_ACCOUNT" \
+  --billing-project=deploydesk \
+  --display-name="DeployDesk monthly" \
+  --budget-amount=<amount> \
+  --calendar-period=month \
+  --filter-projects=projects/deploydesk \
+  --threshold-rule=percent=0.5 \
+  --threshold-rule=percent=0.9 \
+  --threshold-rule=percent=1.0
+```
+
+**Success:** `Created`, then the budget's id in brackets.
+
+**Step 10.** Check one run from end to end. This costs one run. Make an access code as
+[Create an access code](#create-an-access-code) shows, and keep it to yourself. Then ask a
+question as [Ask one question through the gateway](#ask-one-question-through-the-gateway) shows,
+and type the code when asked. A wrong code adds a failed attempt for your address, so paste it
+rather than type it.
+
+```bash
+# Ask one question through the deployed gateway, and type the code when asked; this costs money
+make live-ask QUESTION=<question id> REVIEW=off LIVE_URL=https://deploydesk.dev/live/ CONFIRM=1
+# Read the live service's newest answered request: time, prompt version, data version, decision
+gcloud logging read \
+  'resource.type="cloud_run_revision" AND resource.labels.service_name="deploydesk-live" AND jsonPayload.event="request_completed"' \
+  --project=deploydesk --freshness=1h --limit=1 \
+  --format='value(timestamp,jsonPayload.prompt_version,jsonPayload.data_version,jsonPayload.final_decision)'
+```
+
+**Success:** the run's `Cost:` line and its two times. The log line holds the prompt version and
+data version of the commit that built the live service. The first run after a quiet spell waits
+for both services to start, so its first event may take half a minute.
+
+**Step 11.** Clean up:
+
+```bash
+# Go back to your repository
+cd "$ORIGINAL_REPO"
+# Remove the clean copy, and the gateway's settings file with the live service's address
+rm -rf "${DEPLOY_CHECKOUT:?}" "${GATEWAY_SETTINGS_DIR:?}"
+```
+
+Live mode stays on. The home page shows its switch only on the hosts that `site/data/live.json`
+lists. To turn live mode off, see [Switch live mode on or off](#switch-live-mode-on-or-off).
+
+**To change a setting later,** change `dev/live-mode/gateway-env.yaml`, commit and push it. Then run
+steps 1, 4, 5 and 11 again. Step 5's check must print `Settings match the file.`
 
 ## Run live mode on your computer
 

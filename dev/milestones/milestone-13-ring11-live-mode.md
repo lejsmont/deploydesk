@@ -1131,26 +1131,40 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
   - Done when (each asserted):
     - [ ] `dev/reviews/<date>-live-runs.md` committed: each run's question id or "own question",
       answer review off or on, time, cost and allowance left, and no code
-    - [ ] the first run's log line on `deploydesk-live` holds the commit's prompt version and data
-      version, in the record
-    - [ ] through both services, a run's first event reached `make live-ask` before the run ended,
-      with the times in the record
-    - [ ] the burst on the deployed gateway: at most 2 runs, the rest refused with
+    - [x] the first run's log line on `deploydesk-live` holds the commit's prompt version and data
+      version, in the record — `dev/reviews/2026-12-19-live-runs.md`, "The versions": run 1's
+      line holds `9819793ff90f` and `5b017edb5c56`, those of `8996bc3`, which built the image
+    - [x] through both services, a run's first event reached `make live-ask` before the run ended,
+      with the times in the record — "The measured runs": six runs, each with its first event
+      before the stream's end, such as 0.4 s and 2.7 s
+    - [x] the burst on the deployed gateway: at most 2 runs, the rest refused with
       `monthly_limit_reached`, and the month's total within the ceiling, with the commands and
-      their output in the record
-    - [ ] the budget alert created, and the first event's wait after both services were idle, in the
-      record
-    - [ ] `STATUS_WAIT_MS` in `site/js/live.js` set from that wait, in a commit
-    - [ ] the switch tested off and on, and the revoked code refused, in the record
-    - [ ] the block from wrong codes, and its lifting, on the deployed gateway, in the record
-    - [ ] Cloudflare refused a fast burst before the gateway, and a request straight to the Cloud
-      Run address was refused, in the record
-    - [ ] the alert on the warning sent its email, in the record
-    - [ ] the revision with a blank limit refused to start, and the one before it kept serving, in
-      the record
-    - [ ] the live hosting check exits 0, with its output in the record
-    - [ ] each planned control in the threat model counted from the record, or still listed with
-      its reason
+      their output in the record — "The burst": 2 ran, 8 refused, $0.147064 of $0.374188
+    - [x] the budget alert created, and the first event's wait after both services were idle, in the
+      record — "The budget alert": 80 PLN, the billing account's currency, about $19.30, warnings
+      at 0.5, 0.9 and 1.0 (the Locked line's $20, in PLN, decided 2026-12-19). "The wait after idle
+      time": 31.1 s and 28.6 s
+    - [ ] `STATUS_WAIT_MS` in `site/js/live.js` set from that wait, in a commit. It stays at 20
+      seconds. The status route reaches only the gateway, which started cold in 4.4 s (decided
+      2026-12-19). Its comment now cites the record.
+    - [x] the switch tested off and on, and the revoked code refused, in the record — "The switch,
+      and a revoked code": `switched_off` 503, then `code_not_accepted` 403
+    - [x] the block from wrong codes, and its lifting, on the deployed gateway, in the record —
+      "Guessing, the block and its lifting": 4 × 403, 4 × 429, the right code 429, then
+      `Blocks lifted: 1.` and a paid run
+    - [x] Cloudflare refused a fast burst before the gateway, and a request straight to the Cloud
+      Run address was refused, in the record — "The flood": 15 × 200, 15 × 429, 15 log lines;
+      "The live hosting check": `<gateway>/live/status` 403 `forbidden`
+    - [x] the alert on the warning sent its email, in the record — "The alert on the warning": the
+      email at 14:44 UTC on 2026-12-19, for revision `00007-nck`
+    - [x] the revision with a blank limit refused to start, and the one before it kept serving, in
+      the record — "A revision with a blank setting": `00004-cfn` failed with
+      `GATEWAY_RUNS_PER_CODE` in its log, `00003-bjm` kept serving, `{"live":true} 200`
+    - [x] the live hosting check exits 0, with its output in the record — "The live hosting check":
+      `Checks failed: 0.`
+    - [x] each planned control in the threat model counted from the record, or still listed with
+      its reason — `docs/threat-model.md`, "Checked on the deployment": all six planned controls,
+      plus the ceiling under load, the switch, the bad setting and the two alerts
     - [ ] committed
 
 ### Opening
@@ -1345,6 +1359,49 @@ builds, Claude Code reviews and writes the docs, and you commit.
       back-link visits passed (the delayed one in 3.5 s), `Runs that the stack's gateway started:
       19`, statement coverage 99.15% and 95/95 diagrams
     - [x] committed — `4c782ec`
+
+- [ ] **F4 — Wrangler's pin moves past the `ws` advisory**
+  - Why: found in T12's run on 2026-12-18.
+    - In the clean copy of `1fd291a`, `npm ci --prefix dev/demo-design/hosting` reported 3
+      high-severity findings. All three are one advisory,
+      [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+    - The advisory: in `ws` from 8.0.0 and before 8.23.0, a peer that keeps sending pings can use
+      up the memory. Wrangler 4.153.0 pulls `ws` in through miniflare.
+    - `npm audit` names Wrangler 4.176.0 as the fix, without a major version change.
+    - Nothing from `ws` is uploaded with the Worker. Wrangler's local server, which
+      `make live-serve` and the browser checks start, listens only on `127.0.0.1`.
+  - Decided on 2026-12-18: a fix of its own, after T12's runs. So one Wrangler version uploads the
+    site and sets the Worker's settings throughout T12. ADR-0052 and `dev/live-mode/inventory.md`
+    record 4.153.0 as it was then, and keep it.
+  - Done when (each asserted):
+    - [ ] `dev/demo-design/hosting/package.json` and its lock file pin a Wrangler version without
+      the advisory, and `tests/test_demo_upload.py` expects that version
+    - [ ] `npm audit --prefix dev/demo-design/hosting` reports no vulnerability, with its output in
+      the fix's review
+    - [ ] `make check` green, whose browser checks start the local stack under the new Wrangler
+    - [ ] committed
+
+- [ ] **F5 — A cold live run waits less for the live service to start**
+  - Why: found in T12's run on 2026-12-19.
+    - Run 1 came after a night's idle time, so both services started for it. Its first event took
+      31.1 seconds, and about 26 of them went to starting `deploydesk-live`.
+    - The live service's log: the container started at 11:56:49.3 UTC, and uvicorn was up at
+      11:56:54.6. The startup check on `/health` passed at 11:57:09.7, and the stream started at
+      11:57:15.0.
+    - T11's startup check asks `/health` every 15 seconds, and it passed on its second attempt.
+      `/health` also loads the search model on its first call (`check_store_health` in
+      `src/deploydesk/app.py`).
+    - The log can't split those 15.2 seconds between the two causes. Nor does it explain the 5.2
+      seconds between the check passing and the stream starting.
+  - Decided on 2026-12-19: a fix of its own, after T12. T12's record gives the wait as measured.
+  - Done when (each asserted):
+    - [ ] before any change, the image's cold start measured on your computer splits the wait into
+      its causes, with the numbers in the fix's review
+    - [ ] a cold run through both services after the fix, with its times beside run 1's 31.1 seconds,
+      in the fix's review
+    - [ ] `docs/running.md`'s deploy steps for `deploydesk-live` match the deployed startup check
+    - [ ] `make check` green
+    - [ ] committed
 
 ---
 
