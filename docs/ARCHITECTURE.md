@@ -1040,11 +1040,8 @@ Like the parity check, it runs in two places:
   recorded questions' answer keys, and a manifest that lists every recording's id. It also writes
   the default limits for one question, from the constants in `config.py` and `answer.py`, to
   `limits.json`. For live mode, `live.json` holds the hosts on which the home page shows the
-  switch, a list in `demo_data.py`, and the predefined questions with their text. `live-runs.json`
-  holds the live runs measured on the deployed services, from `dev/live-mode/measured-runs.json`,
-  with the monthly ceiling from `dev/live-mode/gateway-env.yaml`. It stops unless every recording
-  has today's data version and names only chunks that exist. A test compares the files with a
-  fresh export.
+  switch, a list in `demo_data.py`, and the predefined questions with their text. It stops unless every recording has today's data version and names only chunks
+  that exist. A test compares the files with a fresh export.
 
 ```mermaid
 ---

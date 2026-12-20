@@ -4046,19 +4046,12 @@ don't need an API key, Docker or a search index. Nothing here calls a model.
    - `live.json`: for live mode, the hosts on which the home page shows the switch between
      recorded and live mode, and the predefined questions. They are the ids in
      `dev/live-mode/predefined-questions.json`, in that order, each with its text from the frozen
-     53 eval questions;
-   - `live-runs.json`: the live runs measured on the deployed services, from
-     `dev/live-mode/measured-runs.json`, in that order. Each has its question, whether answer
-     review was on, its cost, the gateway's reservation for it, its models and their prices. The
-     file also holds the access code's allowance for those runs, and the monthly ceiling from
-     `dev/live-mode/gateway-env.yaml`.
+     53 eval questions.
 
    It stops, and writes nothing, unless every recording has today's data version and names only
    chunks that exist. It also stops when a predefined question isn't in the question set, is
-   listed twice, or already has a recording. It stops, too, when a measured run names a question
-   that isn't in the question set, or has a field missing or unknown. Read the reason printed
-   before Make's `Error 2`. If a recording has another data version, record its question again,
-   as in test option 17.
+   listed twice, or already has a recording. Read the reason printed before Make's `Error 2`. If a recording has
+   another data version, record its question again, as in test option 17.
 
 3. Check the files. `make check` compares them with a fresh export, byte for byte, and fails on any
    file that differs, is missing or is extra.

@@ -437,7 +437,8 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
   your approval of the words;
 - instances: no service keeps one running while idle. A budget alert on the project, at $20 a
   month, warns at 50%, 90% and 100% (T12). The ceiling counts model calls only;
-- "Limits and cost" shows what a live run may cost, once T12 has measured one (T10).
+- "Limits and cost" shows what a live run may cost, once T12 has measured one (T10). You dropped
+  this on 2026-12-20.
 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:** the numbers below are
 the settings' suggested values in `.env.example` (decision 24). These are the suggestions made
@@ -491,10 +492,9 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
 > first.** **T1 runs through the ring, and is done before T14.** **T2 before T3 and T4.** **T5
 > after T2.** **T5a and T6 after T5.** **T7 after T5a.** **T8 after T7, and T9 after T8.** **T10
 > after T9.** **T11 after T3 and T4.** **T12 after T5a, T6 and T11.** **T13 after T10 and T12.**
-> **T14 after T1, T12 and T13.** **T15 after T14, and before T16. T16 last.** **T10's change to
-> "Limits and cost" waits for T12's measured runs.** A task that adds a command adds its
-> `docs/running.md` entry and its `.env.example` lines in the same change, as `AGENTS.md`
-> requires.
+> **T14 after T1, T12 and T13.** **T15 after T14, and before T16. T16 last.** A task that adds a
+> command adds its `docs/running.md` entry and its `.env.example` lines in the same change, as
+> `AGENTS.md` requires.
 
 ---
 
@@ -1004,8 +1004,8 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       keeps, what it logs, what a visitor's question reaches, how a code is guarded, how guessing
       a code is slowed and a flood stopped at Cloudflare, how spending is limited, and what stays
       open. The section on the demo site changes where live mode made a sentence untrue.
-    - "Limits and cost" says what one live run may cost, from T12's measured runs, and how the
-      reservation keeps the ceiling (agreed at kickoff, 2026-12-13).
+    - "Limits and cost" says nothing of what live mode costs: the site's pages don't record it
+      (your decision on 2026-12-20, in place of the kickoff's of 2026-12-13).
     - "How DeployDesk is built" shows what the kickoff agreed of the gateway and the live service.
     - The brief's live-mode row and the threat model's sentences match what was built, with your
       approval and its date.
@@ -1035,20 +1035,17 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       statement coverage at 99.14%, 94/94 diagrams, and the browser checks in 502.4 s, with `How
       DeployDesk is built — The two pictures as they change form: passed.`
     - [x] committed — `a92125e`
-  - "Limits and cost", after T12 (added 2026-12-19). Codex writes the measured runs into
-    `site/data/` first, and Claude Code reviews that change. Then Fable builds the page's part as
-    T10's Tool line says. The page lists each measured run, and leaves T12's burst out (your
-    choices, 2026-12-19).
-    - [x] T12's measured runs in `site/data/live-runs.json`, from
-      `dev/live-mode/measured-runs.json`, with their tests, and `docs/running.md` updated — in
-      `0a09287`, with CI run 50597644336 green
-    - [ ] the page's part shows each measured run, and how the reservation keeps the ceiling, from
-      that file, with its browser check
-    - [x] the brief's row for the page, with your approval and its date — approved on 2026-12-20,
-      `dev/demo-design/brief.md:171`
-    - [ ] the part's words checked against the code, and each statement checked
-    - [ ] you accept the part by eye
-    - [ ] `make check` green
+  - "Limits and cost", after T12 (added 2026-12-19, dropped 2026-12-20). Fable built a part
+    listing T12's measured runs, and Codex checked its statements. You then dropped it: the
+    site's pages don't record what live mode costs. The part was never committed; the measured
+    runs stay in `dev/reviews/2026-12-19-live-runs.md`.
+    - [x] `0a09287` undone: `site/data/live-runs.json`, `dev/live-mode/measured-runs.json`, the
+      code that writes them, their tests, and the docs that name them — both files deleted, and
+      the other five files match `0a09287^` byte for byte
+    - [x] the brief's row for the page, and its status, as before `33dadda` — approved on
+      2026-12-20; `dev/demo-design/brief.md` matches `33dadda^` byte for byte
+    - [x] `make check` green — exit 0 on 2026-12-20 in 799 s, run on `33dadda` plus this change's
+      files only: statement coverage at 99.15%, 95/95 diagrams, and the browser checks in 522.7 s
     - [ ] committed
 
 ### Deploying
