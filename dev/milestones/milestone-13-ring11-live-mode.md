@@ -995,7 +995,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       `build/t9/review/`
     - [x] committed — `b248acf`
 
-- [ ] **T10 — The pages and documents that live mode changes**
+- [x] **T10 — The pages and documents that live mode changes**
   - Tool: Claude Code writes; Fable changes a picture; Codex checks each statement · you
     proofread and accept.
   - Why: decision 19, and the pages that describe the site as it was.
@@ -1046,7 +1046,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       2026-12-20; `dev/demo-design/brief.md` matches `33dadda^` byte for byte
     - [x] `make check` green — exit 0 on 2026-12-20 in 799 s, run on `33dadda` plus this change's
       files only: statement coverage at 99.15%, 95/95 diagrams, and the browser checks in 522.7 s
-    - [ ] committed
+    - [x] committed — `d883a25`, with CI run 50643673647 green
 
 ### Deploying
 
