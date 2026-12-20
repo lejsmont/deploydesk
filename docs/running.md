@@ -1578,7 +1578,7 @@ question set, and new questions that have no answer key.
 Every change must pass this check. CI, the check that GitHub runs on every push and pull request,
 runs the same `make check`.
 
-**You need:** Python 3.12 or newer, `pip`, Make, Node.js 22.12 or newer, npm, and internet access
+**You need:** Python 3.12 or newer, `pip`, Make, Node.js 22.19 or newer, npm, and internet access
 for the installs. You don't need an API key, Docker or a database: the tests use stand-ins for all
 of them.
 
@@ -1600,8 +1600,8 @@ that the lock doesn't name for this install, apart from pip. After `uv.lock` cha
 
 **Step 2.** Install the diagram checker, the Chrome browser that it and the browser tests use, and
 Wrangler, which runs the site's Worker on your computer.
-First run `node --version`. It should print `v22.12` or newer; CI uses version 22. If Node.js is
-missing or older, install a newer one; npm comes with it. Then run:
+First run `node --version`. It should print `v22.19` or newer, which Wrangler needs; CI uses
+version 22. If Node.js is missing or older, install a newer one; npm comes with it. Then run:
 
 ```bash
 # Install the diagram checker's libraries, and the Chrome browser that it uses
@@ -1793,7 +1793,7 @@ make PYTHON=/path/to/venv/bin/python install
 Run this before each milestone's close tag, and before anyone makes the repository public. It
 adds an advisory review scan to the standard check.
 
-**You need:** Python 3.12 or newer, `pip`, Make, Node.js 22.12 or newer, and npm. You don't need an
+**You need:** Python 3.12 or newer, `pip`, Make, Node.js 22.19 or newer, and npm. You don't need an
 API key, Docker or a database.
 
 **Step 1.** Install the project and the review tools, then the diagram checker and its browser:
@@ -3394,7 +3394,7 @@ free plan, which includes Access, asks for a payment card when you switch it on.
 **You need:**
 
 - Python 3.12 or newer, `pip`, and Make;
-- Node.js 22 or newer, for Wrangler, Cloudflare's command-line tool;
+- Node.js 22.19 or newer, for Wrangler, Cloudflare's command-line tool;
 - curl;
 - a Cloudflare account on the free plan, with Zero Trust's free plan switched on. The Cloudflare
   Access box on the Workers & Pages page asks you to set up Zero Trust first. Choose the free
@@ -6125,7 +6125,7 @@ Its answers come from stand-ins, not from the real models:
 - The search uses the hash search model, so it can find other chunks than a real run would.
 - Every run's measured cost is zero.
 
-**You need:** Python 3.12 or newer, Make, Node.js 22.12 or newer, and npm.
+**You need:** Python 3.12 or newer, Make, Node.js 22.19 or newer, and npm.
 
 1. Install the project, and Wrangler, Cloudflare's tool that runs the site's Worker on your
    computer:

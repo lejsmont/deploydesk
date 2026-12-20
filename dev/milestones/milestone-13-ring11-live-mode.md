@@ -1295,7 +1295,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
 A fix is a code change that a task's review found outside that task. It runs like a task: Codex
 builds, Claude Code reviews and writes the docs, and you commit.
 
-- [ ] **F1 — The service's log shows each failed request, with its fields**
+- [x] **F1 — The service's log shows each failed request, with its fields**
   - Why: found in T2's review on 2026-12-14.
     - `app.py` sets up logging with `format="%(message)s"`, and turns on INFO only for
       `deploydesk.obs`. So the fields passed with `extra=` never print.
@@ -1388,11 +1388,17 @@ builds, Claude Code reviews and writes the docs, and you commit.
     site and sets the Worker's settings throughout T12. ADR-0052 and `dev/live-mode/inventory.md`
     record 4.153.0 as it was then, and keep it.
   - Done when (each asserted):
-    - [ ] `dev/demo-design/hosting/package.json` and its lock file pin a Wrangler version without
-      the advisory, and `tests/test_demo_upload.py` expects that version
-    - [ ] `npm audit --prefix dev/demo-design/hosting` reports no vulnerability, with its output in
-      the fix's review
-    - [ ] `make check` green, whose browser checks start the local stack under the new Wrangler
+    - [x] `dev/demo-design/hosting/package.json` and its lock file pin a Wrangler version without
+      the advisory, and `tests/test_demo_upload.py` expects that version — Wrangler 4.176.0, which
+      resolves `ws` to 8.23.1, its only copy; `test_wrangler_config_and_lock_use_one_exact_version`
+    - [x] `npm audit --prefix dev/demo-design/hosting` reports no vulnerability, with its output in
+      the fix's review — `found 0 vulnerabilities`, exit 0, on 2026-12-20
+    - [x] `make check` green, whose browser checks start the local stack under the new Wrangler —
+      exit 0 on 2026-12-20 in 816 s, run on `1bd60e6` plus F4's files only: statement coverage at
+      99.15%, 95/95 diagrams, and the browser checks in 521.3 s, with `Live — Runs that the
+      stack's gateway started: 19, the number that live.mjs counts.`
+  - Wrangler 4.176.0 needs Node.js 22.19 or newer. `docs/running.md` says so in the four options
+    that install Wrangler: test options 1, 1c and 14, and "Run live mode on your computer".
     - [ ] committed
 
 - [ ] **F5 — A cold live run waits less for the live service to start**

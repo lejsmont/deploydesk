@@ -340,7 +340,7 @@ def test_wrangler_config_and_lock_use_one_exact_version():
     package = json.loads((hosting / "package.json").read_text())
     lock = json.loads((hosting / "package-lock.json").read_text())
     version = package["devDependencies"]["wrangler"]
-    assert version == "4.153.0"
+    assert version == "4.176.0"
     assert version == lock["packages"][""]["devDependencies"]["wrangler"]
     assert version == lock["packages"]["node_modules/wrangler"]["version"]
     assert all(character.isdigit() or character == "." for character in version)
