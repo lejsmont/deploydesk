@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import yaml
 from src.demo_data import main
 
 from deploydesk import config
@@ -49,6 +50,9 @@ from deploydesk.schema import (
     StepFinishedEvent,
     StepResult,
 )
+
+LIVE_MODE_DIR = PROJECT_ROOT / "dev" / "live-mode"
+_MISSING = object()
 
 
 @pytest.fixture
@@ -133,6 +137,20 @@ def data_copy(tmp_path: Path) -> Path:
     return shutil.copytree(DEFAULT_DATA_DIR, tmp_path / "data")
 
 
+@pytest.fixture
+def measured_runs_path(tmp_path: Path) -> Path:
+    """Copy the measured runs so a test can change the input."""
+
+    return Path(shutil.copyfile(LIVE_MODE_DIR / "measured-runs.json", tmp_path / "measured-runs.json"))
+
+
+@pytest.fixture
+def gateway_env_path(tmp_path: Path) -> Path:
+    """Copy the deployed settings so a test can change the ceiling."""
+
+    return Path(shutil.copyfile(LIVE_MODE_DIR / "gateway-env.yaml", tmp_path / "gateway-env.yaml"))
+
+
 def _read_recording(path: Path) -> DemoRecording:
     return DemoRecording.model_validate_json(path.read_bytes())
 
@@ -161,6 +179,7 @@ def test_demo_data_matches_fresh_export() -> None:
     ("policies.json", b'"title"', b'"Title"'),
     ("limits.json", b'"value"', b'"Value"'),
     ("live.json", b'"switch_shown_on"', b'"switch_shown_oN"'),
+    ("live-runs.json", b'"monthly_ceiling_usd"', b'"monthly_ceiling_usD"'),
 ])
 def test_compare_demo_data_reports_one_changed_byte(
     site_copy: Path, name: str, before: bytes, after: bytes,
@@ -173,12 +192,13 @@ def test_compare_demo_data_reports_one_changed_byte(
     assert compare_demo_data(site_copy) == [name]
 
 
-def test_compare_demo_data_reports_missing_live_file(site_copy: Path) -> None:
-    """The site data comparison requires live.json."""
+@pytest.mark.parametrize("name", ["live.json", "live-runs.json"])
+def test_compare_demo_data_reports_missing_live_file(site_copy: Path, name: str) -> None:
+    """The site data comparison requires both live mode files."""
 
-    (site_copy / "live.json").unlink()
+    (site_copy / name).unlink()
 
-    assert compare_demo_data(site_copy) == ["live.json"]
+    assert compare_demo_data(site_copy) == [name]
 
 
 def test_compare_demo_data_refuses_a_one_character_policy_change(
@@ -231,6 +251,7 @@ def test_export_demo_data_is_identical_across_runs(tmp_path: Path, recordings: P
     assert {path.name: path.read_bytes() for path in output.iterdir()} == first
     assert set(first) == {
         "policies.json", "fixtures.json", "answer-keys.json", "manifest.json", "limits.json", "live.json",
+        "live-runs.json",
     }
     assert all(payload.endswith(b"\n") for payload in first.values())
 
@@ -333,7 +354,30 @@ def test_export_writes_reviewed_hosts_and_predefined_questions(tmp_path: Path, r
     }
 
 
-def test_export_and_compare_use_the_given_question_files(tmp_path: Path, recordings: Path) -> None:
+def test_export_writes_measured_live_runs(tmp_path: Path, recordings: Path) -> None:
+    """Keep every measured field and the order, resolving question ids against the question set."""
+
+    measured = json.loads((LIVE_MODE_DIR / "measured-runs.json").read_bytes())
+    settings = yaml.safe_load((LIVE_MODE_DIR / "gateway-env.yaml").read_bytes())
+    question_text = {case.id: case.question for case in load_cases()}
+    runs = [
+        run | {"question": question_text[run["question_id"]]}
+        if run["question_id"] is not None else run
+        for run in measured["runs"]
+    ]
+
+    export_demo_data(tmp_path, recordings_dir=recordings)
+
+    assert json.loads((tmp_path / "live-runs.json").read_bytes()) == {
+        "monthly_ceiling_usd": settings["GATEWAY_MONTHLY_CEILING_USD"],
+        "allowance_usd": measured["allowance_usd"],
+        "runs": runs,
+    }
+
+
+def test_export_and_compare_use_the_given_question_files(
+    tmp_path: Path, recordings: Path, measured_runs_path: Path, gateway_env_path: Path,
+) -> None:
     """Take the chosen question and its text from the two files passed by the caller."""
 
     site = recordings.parent
@@ -344,15 +388,194 @@ def test_export_and_compare_use_the_given_question_files(tmp_path: Path, recordi
     questions_path.write_text(case.model_dump_json() + "\n", encoding="utf-8")
     predefined_path = tmp_path / "predefined.json"
     predefined_path.write_text(json.dumps({"questions": [{"id": case.id}]}), encoding="utf-8")
+    measured = json.loads(measured_runs_path.read_bytes())
+    measured["runs"] = [measured["runs"][0] | {"question_id": case.id}, measured["runs"][-1]]
+    measured_runs_path.write_text(json.dumps(measured), encoding="utf-8")
+    settings = yaml.safe_load(gateway_env_path.read_bytes())
+    settings["GATEWAY_MONTHLY_CEILING_USD"] = "12.000001"
+    gateway_env_path.write_text(yaml.safe_dump(settings), encoding="utf-8")
 
-    export_demo_data(
-        site, recordings_dir=recordings, questions_path=questions_path, predefined_questions_path=predefined_path,
-    )
+    inputs = {
+        "questions_path": questions_path, "predefined_questions_path": predefined_path,
+        "measured_runs_path": measured_runs_path, "gateway_env_path": gateway_env_path,
+    }
+
+    export_demo_data(site, recordings_dir=recordings, **inputs)
 
     assert json.loads((site / "live.json").read_bytes())["questions"] == [
         {"id": case.id, "question": case.question},
     ]
-    assert compare_demo_data(site, questions_path=questions_path, predefined_questions_path=predefined_path) == []
+    assert json.loads((site / "live-runs.json").read_bytes()) == {
+        "monthly_ceiling_usd": "12.000001",
+        "allowance_usd": measured["allowance_usd"],
+        "runs": [measured["runs"][0] | {"question": case.question}, measured["runs"][1]],
+    }
+    assert compare_demo_data(site, **inputs) == []
+    settings["GATEWAY_MONTHLY_CEILING_USD"] = "12.00"
+    gateway_env_path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    assert compare_demo_data(site, **inputs) == ["live-runs.json"]
+
+
+@pytest.mark.parametrize(("location", "value"), [
+    pytest.param(("unexpected",), "value", id="unknown-top-level-field"),
+    pytest.param(("source",), _MISSING, id="missing-source"),
+    pytest.param(("runs",), _MISSING, id="missing-runs"),
+    pytest.param(("allowance_usd",), _MISSING, id="missing-allowance"),
+    pytest.param(("allowance_usd",), 1.00, id="numeric-allowance"),
+    pytest.param(("runs", 1, "unexpected"), "value", id="unknown-run-field"),
+    pytest.param(("runs", 1, "question_id"), _MISSING, id="missing-run-field"),
+    pytest.param(("runs", 1, "answer_model_prices", "unexpected"), "value", id="unknown-price-field"),
+    pytest.param(("runs", 1, "answer_review_model_prices", "input_usd_per_million"), _MISSING, id="missing-price-field"),
+    pytest.param(("runs", 1, "question"), "Another question?", id="both-question-fields"),
+    pytest.param(("runs", 1, "question_id"), None, id="neither-question-field"),
+    pytest.param(("runs", 1, "question_id"), "/private/missing-question", id="unknown-question-id"),
+    pytest.param(("runs", 4, "question"), "", id="empty-own-question"),
+    pytest.param(("runs", 4, "question"), " \t", id="blank-own-question"),
+    pytest.param(("runs", 1, "cost_usd"), 0.039098, id="numeric-cost"),
+    pytest.param(("runs", 1, "cost_usd"), "0.1", id="too-few-decimal-places"),
+    pytest.param(("runs", 1, "reservation_usd"), "0.1234567", id="too-many-decimal-places"),
+    pytest.param(("runs", 1, "reservation_usd"), "1e-2", id="exponent-amount"),
+    pytest.param(("runs", 1, "answer_model_prices", "input_usd_per_million"), "2", id="invalid-answer-price"),
+    pytest.param(("runs", 1, "answer_review_model_prices", "output_usd_per_million"), 20.00, id="numeric-review-price"),
+    pytest.param(("runs", 1, "run_date"), "20261219", id="compact-date"),
+    pytest.param(("runs", 1, "prices_date"), "2026-02-30", id="invalid-calendar-date"),
+    pytest.param(("runs", 1, "answer_review"), "true", id="non-boolean-answer-review"),
+    pytest.param(("runs", 1, "answer_review_model"), None, id="review-on-without-model"),
+    pytest.param(("runs", 1, "answer_review_model_prices"), None, id="review-on-without-prices"),
+    pytest.param(("runs", 0, "answer_review_model"), "example", id="review-off-with-model"),
+    pytest.param(("runs", 0, "answer_review_model_prices"), {
+        "input_usd_per_million": "4.00", "output_usd_per_million": "20.00",
+    }, id="review-off-with-prices"),
+])
+def test_export_refuses_invalid_measured_runs_before_writing(
+    tmp_path: Path, recordings: Path, measured_runs_path: Path, location: tuple, value: object,
+) -> None:
+    """Name the source and the affected run, and leave the existing output untouched."""
+
+    measured = json.loads(measured_runs_path.read_bytes())
+    parent = measured
+    for key in location[:-1]:
+        parent = parent[key]
+    if value is _MISSING:
+        del parent[location[-1]]
+    else:
+        parent[location[-1]] = value
+    measured_runs_path.write_text(json.dumps(measured), encoding="utf-8")
+    output = tmp_path / "output"
+    output.mkdir()
+    (output / "policies.json").write_bytes(b"existing")
+
+    with pytest.raises(DemoDataError, match=r"measured-runs\.json") as exc:
+        export_demo_data(output, recordings_dir=recordings, measured_runs_path=measured_runs_path)
+
+    if location[0] == "runs" and len(location) > 1:
+        assert f"run {location[1] + 1}" in str(exc.value)
+    assert str(tmp_path) not in str(exc.value)
+    assert "/private/missing-question" not in str(exc.value)
+    assert {path.name: path.read_bytes() for path in output.iterdir()} == {"policies.json": b"existing"}
+
+
+def test_export_refuses_blank_measured_question_from_question_set(
+    tmp_path: Path, recordings: Path, measured_runs_path: Path,
+) -> None:
+    """A measured question with no text in the question set stops the whole export."""
+
+    measured = json.loads(measured_runs_path.read_bytes())
+    cases = load_cases()
+    next(case for case in cases if case.id == measured["runs"][0]["question_id"]).question = " "
+    question_path = tmp_path / "questions.jsonl"
+    question_path.write_text("\n".join(case.model_dump_json() for case in cases), encoding="utf-8")
+    output = tmp_path / "output"
+
+    with pytest.raises(DemoDataError, match=r"measured-runs\.json.*run 1"):
+        export_demo_data(output, recordings_dir=recordings, questions_path=question_path)
+
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("value", [
+    pytest.param(_MISSING, id="missing-ceiling"),
+    pytest.param(8.00, id="numeric-ceiling"),
+    pytest.param("8.0", id="invalid-ceiling"),
+])
+def test_export_refuses_invalid_gateway_settings_before_writing(
+    tmp_path: Path, recordings: Path, gateway_env_path: Path, value: object,
+) -> None:
+    """Refuse a malformed setting before replacing any existing site data."""
+
+    settings = yaml.safe_load(gateway_env_path.read_bytes())
+    if value is _MISSING:
+        del settings["GATEWAY_MONTHLY_CEILING_USD"]
+    else:
+        settings["GATEWAY_MONTHLY_CEILING_USD"] = value
+    gateway_env_path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    output = tmp_path / "output"
+    output.mkdir()
+    (output / "policies.json").write_bytes(b"existing")
+
+    with pytest.raises(DemoDataError, match=r"gateway-env\.yaml") as exc:
+        export_demo_data(output, recordings_dir=recordings, gateway_env_path=gateway_env_path)
+
+    assert str(tmp_path) not in str(exc.value)
+    assert {path.name: path.read_bytes() for path in output.iterdir()} == {"policies.json": b"existing"}
+
+
+def test_export_reads_only_the_gateway_ceiling(
+    tmp_path: Path, recordings: Path, gateway_env_path: Path,
+) -> None:
+    """The export accepts new gateway settings and needs only the monthly ceiling."""
+
+    gateway_env_path.write_text(yaml.safe_dump({
+        "GATEWAY_MONTHLY_CEILING_USD": "12.000001",
+        "FUTURE_SETTING": "value",
+    }), encoding="utf-8")
+    output = tmp_path / "output"
+
+    export_demo_data(output, recordings_dir=recordings, gateway_env_path=gateway_env_path)
+
+    assert json.loads((output / "live-runs.json").read_bytes())["monthly_ceiling_usd"] == "12.000001"
+
+
+@pytest.mark.parametrize("settings", [[], "plain string"])
+def test_export_refuses_non_mapping_gateway_settings_before_writing(
+    tmp_path: Path, recordings: Path, gateway_env_path: Path, settings: object,
+) -> None:
+    """The file must hold a mapping from setting names to values."""
+
+    gateway_env_path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    output = tmp_path / "output"
+
+    with pytest.raises(DemoDataError, match=r"gateway-env\.yaml") as exc:
+        export_demo_data(output, recordings_dir=recordings, gateway_env_path=gateway_env_path)
+
+    assert str(tmp_path) not in str(exc.value)
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(("argument", "name", "malformed"), [
+    ("measured_runs_path", "measured-runs.json", None),
+    ("gateway_env_path", "gateway-env.yaml", None),
+    ("measured_runs_path", "measured-runs.json", b"{"),
+    ("gateway_env_path", "gateway-env.yaml", b"["),
+    ("gateway_env_path", "gateway-env.yaml", b"\xff"),
+    ("gateway_env_path", "gateway-env.yaml", b"GATEWAY_MONTHLY_CEILING_USD: !!bool invalid"),
+    ("gateway_env_path", "gateway-env.yaml", b"GATEWAY_MONTHLY_CEILING_USD: !!timestamp invalid"),
+])
+def test_export_refuses_unreadable_live_run_inputs_before_writing(
+    tmp_path: Path, recordings: Path, argument: str, name: str, malformed: bytes | None,
+) -> None:
+    """A missing or unreadable input file leaves no export folder."""
+
+    path = tmp_path / name
+    if malformed is not None:
+        path.write_bytes(malformed)
+    output = tmp_path / "output"
+
+    with pytest.raises(DemoDataError, match=name) as exc:
+        export_demo_data(output, recordings_dir=recordings, **{argument: path})
+
+    assert str(tmp_path) not in str(exc.value)
+    assert not output.exists()
 
 
 @pytest.mark.parametrize(("problem", "reason"), [
@@ -370,7 +593,9 @@ def test_export_refuses_invalid_predefined_questions_before_writing(
     recordings = tmp_path / "recordings"
     _write_recording(recordings / "existing-recording.json", recording)
     cases = load_cases()
-    other = next(case for case in cases if case.id != recording.question.id)
+    measured = json.loads((LIVE_MODE_DIR / "measured-runs.json").read_bytes())
+    measured_ids = {run["question_id"] for run in measured["runs"]}
+    other = next(case for case in cases if case.id != recording.question.id and case.id not in measured_ids)
     if problem == "blank text":
         other.question = ""
     questions_path = tmp_path / "questions.jsonl"
@@ -703,6 +928,7 @@ def test_demo_data_main_prints_counts_and_file_names(
         "Written: site/data/manifest.json.",
         "Written: site/data/limits.json.",
         "Written: site/data/live.json.",
+        "Written: site/data/live-runs.json.",
     ]
 
 

@@ -1035,6 +1035,19 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       statement coverage at 99.14%, 94/94 diagrams, and the browser checks in 502.4 s, with `How
       DeployDesk is built — The two pictures as they change form: passed.`
     - [x] committed — `a92125e`
+  - "Limits and cost", after T12 (added 2026-12-19). Codex writes the measured runs into
+    `site/data/` first, and Claude Code reviews that change. Then Fable builds the page's part as
+    T10's Tool line says. The page lists each measured run, and leaves T12's burst out (your
+    choices, 2026-12-19).
+    - [ ] T12's measured runs in `site/data/live-runs.json`, from
+      `dev/live-mode/measured-runs.json`, with their tests, and `docs/running.md` updated
+    - [ ] the page's part shows each measured run, and how the reservation keeps the ceiling, from
+      that file, with its browser check
+    - [ ] the brief's row for the page, with your approval and its date
+    - [ ] the part's words checked against the code, and each statement checked
+    - [ ] you accept the part by eye
+    - [ ] `make check` green
+    - [ ] committed
 
 ### Deploying
 

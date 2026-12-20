@@ -11,8 +11,20 @@ from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Annotated
 
-from pydantic import BaseModel, Field, JsonValue, RootModel
+import yaml  # type: ignore[import-untyped]  # why: PyYAML is locked. The export validates its output.
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    JsonValue,
+    RootModel,
+    StrictBool,
+    StrictStr,
+    TypeAdapter,
+    ValidationError,
+)
 
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH, ChunkSummaryFileError
 from deploydesk.config import (
@@ -38,6 +50,8 @@ logger = logging.getLogger(__name__)
 
 SITE_DATA_DIR = PROJECT_ROOT / "site" / "data"
 _PREDEFINED_QUESTIONS_PATH = PROJECT_ROOT / "dev" / "live-mode" / "predefined-questions.json"
+_MEASURED_RUNS_PATH = PROJECT_ROOT / "dev" / "live-mode" / "measured-runs.json"
+_GATEWAY_ENV_PATH = PROJECT_ROOT / "dev" / "live-mode" / "gateway-env.yaml"
 # why: Adding the public domain shows live mode to every visitor, so a host is added only in a
 # reviewed diff with its test.
 _LIVE_SWITCH_HOSTS = ("127.0.0.1", "localhost")
@@ -134,6 +148,68 @@ class LiveData(BaseModel, extra="forbid"):
     questions: list[RecordingQuestion]
 
 
+# why: The gateway prints at least two decimal places for cents and at most six for its stored
+# millionths of a dollar. Review its money format before changing the pattern.
+_MoneyText = Annotated[str, Field(strict=True, pattern=r"^[0-9]+\.[0-9]{2,6}$")]
+
+
+def _iso_date(value: str) -> str:
+    if date.fromisoformat(value).isoformat() != value:
+        raise ValueError("Expected a date in YYYY-MM-DD format.")
+    return value
+
+
+_DateText = Annotated[StrictStr, AfterValidator(_iso_date)]
+
+
+class LiveModelPrices(BaseModel, extra="forbid"):
+    """One model's prices for the runs, in dollars for a million tokens, from the gateway's settings."""
+
+    input_usd_per_million: _MoneyText
+    output_usd_per_million: _MoneyText
+
+
+class LiveRun(BaseModel, extra="forbid"):
+    """Hold one run's question, cost, reservation, dates, models and prices.
+
+    The export fills in question text for each question id. All dollar amounts stay strings.
+    """
+
+    question_id: str | None
+    question: str | None
+    answer_review: StrictBool
+    cost_usd: _MoneyText
+    reservation_usd: _MoneyText
+    run_date: _DateText
+    prices_date: _DateText
+    answer_model: str = Field(min_length=1)
+    answer_model_prices: LiveModelPrices
+    answer_review_model: str | None = Field(min_length=1)
+    answer_review_model_prices: LiveModelPrices | None
+
+
+class _MeasuredRuns(BaseModel, extra="forbid"):
+    """What measured-runs.json holds: its record, the access code's allowance, and the runs.
+
+    The runs keep the order in which they were measured.
+    """
+
+    source: str
+    allowance_usd: _MoneyText
+    runs: list[LiveRun]
+
+
+class LiveRunsData(BaseModel, extra="forbid"):
+    """What live-runs.json holds: the deployed monthly ceiling, the code's allowance, and the runs.
+
+    The runs keep the order in which they were measured.
+    """
+
+    monthly_ceiling_usd: _MoneyText
+    allowance_usd: _MoneyText
+    runs: list[LiveRun]
+
+
 class _PredefinedQuestion(BaseModel):
     # why: The list also holds evidence for each choice. The export only needs each id.
     id: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
@@ -183,11 +259,14 @@ def export_demo_data(
     data_dir: Path = DEFAULT_DATA_DIR,
     questions_path: Path = DEFAULT_DATASET_PATH,
     predefined_questions_path: Path = _PREDEFINED_QUESTIONS_PATH,
+    measured_runs_path: Path = _MEASURED_RUNS_PATH,
+    gateway_env_path: Path = _GATEWAY_ENV_PATH,
 ) -> tuple[DemoManifest, int, tuple[str, ...]]:
-    """Write six site data files to output_dir from the recordings, local data and code defaults.
+    """Write seven site data files to output_dir from local data, recordings and settings.
 
     Read question text and answer keys from questions_path, and live mode's question ids from
-    predefined_questions_path.
+    predefined_questions_path. Read the measured runs from measured_runs_path and the deployed
+    monthly ceiling from gateway_env_path. The other limits come from code defaults.
     Return the manifest, the number of recordings checked and the file names in write order.
     The manifest lists the checked recordings' sorted ids without the .json ending.
     Raise DemoDataError for invalid inputs or OSError for a file error. Check every input
@@ -220,6 +299,7 @@ def export_demo_data(
     except (OSError, ValueError) as exc:
         raise DemoDataError(f"Could not read the questions in {questions_path.name}.") from exc
 
+    live_runs = _load_live_runs(measured_runs_path, gateway_env_path, cases)
     files: dict[str, BaseModel] = {
         "policies.json": policies,
         "fixtures.json": fixtures,
@@ -227,6 +307,7 @@ def export_demo_data(
         "manifest.json": manifest,
         "limits.json": _limits(),
         "live.json": _load_live_data(predefined_questions_path, cases, recorded_ids),
+        "live-runs.json": live_runs,
     }
     try:
         # why: The byte check uses two-space indentation. Rebuild the site files if it changes.
@@ -255,10 +336,13 @@ def compare_demo_data(
     data_dir: Path = DEFAULT_DATA_DIR,
     questions_path: Path = DEFAULT_DATASET_PATH,
     predefined_questions_path: Path = _PREDEFINED_QUESTIONS_PATH,
+    measured_runs_path: Path = _MEASURED_RUNS_PATH,
+    gateway_env_path: Path = _GATEWAY_ENV_PATH,
 ) -> list[str]:
     """Return sorted relative names of missing, changed or extra files in site_data_dir.
 
     Use the folder's recordings to build the fresh copy. Compare bytes outside recordings/.
+    Pass the given paths to the export, including its measured runs and deployed settings.
     Raise DemoDataError or OSError if the export or comparison cannot finish.
     """
 
@@ -267,6 +351,7 @@ def compare_demo_data(
         _, _, names = export_demo_data(
             fresh, recordings_dir=site_data_dir / _RECORDINGS,
             data_dir=data_dir, questions_path=questions_path, predefined_questions_path=predefined_questions_path,
+            measured_runs_path=measured_runs_path, gateway_env_path=gateway_env_path,
         )
         present = {
             relative.as_posix()
@@ -427,3 +512,54 @@ def _load_live_data(path: Path, cases: list[EvalCase], recorded_ids: set[str]) -
             raise DemoDataError(f"Predefined question {question_id} has no text in the question set.")
         questions[question_id] = RecordingQuestion(id=question_id, question=question)
     return LiveData(switch_shown_on=_LIVE_SWITCH_HOSTS, questions=list(questions.values()))
+
+
+def _load_measured_runs(path: Path) -> _MeasuredRuns:
+    try:
+        return _MeasuredRuns.model_validate_json(path.read_bytes())
+    except ValidationError as exc:
+        # why: Pydantic's full error includes the input. Show only the run's place in the file.
+        location = exc.errors(include_input=False)[0]["loc"]
+        where = path.name
+        if location[0:1] == ("runs",) and len(location) > 1 and isinstance(location[1], int):
+            where += f", run {location[1] + 1}"  # why: The record of the runs numbers them from one.
+        raise DemoDataError(f"{where} has an invalid, missing or unknown field.") from None
+    except OSError:
+        raise DemoDataError(f"Could not read {path.name}.") from None
+
+
+def _load_live_runs(path: Path, gateway_path: Path, cases: list[EvalCase]) -> LiveRunsData:
+    measured = _load_measured_runs(path)
+    try:
+        settings = yaml.safe_load(gateway_path.read_bytes())
+        if not isinstance(settings, dict):
+            raise ValueError
+        # why: The gateway's own tests check its other settings, so a new setting needs no change here.
+        monthly_ceiling = TypeAdapter(_MoneyText).validate_python(settings["GATEWAY_MONTHLY_CEILING_USD"])
+    # why: PyYAML's scalar readers can also raise ordinary Python errors for malformed tags.
+    except (OSError, ValueError, yaml.YAMLError, LookupError, AttributeError, TypeError, OverflowError):
+        raise DemoDataError(f"Could not read the settings in {gateway_path.name}.") from None
+
+    question_text = {case.id: case.question for case in cases}
+    runs: list[LiveRun] = []
+    # why: The record of the runs numbers them from one, so the messages do too.
+    for position, run in enumerate(measured.runs, start=1):
+        where = f"{path.name}, run {position}"
+        if (run.question_id is None) == (run.question is None):
+            raise DemoDataError(f"{where} must have either a question id or question text.")
+        question = run.question if run.question_id is None else question_text.get(run.question_id)
+        if question is None:
+            raise DemoDataError(f"{where} names a question missing from the question set.")
+        if not question.strip():
+            raise DemoDataError(f"{where} has no question text.")
+        if (
+            (run.answer_review_model is not None) != run.answer_review
+            or (run.answer_review_model_prices is not None) != run.answer_review
+        ):
+            raise DemoDataError(f"{where} must have both answer-review model fields only when answer review is on.")
+        runs.append(run.model_copy(update={"question": question}))
+    return LiveRunsData(
+        monthly_ceiling_usd=monthly_ceiling,
+        allowance_usd=measured.allowance_usd,
+        runs=runs,
+    )
