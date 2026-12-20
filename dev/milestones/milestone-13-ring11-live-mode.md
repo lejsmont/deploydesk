@@ -1039,11 +1039,13 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     `site/data/` first, and Claude Code reviews that change. Then Fable builds the page's part as
     T10's Tool line says. The page lists each measured run, and leaves T12's burst out (your
     choices, 2026-12-19).
-    - [ ] T12's measured runs in `site/data/live-runs.json`, from
-      `dev/live-mode/measured-runs.json`, with their tests, and `docs/running.md` updated
+    - [x] T12's measured runs in `site/data/live-runs.json`, from
+      `dev/live-mode/measured-runs.json`, with their tests, and `docs/running.md` updated — in
+      `0a09287`, with CI run 50597644336 green
     - [ ] the page's part shows each measured run, and how the reservation keeps the ceiling, from
       that file, with its browser check
-    - [ ] the brief's row for the page, with your approval and its date
+    - [x] the brief's row for the page, with your approval and its date — approved on 2026-12-20,
+      `dev/demo-design/brief.md:171`
     - [ ] the part's words checked against the code, and each statement checked
     - [ ] you accept the part by eye
     - [ ] `make check` green
