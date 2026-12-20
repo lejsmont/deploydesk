@@ -66,7 +66,7 @@ def cloud(monkeypatch):
         "env": env, "ports": [{"containerPort": 8080}],
         "startupProbe": {
             "httpGet": {"path": "/health", "port": 8080}, "initialDelaySeconds": 0,
-            "timeoutSeconds": 10, "periodSeconds": 15, "failureThreshold": 16,
+            "timeoutSeconds": 1, "periodSeconds": 1, "failureThreshold": 240,
         },
     }
     spec = {"serviceAccountName": LIVE_IDENTITY, "containers": [container]}
@@ -125,7 +125,7 @@ def test_live_service_check_passes_with_only_the_allowed_reads(cloud, capsys):
     assert f"Ready revision: {REVISION}." in output.out
     for name, secret in check.SECRET_NAMES.items():
         assert f"Secret {name}: {secret}, version latest." in output.out
-    assert f"Service identity: {LIVE_IDENTITY}.\nStartup probe: GET /health on port 8080." in output.out
+    assert f"Service identity: {LIVE_IDENTITY}.\nStartup probe: GET /health on port 8080, periodSeconds=1, timeoutSeconds=1, failureThreshold=240." in output.out
     assert "Calls with no identity token: status 403." in output.out
     assert "Calls with identity token and no API key: status 401." in output.out
     assert TOKEN not in output.out + output.err
@@ -169,6 +169,11 @@ def test_live_service_check_passes_with_only_the_allowed_reads(cloud, capsys):
     (lambda c: c.container["startupProbe"].update(grpc={"port": 8080}), "Startup probe"),
     (lambda c: c.container["startupProbe"]["httpGet"].update(path="/"), "Startup probe"),
     (lambda c: c.container["startupProbe"]["httpGet"].update(port=8081), "Startup probe"),
+    (lambda c: c.container["startupProbe"].update(periodSeconds=15), "Startup probe"),
+    (lambda c: c.container["startupProbe"].update(timeoutSeconds=10), "Startup probe"),
+    (lambda c: c.container["startupProbe"].update(failureThreshold=16), "Startup probe"),
+    *[(lambda c, name=name: c.container["startupProbe"].pop(name), "Startup probe")
+      for name in ("periodSeconds", "timeoutSeconds", "failureThreshold")],
     (lambda c: c.container.update(startupProbe={"httpGet": {"path": "/health"}}, ports=[{"containerPort": 8081}]),
      "Startup probe"),
     (lambda c: c.container.update(startupProbe={"httpGet": {"path": "/health"}}, ports=[]), "Startup probe"),
@@ -191,7 +196,7 @@ def test_live_service_check_accepts_startup_probe_using_container_port(cloud, ca
     """Cloud Run can omit the HTTP probe port when it uses the container's port."""
     cloud.container["startupProbe"]["httpGet"].pop("port")
     assert main() == 0
-    assert "Startup probe: GET /health on port 8080." in capsys.readouterr().out
+    assert "Startup probe: GET /health on port 8080, periodSeconds=1, timeoutSeconds=1, failureThreshold=240." in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(("statuses", "line"), [

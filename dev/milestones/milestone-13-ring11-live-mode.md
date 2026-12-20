@@ -1374,7 +1374,7 @@ builds, Claude Code reviews and writes the docs, and you commit.
       19`, statement coverage 99.15% and 95/95 diagrams
     - [x] committed — `4c782ec`
 
-- [ ] **F4 — Wrangler's pin moves past the `ws` advisory**
+- [x] **F4 — Wrangler's pin moves past the `ws` advisory**
   - Why: found in T12's run on 2026-12-18.
     - In the clean copy of `1fd291a`, `npm ci --prefix dev/demo-design/hosting` reported 3
       high-severity findings. All three are one advisory,
@@ -1397,9 +1397,9 @@ builds, Claude Code reviews and writes the docs, and you commit.
       exit 0 on 2026-12-20 in 816 s, run on `1bd60e6` plus F4's files only: statement coverage at
       99.15%, 95/95 diagrams, and the browser checks in 521.3 s, with `Live — Runs that the
       stack's gateway started: 19, the number that live.mjs counts.`
+    - [x] committed — `5aeeae7`, with CI run 50655055136 green
   - Wrangler 4.176.0 needs Node.js 22.19 or newer. `docs/running.md` says so in the four options
     that install Wrangler: test options 1, 1c and 14, and "Run live mode on your computer".
-    - [ ] committed
 
 - [ ] **F5 — A cold live run waits less for the live service to start**
   - Why: found in T12's run on 2026-12-19.
@@ -1415,12 +1415,16 @@ builds, Claude Code reviews and writes the docs, and you commit.
       seconds between the check passing and the stream starting.
   - Decided on 2026-12-19: a fix of its own, after T12. T12's record gives the wait as measured.
   - Done when (each asserted):
-    - [ ] before any change, the image's cold start measured on your computer splits the wait into
-      its causes, with the numbers in the fix's review
+    - [x] before any change, the image's cold start measured on your computer splits the wait into
+      its causes, with the numbers in the fix's review — `dev/reviews/2026-12-20-f5-cold-start.md`,
+      "Before the fix": on the probe's 15-second schedule, the service waited 12.8 s with uvicorn
+      running
     - [ ] a cold run through both services after the fix, with its times beside run 1's 31.1 seconds,
       in the fix's review
     - [ ] `docs/running.md`'s deploy steps for `deploydesk-live` match the deployed startup check
-    - [ ] `make check` green
+    - [x] `make check` green — exit 0 on 2026-12-20 in 797 s, run on `5aeeae7` plus the fix's files
+      only: statement coverage at 99.15%, 95/95 diagrams, and the browser checks in 517.3 s, with
+      `Live — Runs that the stack's gateway started: 19, the number that live.mjs counts.`
     - [ ] committed
 
 ---

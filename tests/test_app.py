@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from deploydesk import answer as answer_module
 from deploydesk import app as app_module
 from deploydesk import auth as auth_module
-from deploydesk import prompting
+from deploydesk import embeddings, prompting
 from deploydesk.answer import answer_with_trace
 from deploydesk.app import HealthResponse, app
 from deploydesk.auth import PerKeyRateLimiter, get_rate_limiter
@@ -117,6 +117,9 @@ def test_http_startup_emits_plain_request_json(
     record = build_load_record(load_name="plain", extra_file=None, vector_store="chroma")
     monkeypatch.setattr(app_module, "read_index_load_record", lambda _: record)
     monkeypatch.setenv("LOG_ANSWER_TEXT", "true")
+    monkeypatch.setenv("VECTOR_STORE", "chroma")
+    monkeypatch.setenv("EMBEDDINGS", "hash")
+    monkeypatch.setattr(ChromaVectorStore, "query", Mock(return_value=[object()]))
     root = logging.getLogger()
     obs = logging.getLogger("deploydesk.obs")
     handlers, root_level, obs_level = root.handlers[:], root.level, obs.level
@@ -282,7 +285,96 @@ def test_http_startup_loads_env_before_first_health_request(
 
     assert response.status_code == 200
     assert response.json()["vector_store"] == expected_store
-    query.assert_called_once_with([0.0] * 96, 1)
+    assert query.call_count == 2
+    assert all(call.args == ([0.0] * 96, 1) for call in query.call_args_list)
+
+
+def test_startup_loads_search_model_once_and_queries_selected_index(tmp_path, monkeypatch, caplog):
+    """Startup warms the same index as the query routes, and health checks it with the cached model."""
+    monkeypatch.setenv("VECTOR_STORE", "chroma")
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setenv("EMBEDDING_MODEL_CACHE", str(tmp_path))
+    loader = Mock(return_value=Mock(dimension=384))
+    monkeypatch.setattr(embeddings, "LocalEmbedder", loader)
+    store = Mock(query=Mock(return_value=[object()]))
+    constructor = Mock(return_value=store)
+    monkeypatch.setattr(app_module, "ChromaVectorStore", constructor)
+    app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path
+
+    try:
+        with TestClient(app) as client:
+            loader.assert_called_once_with(tmp_path, allow_model_download=False)
+            constructor.assert_called_once_with(tmp_path)
+            store.query.assert_called_once_with([0.0] * 384, 1)
+            assert client.get("/health").status_code == 200
+        loader.assert_called_once_with(tmp_path, allow_model_download=False)
+        assert constructor.call_count == store.query.call_count == 2
+        assert all(call.args == (tmp_path,) for call in constructor.call_args_list)
+        assert all(call.args == ([0.0] * 384, 1) for call in store.query.call_args_list)
+        assert not caplog.records
+    finally:
+        embeddings._local_embedder.cache_clear()
+
+
+@pytest.mark.parametrize("recovers", [False, True])
+def test_startup_store_failure_warns_and_health_checks_again(monkeypatch, caplog, recovers):
+    """A failed startup probe must let the server start and let health check again."""
+    monkeypatch.setenv("VECTOR_STORE", "chroma")
+    monkeypatch.setenv("EMBEDDINGS", "hash")
+    failure = RuntimeError("index unavailable")
+    query = Mock(side_effect=[failure, [object()] if recovers else failure])
+    monkeypatch.setattr(ChromaVectorStore, "query", query)
+
+    with TestClient(app) as client:
+        (warning,) = caplog.records
+        assert warning.levelno == logging.WARNING
+        assert warning.message == "startup_store_warmup_failed"
+        assert warning.reason == "store_probe_failed"
+        assert warning.detail == "index unavailable"
+        assert query.call_count == 1
+        response = client.get("/health")
+
+    assert response.status_code == (200 if recovers else 503)
+    assert response.json()["ready"] is recovers
+    assert query.call_count == 2
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "openai", "custom-provider"])
+def test_startup_imports_supported_answer_model_sdk_without_building_client(monkeypatch, caplog, provider):
+    """Prepare the selected library before any question, without using model credentials."""
+    monkeypatch.setenv("VECTOR_STORE", "chroma")
+    monkeypatch.setenv("EMBEDDINGS", "hash")
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+    monkeypatch.setattr(ChromaVectorStore, "query", Mock(return_value=[object()]))
+    importer = Mock()
+    builder = Mock(side_effect=AssertionError("Unexpected answer model client"))
+    monkeypatch.setattr(app_module, "import_module", importer)
+    monkeypatch.setattr(app_module, "build_llm_client", builder)
+
+    with TestClient(app):
+        if provider == "custom-provider":
+            importer.assert_not_called()
+        else:
+            importer.assert_called_once_with(provider)
+        builder.assert_not_called()
+        assert not caplog.records
+
+
+def test_startup_sdk_import_failure_warns_and_health_stays_ready(monkeypatch, caplog):
+    """A missing answer model library must leave the store's readiness check available."""
+    monkeypatch.setenv("VECTOR_STORE", "chroma")
+    monkeypatch.setenv("EMBEDDINGS", "hash")
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setattr(ChromaVectorStore, "query", Mock(return_value=[object()]))
+    monkeypatch.setattr(app_module, "import_module", Mock(side_effect=ImportError("SDK unavailable")))
+
+    with TestClient(app) as client:
+        (warning,) = caplog.records
+        assert warning.levelno == logging.WARNING
+        assert warning.message == "startup_model_sdk_unavailable"
+        assert warning.reason == "model_sdk_import_failed"
+        assert warning.error_type == "ImportError"
+        assert client.get("/health").status_code == 200
 
 
 class InMemoryProposalStore:

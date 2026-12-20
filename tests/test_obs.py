@@ -214,9 +214,11 @@ async def request():
                           answer_provider="", answer_model="")
         emit.assert_called_once()
         print(emit.call_args.args[0])
-asyncio.run(request())
+with patch("deploydesk.app.ChromaVectorStore.query", return_value=[object()]), patch("deploydesk.app.import_module"):
+    asyncio.run(request())
 """
-    environment = {**os.environ, "LOG_ANSWER_TEXT": "true" if enabled else "false"}
+    environment = {**os.environ, "VECTOR_STORE": "chroma", "EMBEDDINGS": "hash",
+                   "LOG_ANSWER_TEXT": "true" if enabled else "false"}
     result = subprocess.run(
         [sys.executable, "-c", script, str(tmp_path / ".env")],
         env=environment,

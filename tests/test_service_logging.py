@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -42,12 +43,20 @@ def _stderr(scenario: Callable[[Path], None], tmp_path: Path) -> str:
     return result.stderr
 
 
+def _prepare_startup(env_file: Path) -> None:
+    # why: Each scenario runs in its own Python process and tests the log format with a ready store.
+    load_local_env.__defaults__ = (env_file,)
+    os.environ.update(VECTOR_STORE="chroma", EMBEDDINGS="hash")
+    app_module._store_for_health = Mock(return_value=Mock(query=Mock(return_value=[object()])))
+    app_module.import_module = Mock()
+
+
 def _log_samples(env_file: Path) -> None:
     class Unprintable:
         def __str__(self) -> str:
             raise ValueError("There is no text for this object")
 
-    load_local_env.__defaults__ = (env_file,)
+    _prepare_startup(env_file)
     app_logger = logging.getLogger("deploydesk.app")
     root = logging.getLogger()
     with TestClient(app_module.app):
@@ -94,7 +103,7 @@ def test_service_logging_formats_extra_fields_and_preserves_messages(tmp_path: P
 
 
 def _failed_requests(env_file: Path) -> None:
-    load_local_env.__defaults__ = (env_file,)
+    _prepare_startup(env_file)
     with pytest.MonkeyPatch.context() as settings:
         settings.setenv("API_KEY", _API_KEY)
         settings.setenv("VECTOR_STORE", "chroma")
@@ -167,7 +176,7 @@ def test_service_logs_each_unavailable_path_to_stderr(tmp_path: Path) -> None:
 
 
 def _rejected_requests(env_file: Path) -> None:
-    load_local_env.__defaults__ = (env_file,)
+    _prepare_startup(env_file)
     with pytest.MonkeyPatch.context() as settings:
         settings.setenv("API_KEY", _API_KEY)
         settings.setenv("RATE_LIMIT_REQUESTS", "1")

@@ -1280,6 +1280,7 @@ it. Two checks show that it runs as decided without asking it a question, so nei
   - no Cloud SQL connection;
   - the service's own identity;
   - the startup probe on `/health`, so that Cloud Run's "Ready" means DeployDesk said it was ready.
+    It must ask every second, wait a second for each reply, and try at most 240 times.
 
   Only the gateway's identity may call the service. Then the check sends two requests with a blank
   question. Cloud Run refuses the one with no identity token with 403. Your own identity passes
@@ -2334,6 +2335,7 @@ sequenceDiagram
   Runtime->>API: run the image command on PORT
   API->>Config: read .env if the file exists
   Config-->>API: keep existing environment values
+  API->>API: load the search model, query the index once, import the answer model's library
   API-->>Runtime: server is listening
 ```
 
@@ -2343,6 +2345,9 @@ sequenceDiagram
   holds no `.env`, because `.dockerignore` leaves it out. The service still looks for `.env`
   before it answers a request, as it does on a developer's machine. A value already in the
   environment wins.
+- **First-time work:** before it listens, the service runs the readiness check below once, and
+  imports the answer model's library. So neither the first `/health` nor the first question waits
+  for them. A failure logs a warning, and the service starts anyway; `/health` then reports it.
 - **What has to exist first:** the selected index, and any ticket request tables the work needs.
   A person creates the tables with `python3 -m src.governance` before first use. The picture
   marks this with a note, not a call.
@@ -2376,7 +2381,8 @@ sequenceDiagram
   API-->>Platform: 200 ready, or 503 with degraded JSON
 ```
 
-- **Caller:** an engineer, or a platform set up to probe `/health`.
+- **Caller:** an engineer, or a platform set up to probe `/health`. The service also runs this
+  check once as it starts, and logs a failure there as `startup_store_warmup_failed`.
 - **Work:** `app.py` loads the configured search model. With PostgreSQL, it compares the finished
   load's mode and model, and checks the summary-file hash for a bge-small load. Then it asks the
   store for one row. With Chroma, that query also checks that the stored vectors have the search

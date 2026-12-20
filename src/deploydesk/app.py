@@ -13,6 +13,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -28,6 +29,7 @@ from deploydesk.config import (
     LLMSettings,
     TicketRequestStoreName,
     VectorStoreName,
+    configured_answerer_llm_provider,
     configured_answerer_llm_settings,
     configured_database_url,
     configured_embedding_mode,
@@ -67,13 +69,41 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Load ``.env``, then set up request logging, before the service answers any request."""
+    """Load ``.env``, set up logging, then do the first-time work before the service listens.
+
+    The first-time work loads the search model, queries the index once, and imports the answer
+    model's library. A failure there logs a warning, and the service starts anyway: `/health`
+    still decides when it is ready.
+    """
 
     # why: The /health route never loads .env itself. Loading it here gives /health the same
     # settings as /query from the first request.
     load_local_env()
     configure_service_logging()
+    # why: uvicorn listens only after this function yields. So Cloud Run's startup probe passes
+    # once this work is done, and neither the first /health nor the first question waits for it.
+    # dev/reviews/2026-12-20-f5-cold-start.md measures what each of them used to wait.
+    _check_store_health("startup_store_warmup_failed")
+    _warm_answer_model_sdk()
     yield
+
+
+def _warm_answer_model_sdk() -> None:
+    """Import the answer model's library, so the first question doesn't wait for the import.
+
+    Logs a warning, and returns, when the import fails.
+    """
+    provider = configured_answerer_llm_provider()
+    # why: The setting names the module to import, so only the two known libraries are imported,
+    # never another name from the environment. The client is still built for each request,
+    # because each client counts its own request's model calls and tokens.
+    if provider in {"anthropic", "openai"}:
+        try:
+            import_module(provider)
+        except Exception as exc:
+            logger.warning("startup_model_sdk_unavailable", extra={
+                "reason": "model_sdk_import_failed", "error_type": type(exc).__name__,
+            })
 
 
 # why: FastAPI serves /docs, /redoc and /openapi.json by default, and they skip the
@@ -702,6 +732,14 @@ def check_store_health() -> HealthResponse:
         Readiness status for the configured store.
     """
 
+    return _check_store_health("http_health_probe_failed")
+
+
+def _check_store_health(failure_event: str) -> HealthResponse:
+    """Run the check that `check_store_health` describes, logging a failure as `failure_event`.
+
+    Startup and `/health` both run it, each with its own event name.
+    """
     try:
         vector_store_name = configured_vector_store()
         # why: A local-mode store is not ready if a later cache-only query cannot load its model.
@@ -716,7 +754,7 @@ def check_store_health() -> HealthResponse:
             )
     except Exception as exc:
         logger.warning(
-            "http_health_probe_failed",
+            failure_event,
             extra={
                 "reason": "store_probe_failed",
                 "vector_store": _safe_vector_store_name(),
@@ -743,7 +781,10 @@ def check_store_health() -> HealthResponse:
 def _store_for_health(vector_store_name: VectorStoreName) -> VectorStore:
     if vector_store_name == "pgvector":
         return PgvectorVectorStore(configured_database_url())
-    return ChromaVectorStore(DEFAULT_CHROMA_DIR)
+    # why: The stand-in service points the query routes at a temporary index through this
+    # override. Check the index that the routes search, not the default one.
+    chroma_dir = app.dependency_overrides.get(get_chroma_dir, get_chroma_dir)()
+    return ChromaVectorStore(chroma_dir)
 
 
 def _require_matching_pgvector_load(store: VectorStore) -> None:

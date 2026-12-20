@@ -36,8 +36,7 @@ docs/running.md	1203	120s	Decision: explanation of the prepared deploy command's
 docs/running.md	986	150s	Decision: the live service's Cloud Run request timeout in its deploy command, REQUEST_DEADLINE_SECONDS=120 in dev/live-mode/service-env.yaml plus 30 seconds
 docs/running.md	1000	150s	Decision: explanation of the live service's request timeout in its deploy command
 docs/running.md	1000	30 seconds	Decision: the live service's 150-second Cloud Run timeout minus REQUEST_DEADLINE_SECONDS=120 in dev/live-mode/service-env.yaml
-docs/running.md	1007	15 seconds	Decision: periodSeconds=15 in the live service's --startup-probe
-docs/running.md	1008	240 seconds	Decision: periodSeconds=15 times failureThreshold=16 in the live service's --startup-probe, the same as STARTUP_SECONDS in src/deploydesk/offline/live_image_check.py
+docs/running.md	1010	240 seconds	Decision: periodSeconds=1 times failureThreshold=240 in the live service's --startup-probe, the same as STARTUP_SECONDS in src/deploydesk/offline/live_image_check.py
 docs/running.md	1275	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
 docs/running.md	3534	1 ms	Source: src/deploydesk/step_events.py
 docs/running.md	4531	1 ms	Source: src/deploydesk/step_events.py

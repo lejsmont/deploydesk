@@ -141,7 +141,15 @@ def _check_revision(service: dict[str, Any], settings: dict[str, str], identity:
     results.append(_result("Startup probe", (
         http_get.get("path") == "/health" and port == 8080
         and "tcpSocket" not in probe and "grpc" not in probe
-    ), "GET /health on port 8080"))
+        # why: Startup loads the search model, so /health then answers in milliseconds, and a
+        # probe each second passes within a second of startup. Before changing either value,
+        # replay the probe as dev/reviews/2026-12-20-f5-cold-start.md does.
+        and probe.get("periodSeconds") == 1
+        and probe.get("timeoutSeconds") == 1
+        # why: 240 attempts a second apart give a new copy 240 seconds to start, as before F5.
+        # Measure the slowest cold start before lowering it.
+        and probe.get("failureThreshold") == 240
+    ), "GET /health on port 8080, periodSeconds=1, timeoutSeconds=1, failureThreshold=240"))
     return results
 
 

@@ -989,7 +989,7 @@ gcloud run deploy deploydesk-live \
   --clear-cloudsql-instances \
   --env-vars-file=dev/live-mode/service-env.yaml \
   --set-secrets=LLM_API_KEY=deploydesk-llm-key:latest,REVIEWER_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-live-api-key:latest \
-  --startup-probe=initialDelaySeconds=0,timeoutSeconds=10,periodSeconds=15,failureThreshold=16,httpGet.port=8080,httpGet.path=/health \
+  --startup-probe=initialDelaySeconds=0,timeoutSeconds=1,periodSeconds=1,failureThreshold=240,httpGet.port=8080,httpGet.path=/health \
   --no-allow-unauthenticated
 ```
 
@@ -1006,9 +1006,10 @@ What the flags do:
   `REVIEWER_MODEL` names the answer-review model. So a visitor with an access code can switch
   answer review on.
 - `--set-secrets`: reads the model key, for both models, and the live service's API key.
-- `--startup-probe`: Cloud Run asks `/health` every 15 seconds, at most 16 times. So a new copy has
-  240 seconds to load the search model and the index. Until `/health` says ready, Cloud Run sends
-  it no request.
+- `--startup-probe`: Cloud Run asks `/health` every second, at most 240 times, and waits a second
+  for each reply. So a new copy has 240 seconds to start. It loads the search model and queries the
+  index before it listens, so `/health` then answers well within the second. Until `/health` says
+  ready, Cloud Run sends it no request.
 - `--no-allow-unauthenticated`: refuses every caller without an identity token. Step 6 lets the
   gateway in.
 
