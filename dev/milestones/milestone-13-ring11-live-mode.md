@@ -550,7 +550,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - [x] committed — `0cd7740`, "T0 — Inventory of what live mode touches, and its Google
       Cloud and Cloudflare checks". This tick is in the commit that follows.
 
-- [ ] **T1 — You finish reading the whole site**
+- [x] **T1 — You finish reading the whole site**
   - Tool: you read and edit · Claude Code checks each edit.
   - Why: carried from milestone 12 (T17). Your read and the two-model review stand in for a reader
     who is new to DeployDesk (decided 2026-12-12). It must be finished before the repository opens.
@@ -578,8 +578,10 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       diagrams passing and the browser checks done in 498.3 s. It ran on `5afccab` plus this
       task's files. The record and this tick came after it; `tests/test_plain_language.py`
       passed on them.
-    - [ ] uploaded by you, and `make demo-hosting-check OPEN=1` exits 0
-    - [ ] committed
+    - [x] uploaded by you, and `make demo-hosting-check OPEN=1` exits 0 — on 2026-12-21,
+      `make demo-upload CONFIRM=1` printed `Commit: de3b68a…`, `Files: 88.` and
+      `Deploy: passed.` Then `make demo-hosting-check OPEN=1` printed `Checks failed: 0.`
+    - [x] committed — `de3b68a`, with CI run 50828667014 green.
 
 ### DeployDesk
 
