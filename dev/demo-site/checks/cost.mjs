@@ -22,12 +22,10 @@
  *   ceiling's own setting, and "Ceiling default:" with the ceiling's value. A row whose
  *   limit has none must show neither. A box's words on ceilings must show only when one
  *   of the limits they name has a ceiling, and the error they quote must be the one that
- *   DeployDesk gives for a setting one above its ceiling. A
- *   box's heading must be larger than the names of its rows. A list of a picture's terms
- *   must stand between that picture and its box, each term in bold before its meaning,
- *   under a label as large as the box's heading. Every place for a figure, in a box or in
- *   a picture, must show the file's value, and no other figure may show. A picture must
- *   say "default" when a setting changes a limit it gives, and must not when none does.
+ *   DeployDesk gives for a setting one above its ceiling. A box's heading must be larger
+ *   than the names of its rows. Every place for a figure, in a box or in a picture, must
+ *   show the file's value, and no other figure may show. A picture must say "default"
+ *   when a setting changes a limit it gives, and must not when none does.
  * - Part 1, the two pictures. The line of the time limits must be drawn to scale: each of
  *   its parts takes the share that limits.json gives, with one wait for each try of a model
  *   call. An example of a call must stand in the part of the line it belongs in: a call
@@ -116,10 +114,6 @@ const SETTING_LABEL = "Setting:", DEFAULT_LABEL = "Default:", CODE_LABEL = "In t
 // How the two lines for a ceiling start: with the name of the ceiling's own setting, and
 // with the ceiling's default value.
 const CEILING_SETTING_LABEL = "Ceiling setting:", CEILING_DEFAULT_LABEL = "Ceiling default:";
-// How far two sizes of letters may differ and still count as the same size, in pixels.
-// why: the browser works a size out from the look's scale as a fraction of a pixel, so two
-// sizes from the same step of the scale can differ in their last digits.
-const SIZE_SLACK_PX = 0.01;
 // How far a part of the line may lie from its place, in pixels.
 // why: the browser sets each part to a fraction of a pixel, so a part that is to scale lies
 // within one pixel of its place. On a phone 320 px wide, one pixel is under half a second
@@ -294,9 +288,9 @@ export function recordingsListed(listed, recordings) {
 
 /**
  * Compare part 1 of the page on show with `limits`, which is what limits.json holds.
- * Returns {problems, limits, set, coded, ceilings, sums, places, pictures, groups, terms}:
+ * Returns {problems, limits, set, coded, ceilings, sums, places, pictures, groups}:
  * how many limits, rows with a setting, rows with a value that only the code sets, rows
- * with a ceiling, sums, places for a figure, pictures, groups and terms were compared.
+ * with a ceiling, sums, places for a figure, pictures and groups were compared.
  * - The page must have filled itself.
  * - Each group, marked data-group, holds one picture, and one box below it, marked
  *   data-limit-box. The box's heading is larger than the names of its rows.
@@ -318,10 +312,6 @@ export function recordingsListed(listed, recordings) {
  *   words that show, in the box of its row. An error that they quote,
  *   marked data-ceiling-error with a limit, is the one that DeployDesk gives when that
  *   limit's setting is one above its ceiling.
- * - Part 1 holds a list of a picture's terms, marked data-terms-of with the picture's
- *   name. It stands in that picture's group, below the picture and above the box. Its
- *   label shows, at the size of the box's heading. Each item shows a term in bold, then
- *   the term's meaning.
  * - Each place marked data-limit-value shows the value of its limit, and each place marked
  *   data-limit-sum shows the sum that the file gives. That holds in a box and in a picture.
  * - No other figure shows in part 1.
@@ -365,25 +355,6 @@ export async function limitsShown(page, limits) {
         headingSize: size(headingOf(boxes[0])),
       };
     };
-    const termsOf = list => {
-      const group = list.closest("[data-group]"), box = group?.querySelector("[data-limit-box]");
-      const picture = [...(group?.querySelectorAll("[data-picture]") ?? [])].find(found => found.dataset.picture === list.dataset.termsOf);
-      return {
-        of: list.dataset.termsOf, placed: Boolean(picture),
-        below: Boolean(picture) && top(list) >= bottom(picture),
-        above: Boolean(box) && bottom(list) <= top(box),
-        labelSize: size(headingOf(list)), headingSize: size(headingOf(box)),
-        items: [...list.querySelectorAll("li")].map(item => {
-          const term = item.querySelector("b"), named = term ? see.seen(term) : "", all = see.seen(item);
-          return {
-            seen: all, term: named,
-            // why: a term is in bold when its letters are heavier than those of its meaning.
-            bold: Boolean(term) && Number(getComputedStyle(term).fontWeight) > Number(getComputedStyle(item).fontWeight),
-            meaning: all.startsWith(named) ? all.slice(named.length).replace(/^[\s:]+/, "") : "",
-          };
-        }),
-      };
-    };
     const gives = root => ({
       seen: see.seen(root),
       values: [...root.querySelectorAll("[data-limit-value]")].map(limitOf),
@@ -402,7 +373,6 @@ export async function limitsShown(page, limits) {
       sums: [...part.querySelectorAll("[data-limit-sum]")].map(found => place(found, found.dataset.limitSum)),
       rows: [...part.querySelectorAll("[data-limit]")].map(rowOf),
       groups: [...part.querySelectorAll("[data-group]")].map(groupOf),
-      terms: [...part.querySelectorAll("[data-terms-of]")].map(termsOf),
       pictures: [...part.querySelectorAll("[data-picture]")].map(picture => ({name: picture.dataset.picture, ...gives(picture)})),
       loose: see.loose(part, places),
     };
@@ -410,7 +380,7 @@ export async function limitsShown(page, limits) {
   if (shown.state !== "ready") {
     return {
       problems: [`The page didn't fill itself: its state is "${shown.state}"`],
-      limits: 0, set: 0, coded: 0, ceilings: 0, sums: 0, places: 0, pictures: 0, groups: 0, terms: 0,
+      limits: 0, set: 0, coded: 0, ceilings: 0, sums: 0, places: 0, pictures: 0, groups: 0,
     };
   }
 
@@ -546,24 +516,6 @@ export async function limitsShown(page, limits) {
     }
   }
 
-  if (!shown.terms.length) problems.push("Part 1 holds no list of a picture's terms, marked data-terms-of");
-  for (const list of shown.terms) {
-    const terms = `The terms of the picture "${list.of}"`;
-    if (!list.placed) problems.push(`${terms} stand in no group that holds that picture`);
-    else if (!list.below) problems.push(`${terms} don't stand below that picture`);
-    if (list.placed && !list.above) problems.push(`${terms} don't stand above the box of their group`);
-    if (list.labelSize === null) {
-      problems.push(`${terms} show no label`);
-    } else if (list.headingSize !== null && Math.abs(list.labelSize - list.headingSize) > SIZE_SLACK_PX) {
-      problems.push(`${terms}: their label is ${pixels(list.labelSize)}, and the heading of the box under them is ${pixels(list.headingSize)}. The two must be the same size`);
-    }
-    if (!list.items.length) problems.push(`${terms} hold no term`);
-    for (const item of list.items) {
-      if (!item.term || !item.bold) problems.push(`${terms}: an item shows no term in bold: ${quoted(item.seen)}`);
-      else if (!item.meaning) problems.push(`${terms}: the term "${item.term}" shows no meaning after it`);
-    }
-  }
-
   // A picture gives the limit of each value in it, and the limits that each of its sums
   // comes from.
   for (const picture of shown.pictures) {
@@ -578,7 +530,6 @@ export async function limitsShown(page, limits) {
     problems, limits: Object.keys(limits).length, set: starting(SETTING_LABEL), coded: starting(CODE_LABEL),
     ceilings: shown.rows.filter(row => row.ceilingLines.length).length, sums: SUMS.length,
     places: shown.values.length + shown.sums.length, pictures: shown.pictures.length, groups: shown.groups.length,
-    terms: shown.terms.reduce((sum, list) => sum + list.items.length, 0),
   };
 }
 
@@ -1414,7 +1365,6 @@ export async function proveCost(browser, base, withPage) {
     box.querySelector("h4").style.setProperty("font-size", getComputedStyle(box.querySelector("[data-limit-name]")).fontSize);
   }, null, page => limitsShown(page, limits)), [
     "The box of the group \"time\": its heading is ",
-    "The terms of the picture \"time\": their label is ",
   ]);
   insist("with a box moved above its picture, and a second box put in the other group", await edited(ADDRESS, () => {
     const time = document.querySelector("[data-group=\"time\"]");
@@ -1424,20 +1374,7 @@ export async function proveCost(browser, base, withPage) {
     document.querySelector("[data-group=\"repeats\"]").append(second);
   }, null, page => limitsShown(page, limits)), [
     "The group \"time\": its box doesn't stand below its picture",
-    "The terms of the picture \"time\" don't stand above the box of their group",
     "The group \"repeats\" holds 2 boxes, marked data-limit-box. It needs one",
-  ]);
-  insist("with the list of terms moved to the other group, its label taken out, a term no longer in bold, and a meaning taken out", await edited(ADDRESS, () => {
-    const list = document.querySelector("[data-terms-of]"), [first, second] = list.querySelectorAll("li");
-    document.querySelector("[data-group=\"repeats\"]").append(list);
-    list.querySelector("h4").remove();
-    first.querySelector("b").style.setProperty("font-weight", "inherit");
-    second.replaceChildren(second.querySelector("b"));
-  }, null, page => limitsShown(page, limits)), [
-    "The terms of the picture \"time\" stand in no group that holds that picture",
-    "The terms of the picture \"time\" show no label",
-    "The terms of the picture \"time\": an item shows no term in bold: ",
-    "The terms of the picture \"time\": the term \"",
   ]);
   insist("with the line out of scale, the key's line for a retry taken out, and two steps renamed", await edited(ADDRESS, () => {
     const timeline = document.querySelector("[data-timeline]");
@@ -1722,7 +1659,7 @@ export async function checkCost(browser, base, withPage) {
   const onDisk = recordingsListed(listed, recordings);
   report("Recordings that manifest.json lists", onDisk.problems, `Recordings: ${onDisk.listed}`);
   await visit("Limits", page => limitsShown(page, limits),
-    result => `Limits: ${result.limits}. Rows with a setting: ${result.set}. Rows set in the code: ${result.coded}. Sums: ${result.sums}. Places for a figure: ${result.places}. Pictures: ${result.pictures}. Groups: ${result.groups}. Terms: ${result.terms}`);
+    result => `Limits: ${result.limits}. Rows with a setting: ${result.set}. Rows set in the code: ${result.coded}. Sums: ${result.sums}. Places for a figure: ${result.places}. Pictures: ${result.pictures}. Groups: ${result.groups}`);
   await visit("Pictures", page => picturesDrawn(page, limits, steps), result => `Parts of the line: ${result.parts}. Steps named: ${result.steps}`);
   // The loops, at each width and each text size. A problem names the visit it was found on.
   const touching = [];

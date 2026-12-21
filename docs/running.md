@@ -5209,8 +5209,8 @@ make demo-serve
 
 In the first picture, the waits at the end of the line take the share of the line that the limits
 give them. In the second, each loop's words touch its arrow. When a setting changes a limit that
-a picture shows, the picture says once that it shows the defaults. Under the first picture, the list "Terms in the picture" comes before
-the box. Each picture's box stands under it, with one row for each limit. Beside its name, a row
+a picture shows, the picture says once that it shows the defaults. Each picture's box stands under
+it, with one row for each limit. Beside its name, a row
 shows "Setting:" and "Default:" when a setting changes its limit, and "In the code:" when none
 does. Under the limits, the recorded questions stand from the cheapest to the most expensive. An
 entry links to the home page when the home page offers its question.

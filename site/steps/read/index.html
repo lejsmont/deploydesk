@@ -59,7 +59,7 @@
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
               <h3>This step reads the question before any search or model call</h3>
-              <p>Code reads the wording. No model has seen the question yet.</p>
+              <p>Code checks the wording against fixed lists of rules to determine whether to hand off immediately.</p>
             </figcaption>
             <ol class="route row-from-1-33" role="list">
               <li class="stop">
@@ -112,15 +112,15 @@
                   <path class="soft" d="M100 70h46v4h-46zM100 78h28v4h-28z"/>
                 </svg>
                 <div class="stop-text">
-                  <h4>Four kinds of question end at this step</h4>
-                  <p>Three are handed off at once:</p>
+                  <h4>Four types of questions are handed off or declined at this step</h4>
+                  <p>Three types are handed off at once:</p>
                   <ul>
                     <li>a request for a change;</li>
                     <li>a request for a tool DeployDesk lacks;</li>
                     <li>a change hidden in encoded text.</li>
                   </ul>
                   <p>A handoff means DeployDesk says that a billing specialist must answer, and why.</p>
-                  <p>A blank question is declined. A decline means DeployDesk says that it can't answer, and why.</p>
+                  <p>The fourth type is declined: a blank question. A decline means DeployDesk says that it can't answer, and why.</p>
                   <p>Any other question goes on to the next step.</p>
                 </div>
               </li>

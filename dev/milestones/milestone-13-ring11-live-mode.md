@@ -571,9 +571,13 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
   - What this can't show: whether a person new to DeployDesk can follow the site. You know
     DeployDesk already.
   - Done when (each asserted):
-    - [ ] you read every page under `site/`
-    - [ ] each edit checked, and the docs that repeat its wording changed with it
-    - [ ] `make check` green
+    - [x] you read every page under `site/` — you said so on 2026-12-21, after the last three pages.
+    - [x] each edit checked, and the docs that repeat its wording changed with it — listed in
+      `dev/reviews/2026-12-21-t1-site-reading.md`, with the ten fixes that you approved.
+    - [x] `make check` green — exit 0 on 2026-12-21, with statement coverage at 99.15%, 95/95
+      diagrams passing and the browser checks done in 498.3 s. It ran on `5afccab` plus this
+      task's files. The record and this tick came after it; `tests/test_plain_language.py`
+      passed on them.
     - [ ] uploaded by you, and `make demo-hosting-check OPEN=1` exits 0
     - [ ] committed
 

@@ -25,17 +25,10 @@
 }
 .cost .group + .group { margin-block-start: var(--s2); }
 
-/* The list of a picture's terms: a label, then each term in bold before its meaning. */
-.terms > ul {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-}
 /* why: a box's heading is the name of the whole box, so it is one size larger than the
  * names of the rows under it. deep-dive.css sets a heading in a card as large as the body
- * text, which is the size of a row's name. The label of the terms is as large as the box's
- * heading, so the two blocks under the first picture read as a pair. */
-.terms > h4, .limit-box > h4 { font-size: var(--s1); }
+ * text, which is the size of a row's name. */
+.limit-box > h4 { font-size: var(--s1); }
 
 /* A group's box: a heading, then one row for each limit, then the links. A thin rule
  * parts the rows.

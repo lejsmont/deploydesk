@@ -1,7 +1,7 @@
 /*
  * The deep dive "Search the policies": how a policy is loaded, the pictures of the search's
- * five parts, the board of 32 tiles with its bar, the 8 chunks handed over, and the answer's
- * limits. deep-dive.css holds what every deep dive shares, such as the question's box and a
+ * five parts, the board of 32 tiles with its bar, and the 8 chunks handed over.
+ * deep-dive.css holds what every deep dive shares, such as the question's box and a
  * picture's table. Every colour and size is a token from tokens.css, and no rule tests the
  * screen's width.
  */
@@ -1007,98 +1007,4 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
   .dock { position: static; }
   .views > li + li { margin-block-start: var(--s-2); }
   .col-head, .asked { display: none; }
-}
-
-/* ------------------------------------------------------------------------------------- */
-/* After the board: the answer's two limits */
-
-.limits {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s1);
-  max-inline-size: calc(var(--measure) * 4 / 3);
-}
-.limit > p { font-weight: var(--weight-bold); }
-/* A scale from 0 to --max. Each bar on it reaches --to. */
-.scale {
-  position: relative;
-  block-size: var(--s3);
-  margin-block: var(--s4) var(--s-4);
-  border-block-end: var(--border-thin) solid var(--line);
-}
-.scale > i {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline-start: 0;
-  inline-size: calc(var(--to) / var(--max) * 100%);
-}
-.scale > .then {
-  block-size: var(--s1);
-  background: var(--track);
-  border: var(--border-thin) dashed var(--line);
-  border-block-end: 0;
-}
-.scale > .now {
-  block-size: var(--s3);
-  background: var(--work);
-  border: var(--border-thin) solid var(--line);
-  border-block-end: 0;
-}
-.scale > .here {
-  inset-inline-start: calc(var(--to) / var(--max) * 100%);
-  inline-size: 0;
-  block-size: calc(var(--s3) + var(--s0));
-  border-inline-start: calc(var(--border-thin) * 2) solid var(--line);
-}
-.scale > .here > b {
-  position: absolute;
-  inset-block-end: 100%;
-  inset-inline-start: 0;
-  padding-inline: var(--s-3);
-  transform: translateX(-50%);
-  background: var(--highlight);
-  border: var(--border-thin) solid var(--line);
-  color: var(--on-check);
-  font-size: var(--s-1);
-  white-space: nowrap;
-}
-/* The two scales' numbers. Each is the number in the words beside its bar: the page's text
- * alternative and its key name the same ones.
- * why: change a number here only together with those words. */
-.scale.days { --max: 30; }
-.scale.days > .then { --to: 30; }
-.scale.days > .now { --to: 14; }
-.scale.days > .here { --to: 11; }
-.scale.tickets { --max: 40; }
-.scale.tickets > .then { --to: 40; }
-.scale.tickets > .now { --to: 25; }
-.scale.tickets > .here { --to: 24; }
-.keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-4) var(--s0);
-  max-inline-size: none;
-  font-size: var(--s-1);
-}
-.keys > span {
-  display: flex;
-  align-items: center;
-  gap: var(--s-4);
-}
-.keys i {
-  inline-size: var(--s1);
-  block-size: var(--s-1);
-  background: var(--work);
-  border: var(--border-thin) solid var(--line);
-}
-.keys i.then {
-  background: var(--track);
-  border-style: dashed;
-}
-.verdict {
-  inline-size: fit-content;
-  padding: var(--s-2) var(--s0);
-  background: var(--surface);
-  border: var(--node-stroke) solid var(--line);
-  font-weight: var(--weight-bold);
 }

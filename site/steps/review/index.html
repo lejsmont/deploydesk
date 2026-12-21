@@ -222,7 +222,7 @@
 
         <section class="part stack gap-s3" id="works" data-part="how" aria-labelledby="works-title">
           <h2 id="works-title">How the answer-review model reviews a draft, on two recorded questions</h2>
-          <p class="lead">The answer-review model reads one draft and gives a verdict. Code checks the reply, then decides what the verdict does.</p>
+          <p class="lead">The answer-review model reads one draft and gives a verdict. The next step is determined in code by the verdict.</p>
 
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
@@ -357,13 +357,13 @@
               <div class="box card stack gap-s-1">
                 <h4>A reading while a revision is left</h4>
                 <p>By default, that is the first reading.</p>
-                <p class="chips"><span class="chip hit">Accept</span><span class="chip">Revise</span><span class="chip hit">Not enough evidence, and the draft hands off</span><span class="chip skipped">Not enough evidence, and the draft doesn't hand off</span></p>
+                <p class="chips"><span class="chip hit">Accept</span><span class="chip">Revise</span><span class="chip hit">Not enough evidence, and the draft hands off</span><span class="chip">Not enough evidence, and the draft doesn't hand off: Decline</span></p>
                 <p>Accept and revise each have a way on, as drawn above. After “not enough evidence”, a draft that hands off goes out, and DeployDesk declines any other draft.</p>
               </div>
               <div class="box card stack gap-s-1">
                 <h4>A reading when no revision is left</h4>
                 <p>By default, that is the second reading.</p>
-                <p class="chips"><span class="chip hit">Accept</span><span class="chip skipped">Revise</span><span class="chip hit">Not enough evidence, and the draft hands off</span><span class="chip skipped">Not enough evidence, and the draft doesn't hand off</span></p>
+                <p class="chips"><span class="chip hit">Accept</span><span class="chip skipped">Revise</span><span class="chip hit">Not enough evidence, and the draft hands off</span><span class="chip">Not enough evidence, and the draft doesn't hand off: Decline</span></p>
                 <p>The draft goes out if it is accepted, or if it hands off and the verdict is “not enough evidence”. Otherwise DeployDesk declines.</p>
               </div>
             </div>

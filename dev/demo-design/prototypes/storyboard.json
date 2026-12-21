@@ -4,7 +4,7 @@
       "id": "read",
       "name": "Read the question",
       "kind": "check",
-      "does": "Reads the question before any search or model call. A request for a change becomes a ticket request here. Code hands off hostile wording at once, and declines a blank question."
+      "does": "Reads the question before any search or model call. A request for a change becomes a ticket request here. Code hands off hostile wording immediately, and declines a blank question."
     },
     {
       "id": "plan",
@@ -28,7 +28,7 @@
       "id": "draft",
       "name": "Write a draft",
       "kind": "work",
-      "does": "The answer model writes a draft from the question and the evidence. The draft can say that a billing specialist must answer."
+      "does": "The answer model (LLM) writes a draft from the question and the evidence. The draft can say that the question requires a billing specialist to answer."
     },
     {
       "id": "check",
@@ -40,13 +40,13 @@
       "id": "review",
       "name": "Review, if switched on",
       "kind": "check",
-      "does": "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines, unless the draft hands off: then the draft goes out. When it is off, the draft goes straight out."
+      "does": "When answer review is on, the answer-review model (LLM) reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines, unless the draft hands off: then the draft goes out, saying that a billing specialist must answer this question. When it is off, the draft goes straight out."
     },
     {
       "id": "answer",
       "name": "Answer, or a handoff that the draft wrote",
       "kind": "end",
-      "does": "The checked draft goes out. If a look-up failed, a sentence at its end names it. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running."
+      "does": "The checked draft goes out. If a look-up failed, code adds a sentence at the end that names it. If the draft says a billing specialist must answer, the reply is a handoff."
     },
     {
       "id": "decline",

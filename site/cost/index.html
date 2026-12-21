@@ -111,7 +111,7 @@
               <figcaption class="stack gap-s-3">
                 <p class="tag">Illustration</p>
                 <h3>The time limits: a model call starts only while enough time is left</h3>
-                <p>The line is drawn to scale<span data-by-default-for="request_deadline_seconds llm_timeout_seconds llm_max_retries">, and its times are the defaults</span>. Where each call sits is only an example.</p>
+                <p>The line is drawn to scale<span data-by-default-for="request_deadline_seconds llm_timeout_seconds llm_max_retries">, and its times are the defaults</span>. This is an example for illustration purposes.</p>
               </figcaption>
               <div class="timeline stack gap-s1" data-timeline>
                 <div class="stack gap-s-3">
@@ -119,7 +119,7 @@
                   <div class="line" aria-hidden="true" data-line><span class="open" data-line-part="open"></span></div>
                   <div class="reserve stack gap-s-3">
                     <span class="bracket" aria-hidden="true"></span>
-                    <p>A new call starts only while at least <b data-limit-sum="call-allowance"></b>&nbsp;s are left. Those last <b data-limit-sum="call-allowance"></b>&nbsp;s are the waits that one call may need:</p>
+                    <p>A new call starts only while at least <b data-limit-sum="call-allowance"></b>&nbsp;s are left. Those last <b data-limit-sum="call-allowance"></b>&nbsp;s are the time that one call may need waiting for a response:</p>
                     <ul class="bare stack gap-s-4" role="list">
                       <li><span class="swatch first" aria-hidden="true"></span> for its first try: <b data-limit-value="llm_timeout_seconds"></b>&nbsp;s</li>
                       <li data-when-retries><span class="swatch retry" aria-hidden="true"></span> for each retry: <b data-limit-value="llm_timeout_seconds"></b>&nbsp;s</li>
@@ -140,25 +140,13 @@
                     <div class="track" aria-hidden="true"><span class="time-check" data-time-check></span><span class="no-call" data-no-call></span></div>
                     <p>Here too little time is left, so the call can't start.</p>
                     <ul>
-                      <li>A call to the answer model: DeployDesk declines.</li>
-                      <li>Answer review's call: the checked draft goes out without answer review.</li>
+                      <li>A call to the answer model (the LLM that drafts the answer): DeployDesk declines, that is, it says it can't answer and why.</li>
+                      <li>Answer review's call (the LLM that reviews the answer): the checked draft goes out without answer review.</li>
                     </ul>
                   </li>
                 </ul>
               </div>
             </figure>
-
-            <div class="terms stack gap-s-3" data-terms-of="time">
-              <h4>Terms in the picture</h4>
-              <ul>
-                <li><b>Wait</b>: the time a call waits while no part of the reply arrives.</li>
-                <li><b>Answer model</b>: the language model that drafts each answer.</li>
-                <li><b>Answer review</b>: an optional step, where a second language model, the answer-review model, reads a draft before it goes out.</li>
-                <li><b>Decline</b>: DeployDesk says that it can't answer, and why. Its reply also says that a billing specialist must answer.</li>
-                <li><b>Handoff</b>: DeployDesk says that a billing specialist must answer, and why.</li>
-                <li><b>Billing specialist</b>: the person who answers a handed-off question.</li>
-              </ul>
-            </div>
 
             <div class="box card limit-box" data-limit-box>
               <h4>The time limits: settings and detail</h4>
@@ -192,11 +180,7 @@
                     <p data-when-setting="false">In the code: <span data-limit-value></span></p>
                   </div>
                 </div>
-                <p>When a model call fails, after any retries it made:</p>
-                <ul>
-                  <li>A call to the answer model: DeployDesk declines.</li>
-                  <li>Answer review's call: the same as when it can't start, above.</li>
-                </ul>
+                <p>When a model call fails, after any retries it made, it behaves the same as when it can't start, above.</p>
               </div>
               <ul class="limit-links">
                 <li><a href="/steps/decline/#works">The deep dive “Decline” shows when no time is left for a model call</a></li>
@@ -223,8 +207,8 @@
                  against it. A browser check measures that they touch, and that each way
                  out's arrow and its sign stand on one row.
                  - "look-ups": out from "Plan the next step" to a look-up, and back. Its
-                   way out stands beside the arrow. The search has no loop, because a
-                   question searches at most once: the caption says so.
+                   way out stands beside the arrow. The search has no loop: the caption
+                   says why.
                  - "repair": out of "Check the result" and back into it. The line it
                    leaves by runs on down, past its way out.
                  - "revision": from under "Review, if switched on", up the lane at the
@@ -236,7 +220,7 @@
                 <p class="tag">Illustration</p>
                 <h3>The repetition limits: how often each step may repeat</h3>
                 <p data-by-default-for="max_look_ups max_repairs max_revisions">The limits are the defaults.</p>
-                <p>The step “<span data-names-step="search">Search the policies</span>” has no loop here, because a question searches at most once.</p>
+                <p>The step “<span data-names-step="search">Search the policies</span>” has no loop here, because search for policies would always return the same result if it works.</p>
               </figcaption>
               <div class="loops">
                 <p class="at" data-row="plan"><span class="station" data-kind="plan" data-names-step="plan">Plan the next step</span></p>
@@ -285,7 +269,6 @@
                 </div>
                 <ul>
                   <li>Only look-ups count toward this limit, and a look-up that fails counts too.</li>
-                  <li>The search doesn't count, because a question searches at most once. So a question that makes every look-up it is allowed still searches the policies, unless it needs one more or every look-up failed.</li>
                   <li>At zero, DeployDesk declines any question that needs a look-up.</li>
                 </ul>
               </div>
@@ -300,7 +283,7 @@
                     <p data-when-ceiling>Ceiling default: <span data-ceiling-value></span></p>
                   </div>
                 </div>
-                <p>Each draft gets this many repairs. That holds for the first draft, and for each revision.</p>
+                <p>Each draft gets this many repairs: the first draft, and each revision.</p>
                 <p>While the draft has a repair left, the check asks for one when a reply:</p>
                 <ul>
                   <li>can't be read;</li>

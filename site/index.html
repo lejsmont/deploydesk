@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>How DeployDesk's agentic loop answers a question</title>
+    <title>DeployDesk: AI agentic customer support automation</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -33,10 +33,15 @@
     </header>
     <main id="main" tabindex="-1" class="center stack gap-s2">
       <div class="page-heading stack gap-s-1">
-        <h1>How DeployDesk's agentic loop answers a question</h1>
+        <h1>DeployDesk: AI agentic customer support automation</h1>
         <!-- The design brief's one line, quoted exactly. -->
         <p class="lede">DeployDesk is an AI agentic loop that answers billing questions for a fictional company's support team, from the customer's account and the company's policies.</p>
-        <p>The company is also called DeployDesk.</p>
+        <p>A support agent gives customers' questions to this agentic loop and receives automated responses. The loop can give three kinds of responses:</p>
+        <ul>
+          <li>an answer: a response based on the information available;</li>
+          <li>a handoff: a request for a billing specialist to provide a response;</li>
+          <li>a decline: a response saying that DeployDesk can't answer the question.</li>
+        </ul>
       </div>
       <noscript>
         <p class="box">This page plays a recorded question, and that needs JavaScript. Without it, the list below still names each step of the loop in order, and says what it does.</p>
@@ -246,7 +251,7 @@
               <ol class="loop-steps" role="list">
                 <li class="step" data-step="read" data-kind="check">
                   <a class="step-link" href="/steps/read/"><span class="step-name">Read the question</span></a>
-                  <p class="step-does">Reads the question before any search or model call. A request for a change becomes a ticket request here. Code hands off hostile wording at once, and declines a blank question.</p>
+                  <p class="step-does">Reads the question before any search or model call. A request for a change becomes a ticket request here. Code hands off hostile wording immediately, and declines a blank question.</p>
                 </li>
                 <li class="step" data-step="plan" data-kind="plan">
                   <a class="step-link" href="/steps/plan/"><span class="step-name">Plan the next step</span></a>
@@ -262,7 +267,7 @@
                 </li>
                 <li class="step" data-step="draft" data-kind="work">
                   <a class="step-link" href="/steps/draft/"><span class="step-name">Write a draft</span></a>
-                  <p class="step-does">The answer model writes a draft from the question and the evidence. The draft can say that a billing specialist must answer.</p>
+                  <p class="step-does">The answer model (LLM) writes a draft from the question and the evidence. The draft can say that the question requires a billing specialist to answer.</p>
                 </li>
                 <li class="step" data-step="check" data-kind="check">
                   <a class="step-link" href="/steps/check/"><span class="step-name">Check the result</span></a>
@@ -271,11 +276,11 @@
                 <li class="step" data-step="review" data-kind="check">
                   <a class="step-link" href="/steps/review/"><span class="step-name">Review, if switched on</span></a>
                   <span class="step-off needs-script">off</span>
-                  <p class="step-does">When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines, unless the draft hands off: then the draft goes out. When it is off, the draft goes straight out.</p>
+                  <p class="step-does">When answer review is on, the answer-review model (LLM) reads the checked draft. It can accept it or ask for a revision, at most one by default. If it says the evidence isn't enough, DeployDesk declines, unless the draft hands off: then the draft goes out, saying that a billing specialist must answer this question. When it is off, the draft goes straight out.</p>
                 </li>
                 <li class="step" data-step="answer" data-kind="end">
                   <a class="step-link" href="/steps/answer/"><span class="step-name">Answer, or a handoff that the draft wrote</span></a>
-                  <p class="step-does">The checked draft goes out. If a look-up failed, a sentence at its end names it. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running.</p>
+                  <p class="step-does">The checked draft goes out. If a look-up failed, code adds a sentence at the end that names it. If the draft says a billing specialist must answer, the reply is a handoff.</p>
                 </li>
                 <li class="step" data-step="decline" data-kind="end">
                   <a class="step-link" href="/steps/decline/"><span class="step-name">Decline</span></a>

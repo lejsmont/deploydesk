@@ -53,7 +53,7 @@
           <p class="kicker">Deep dive</p>
           <h1 class="sign title-sign"><span class="face"><span class="body">The prompt loop</span></span></h1>
         </div>
-        <p class="lead">The prompt loop is optional. It runs only on demand, when a pass is started by hand, and DeployDesk answers questions without it.</p>
+        <p class="lead">The purpose of the prompt loop is to improve the quality of answers that the answer model writes. It does this by improving prompts, based on grades from the judge model, which are checked by hand. It is optional. It runs only on demand, when it is started by hand.</p>
 
         <section class="part stack gap-s3" id="why" data-part="why" aria-labelledby="why-title">
           <h2 id="why-title">Why the prompt loop exists</h2>
@@ -135,7 +135,7 @@
              prompts, each with the step that uses it. -->
         <section class="part stack gap-s3" id="prompts" data-part="works-from" aria-labelledby="prompts-title">
           <h2 id="prompts-title">The prompts DeployDesk uses: where, and what for</h2>
-          <p class="lead">DeployDesk's prompt files are four prompts. The prompt loop may change these four, and nothing else.</p>
+          <p class="lead">DeployDesk's prompt files are four prompts. The prompt loop may change only these four.</p>
 
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
@@ -211,7 +211,7 @@
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
               <h3>The loop, as it would run in production</h3>
-              <p>Each step is explained here once. The next part shows steps 1 to 8 on one pass.</p>
+              <p>Each step is explained below. The next part shows steps 1 to 8 on one pass.</p>
               <p class="needs-script">Press Play to follow one round. Back and Continue move one station.</p>
             </figcaption>
             <div class="ring-stage" data-ring-stage>
@@ -331,7 +331,7 @@
                         <rect class="faint" x="3" y="3" width="58" height="42"/>
                       </svg>
                       <div class="ring-words">
-                        <p>A held-out question is one of 6 questions kept away from the proposer model. In production, they come from the customers' questions that this pass read from the log. After Human Eval, code picks them at random from the questions whose every answer the judge model passed.</p>
+                        <p>A held-out question is one of 6 questions kept away from the proposer model (the language model that suggests prompt edits). In production, they come from the customers' questions that this pass read from the log. After Human Eval, code picks them at random from the questions whose answers the judge model passed.</p>
                         <p>They are drawn so that the retest can ask them again, with the prompt edit. The proposer model never saw them, so it cannot use them for prompt improvement. When they are retested with the prompt edit, they show whether the prompt edit breaks them (a regression).</p>
                       </div>
                     </div>
@@ -402,7 +402,7 @@
                         <rect class="gold" x="30" y="64" width="34" height="16"/><rect class="tile" x="72" y="64" width="34" height="16"/>
                       </svg>
                       <div class="ring-words">
-                        <p>The rules guard against breaking an answer. They don't say what a prompt edit is worth. The decision is made by a human on the prompt edit approval page. A human may override the rules, for example keep the prompt edit even if a rule is broken.</p>
+                        <p>The rules guard against breaking an answer. They don't decide whether to keep a prompt edit. The decision is made by a human on the prompt edit approval page. A human may override the rules, for example keep the prompt edit even if a rule is broken.</p>
                         <p>Keeping a prompt edit against its verdict takes two things:</p>
                         <ul>
                           <li>a warning that is confirmed;</li>
@@ -479,9 +479,8 @@
                 <ul>
                   <li>answered once without the prompt edit, and once with it;</li>
                   <li>a question that starts failing is answered once more;</li>
-                  <li>code checks, which call no model, compare each answer with its answer key.</li>
+                  <li>code checks compare each answer with its answer key.</li>
                 </ul>
-                <p>The answers without the prompt edit can be reused from the reference run: 3 earlier runs of these questions, kept to compare DeployDesk's scores before and after a change.</p>
               </li>
             </ul>
           </figure>
@@ -557,7 +556,7 @@
                     <rect class="faint" x="14" y="6" width="36" height="36"/><text class="mid" x="32" y="30">?</text>
                   </svg>
                   <h5>They have no answer key</h5>
-                  <p>Customers' questions have none either. So the judge model graded the saved answers, as in step 3.</p>
+                  <p>These generated questions have no answer key. So the judge model graded the saved answers, as in step 3.</p>
                 </li>
               </ul>
             </figure>
@@ -1054,7 +1053,7 @@
             </article>
 
             <article class="stack gap-s0 case">
-              <h3>The repository's own checks fail with the prompt edit in place</h3>
+              <h3>The DeployDesk repository's own checks fail with the prompt edit in place</h3>
               <figure class="picture stack gap-s-1">
                 <figcaption><p class="tag">Illustration</p></figcaption>
                 <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A prompt with one changed line, an arrow, a list of checks with one crossed out, and a stop sign.">

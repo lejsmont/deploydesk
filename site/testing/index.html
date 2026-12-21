@@ -60,8 +60,8 @@
             <figcaption class="stack gap-s-3">
               <p class="tag">Illustration</p>
               <h3>First whether DeployDesk works, then what each change does</h3>
-              <p>DeployDesk answers billing questions with a language model. Testing first shows whether it works as intended: how many of its answers do what a good answer to their question must do.</p>
-              <p>When those scores are good, they are kept. To judge a change, the same questions are scored the same way, and the new scores are compared with those kept. They show whether the change helped, or made a question fail, and how.</p>
+              <p>DeployDesk answers billing questions with a language model. Testing shows whether it works as intended: how many of its answers use the right evidence, look-ups and handoff decision.</p>
+              <p>Those scores are kept as an evaluation metric. To judge a change, the same questions are scored the same way, and the new scores are compared with those kept. They show whether the change helped, or made a question fail, and how.</p>
             </figcaption>
             <ol class="route row-from-1-33" role="list">
               <li class="stop">
@@ -120,9 +120,8 @@
           <figure class="picture stack gap-s0">
             <figcaption class="stack gap-s-3">
               <p class="tag real sourced">Counted on 2026-11-05 · report <span data-report="evals/reports/2026-11-05-reference-run.md:1">2026-11-05-reference-run</span></p>
-              <h3><span data-report="evals/reports/2026-11-05-reference-run.md:9">53</span> questions that never change, each with an answer key</h3>
-              <p>A question set is a list of questions that DeployDesk is scored on. Each question in it has an answer key, which says what a good answer must do.</p>
-              <p>The frozen <span data-report="evals/reports/2026-11-05-reference-run.md:9">53 eval questions</span> are a question set that never changes. So the questions and their answer keys stay the same from run to run.</p>
+              <h3><span data-report="evals/reports/2026-11-05-reference-run.md:9">53</span> evaluation questions that never change, each with an answer key</h3>
+              <p>The frozen <span data-report="evals/reports/2026-11-05-reference-run.md:9">53 eval questions</span> are a list of questions that DeployDesk is scored on. Each has an answer key, which says what a good answer must do.</p>
             </figcaption>
             <div class="grid grid-half">
               <div class="box card stack gap-s-1">
@@ -149,9 +148,9 @@
                 </svg>
                 <h4>What an answer key names</h4>
                 <ul>
-                  <li>the documents a good answer cites;</li>
-                  <li>the account look-ups it makes;</li>
-                  <li>whether it hands off;</li>
+                  <li>the documents that a good answer would cite;</li>
+                  <li>the account look-ups it would make;</li>
+                  <li>whether it would hand off;</li>
                   <li>for <span data-report="evals/reports/2026-11-05-reference-run.md:57">39</span> of the <span data-report="evals/reports/2026-11-05-reference-run.md:9">53</span>, the chunks that the search must find.</li>
                 </ul>
                 <p>A handoff means DeployDesk says that a billing specialist must answer, and why. A chunk is one piece of a policy document.</p>
