@@ -209,3 +209,66 @@ These three cold starts varied widely. uvicorn's startup was complete at 18.588,
 seconds. The first container spent 10.856 seconds before the first-time work began. In the probe
 replay, that stage took 2.078 seconds. The cause of the slow first container wasn't found. So
 these medians say less than the probe replay does.
+
+## After the fix, on Cloud Run
+
+Commit `191fb7d` was deployed with Option 4's steps on 2026-12-20, as revision
+`deploydesk-live-00002-45t`. `make live-service-check` printed `Startup probe: GET /health on port
+8080, periodSeconds=1, timeoutSeconds=1, failureThreshold=240.` The deploy's own start passed the
+probe "after 17 attempts", 0.8 seconds after uvicorn's startup was complete.
+
+### A cold run through both services
+
+After 93 minutes with no request to either service, `make live-ask` asked run 1's question,
+`ans_renewal_refund`, with answer review off:
+
+| | Run 1, before the fix | After the fix |
+| --- | ---: | ---: |
+| Seconds to the first event | 31.1 | 22.3 |
+| Seconds to the stream's end | 35.5 | 26.4 |
+| Cost | $0.011688 | $0.011678 |
+
+The timeline from both services' logs, in UTC:
+
+| Time | Seconds after the request reached the gateway | What happened |
+| --- | ---: | --- |
+| 21:34:16.7 | 0 | The request reaches the gateway, and Cloud Run starts an instance of it |
+| 21:34:21.0 | 4.3 | The gateway is running, and its startup probe passes |
+| 21:34:21.6 | 4.9 | The request reaches the live service, and Cloud Run starts an instance of it |
+| 21:34:27.4 | 10.7 | The live service's uvicorn starts, and begins the first-time work |
+| 21:34:37.3 | 20.5 | The first-time work is done, and uvicorn listens |
+| 21:34:38.0 | 21.3 | The startup probe passes, on its 17th attempt |
+| 21:34:38.2 | 21.5 | The stream starts |
+| 21:34:42.3 | 25.6 | The live service logs the request as completed |
+
+`make live-ask` counts from when it sent the question, a little before the gateway's log line.
+
+### Beside run 1
+
+Seconds after the live service's instance started:
+
+| Stage | Run 1, before the fix | After the fix |
+| --- | ---: | ---: |
+| uvicorn starts | 5.3 | 5.9 |
+| uvicorn listens | 5.3 | 15.7 |
+| The startup probe passes | 20.4, on attempt 2 | 16.4, on attempt 17 |
+| The stream starts | 25.7 | 16.6 |
+
+- **The probe's wait is gone.** The probe passed 0.7 seconds after uvicorn listened. In run 1, the
+  service waited for the probe's second attempt.
+- **The gap after the probe is gone too.** The stream started 0.2 seconds after the probe passed,
+  against 5.3 seconds in run 1. So most of those 5.3 seconds was the first question's one-time
+  work, which startup now does.
+- **The first-time work took 9.8 seconds,** against 2.5 to 3.8 on the Mac. In run 1, the same work
+  was split between the first `/health` and the first question.
+
+### What is left
+
+Of the 22.3 seconds to the first event:
+
+- the gateway took 4.3 seconds to start;
+- the live service took 5.9 seconds to start uvicorn, which includes Python's imports;
+- the first-time work took 9.8 seconds.
+
+This fix changes none of these. On the Mac, LangGraph was most of the import time. The live
+service starts only when the gateway calls it, so the two starts come one after the other.

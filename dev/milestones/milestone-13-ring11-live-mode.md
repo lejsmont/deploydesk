@@ -1401,7 +1401,7 @@ builds, Claude Code reviews and writes the docs, and you commit.
   - Wrangler 4.176.0 needs Node.js 22.19 or newer. `docs/running.md` says so in the four options
     that install Wrangler: test options 1, 1c and 14, and "Run live mode on your computer".
 
-- [ ] **F5 — A cold live run waits less for the live service to start**
+- [x] **F5 — A cold live run waits less for the live service to start**
   - Why: found in T12's run on 2026-12-19.
     - Run 1 came after a night's idle time, so both services started for it. Its first event took
       31.1 seconds, and about 26 of them went to starting `deploydesk-live`.
@@ -1419,13 +1419,17 @@ builds, Claude Code reviews and writes the docs, and you commit.
       its causes, with the numbers in the fix's review — `dev/reviews/2026-12-20-f5-cold-start.md`,
       "Before the fix": on the probe's 15-second schedule, the service waited 12.8 s with uvicorn
       running
-    - [ ] a cold run through both services after the fix, with its times beside run 1's 31.1 seconds,
-      in the fix's review
-    - [ ] `docs/running.md`'s deploy steps for `deploydesk-live` match the deployed startup check
+    - [x] a cold run through both services after the fix, with its times beside run 1's 31.1 seconds,
+      in the fix's review — "After the fix, on Cloud Run": after 93 idle minutes, the first event
+      came at 22.3 s, and the stream started 0.2 s after the probe passed, against 5.3 s
+    - [x] `docs/running.md`'s deploy steps for `deploydesk-live` match the deployed startup check —
+      revision `deploydesk-live-00002-45t`, deployed from `191fb7d` with Option 4's command on
+      2026-12-20; `make live-service-check` printed `Startup probe: GET /health on port 8080,
+      periodSeconds=1, timeoutSeconds=1, failureThreshold=240.`
     - [x] `make check` green — exit 0 on 2026-12-20 in 797 s, run on `5aeeae7` plus the fix's files
       only: statement coverage at 99.15%, 95/95 diagrams, and the browser checks in 517.3 s, with
       `Live — Runs that the stack's gateway started: 19, the number that live.mjs counts.`
-    - [ ] committed
+    - [x] committed — `191fb7d`, with CI run 50665841269 green; its deploy row in `41a3c55`
 
 ---
 
@@ -1447,6 +1451,9 @@ builds, Claude Code reviews and writes the docs, and you commit.
   store and no model call.
 - Watch: **site sprawl.** The states this guide names are the limit. Anything else goes to a list
   for later.
+- 2026-12-20: **a startup probe's interval is part of the cold start.** The live service sat idle
+  for up to 15 seconds, waiting for the probe's next attempt. Doing the first-time work before
+  listening, and probing each second, cut a cold run's first event from 31.1 to 22.3 seconds (F5).
 - 2026-__-__: …
 
 ## Carried to later rings
