@@ -13,7 +13,11 @@ jobs:
     # why: Chrome's system-library install uses Ubuntu package names; review a newer release before changing this pin.
     runs-on: ubuntu-24.04
     steps:
+      # why: the site links to reports at an earlier commit, and a test asks Git for that commit.
+      # A clone of the newest commit alone doesn't hold it.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"

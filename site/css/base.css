@@ -138,6 +138,12 @@ main { padding-block: var(--s2) var(--s5); }
  * stays whole on a screen as narrow as the region. */
 main:focus-visible { outline-offset: calc(var(--border-thin) * -1); }
 
-/* why: an empty footer is hidden, so a screen reader doesn't announce a region that holds
- * nothing. It shows as soon as it has content. */
-.site-footer:empty { display: none; }
+/* why: the link to the code sits at the foot of every page, in a row of its own. Its smaller,
+ * grey text and softer line keep it quieter than the menu. Its background matches the header's. */
+.site-footer {
+  padding-block: var(--s-1);
+  color: var(--muted);
+  background: var(--surface);
+  border-block-start: var(--border-thin) solid var(--line-soft);
+}
+.site-footer a { font-size: var(--s-1); }

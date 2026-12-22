@@ -1244,14 +1244,19 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       commit.
     - ADR-0066's two "Revisit" items are answered, in the ADR of T15.
   - Done when (each asserted):
-    - [ ] the repository opens on GitHub without a login
+    - [x] the repository opens on GitHub without a login — on 2026-12-22, after
+      `gh repo edit --visibility public`: `gh repo view --json visibility` gave `PUBLIC`, and a
+      `curl` of the repository's page with no login gave 200
     - [ ] the hosting check, with the live checks, exits 0 on the open site
     - [ ] you opened the site in a browser where you aren't logged in to anything, entered a code,
       and watched a predefined question and a question of your own go through the loop, with answer
       review off and on
     - [ ] you switched live mode off, saw the site say so and offer the recorded questions, and
       switched it on again
-    - [ ] the test of the figures' links passes
+    - [x] the test of the figures' links passes — on 2026-12-22, `make check` exited 0 in a clean
+      worktree of `6133b34` with step 5's files. The 7 tests in
+      `tests/test_demo_repository_links.py` passed, the planted missing report, short hash and
+      unknown commit among them
     - [ ] committed
 
 ### Records

@@ -1583,8 +1583,9 @@ Every change must pass this check. CI, the check that GitHub runs on every push 
 runs the same `make check`.
 
 **You need:** Python 3.12 or newer, `pip`, Make, Node.js 22.19 or newer, npm, and internet access
-for the installs. You don't need an API key, Docker or a database: the tests use stand-ins for all
-of them.
+for the installs. You also need the repository's history, which a plain `git clone` copies. A test
+reads an earlier commit, so it fails in a clone made with `--depth 1`. You don't need an API key,
+Docker or a database: the tests use stand-ins for all of them.
 
 **Step 1.** Install the development tools:
 
@@ -5041,7 +5042,8 @@ The page differs from the deep dives in two ways:
 - **Its figures come from dated records in the repository.** Most are reports in `evals/reports/`.
   Each picture's tag names the date and the report of its figures, and the answer model when one was
   used. The answer model is the language model that drafts each answer. The page names a report
-  without the ending of its file. The name is never a link, because the repository is private.
+  without the ending of its file. The name links to the report on GitHub, at the commit of an
+  earlier upload: a commit can't name its own hash.
 - **Its script writes one figure.** `site/js/testing.js` writes today's count of policy documents,
   from `site/data/manifest.json`. Every other figure is written in `site/testing/index.html`.
 
@@ -5094,9 +5096,10 @@ starts with `How DeployDesk is tested —`:
 - `Marked figures`: each figure marked `data-report` held the words the page was served with. So
   did the words in the page's main region, apart from the places for today's count. The line ends
   with the count: `Marked figures: <n>`.
-- `Links`: the check followed each link in the page's main region. A link to a place brought that
-  place into view, below the menu, and the place showed. A link to another page of the site
-  opened a page.
+- `Links`: the check followed each link in the page's main region that leads to the site itself.
+  A link to a place brought that place into view, below the menu, and the place showed. A link to
+  another page of the site opened a page. The check leaves the links to GitHub alone, and a test
+  reads them instead.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it.
@@ -5118,6 +5121,9 @@ security policy blocks, and names it.
   - "[…]" for words left out of a quotation;
   - a record's own name, without its ending, for any line of it.
 - Every number in a picture or a table carries a mark. A date needs none.
+- Each report's name in a tag links to that report on GitHub, at a commit named by its full hash.
+  The test asks Git on your computer for that commit and that report, so it fails in a clone made
+  with `--depth 1`.
 - No element of the page holds today's count of policy documents.
 - The page names one script, `site/js/testing.js`, and marks its own link in the menu as the
   current page. It has no link back to a question.

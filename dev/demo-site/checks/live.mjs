@@ -1381,11 +1381,17 @@ export async function runRefusals(page, url, prepare = null, planted = {}) {
     return true;
   };
 
+  // why: the footer makes the page longer. After a click on the question's button, the review
+  // switch can sit under the sticky menu. A click on it would then open a link in the menu.
+  const switchReview = async () => {
+    await page.$eval(REVIEW, element => element.scrollIntoView({block: "center", behavior: "instant"}));
+    await page.click(REVIEW);
+  };
   // The gateway sets aside more for a question with answer review on. So after such a
   // question, `allowance_used_up` doesn't end the code.
   const withReview = "With the refusal allowance_used_up and answer review on";
   const sentBefore = await page.evaluate(() => window.runsSent.length);
-  await page.click(REVIEW);
+  await switchReview();
   await plant(page, {refusal: refusal(402, "allowance_used_up")});
   await page.click(RUN.chosen);
   now = await ended(page);
@@ -1401,7 +1407,7 @@ export async function runRefusals(page, url, prepare = null, planted = {}) {
   }
   if (now.codeOffers !== 1) problems.push(`${withReview}, buttons on show that lead to the access code's form: ${now.codeOffers}`);
   // The next question, with answer review off, must carry the code that the page kept.
-  await page.click(REVIEW);
+  await switchReview();
   await plant(page, {refusal: refusal(503, "reservation_failed")});
   await page.click(RUN.chosen);
   now = await ended(page);
@@ -1411,7 +1417,7 @@ export async function runRefusals(page, url, prepare = null, planted = {}) {
   if (next?.review !== false) problems.push(`After the switch went off again, the next question carried answer_review: ${next?.review}`);
   if (now.codeOffers) problems.push("With another message beside the button, the button that leads to the access code's form still shows");
   // The button beside the message must lead to the access code's form.
-  await page.click(REVIEW);
+  await switchReview();
   await plant(page, {refusal: refusal(402, "allowance_used_up")});
   await page.click(RUN.chosen);
   now = await ended(page);
