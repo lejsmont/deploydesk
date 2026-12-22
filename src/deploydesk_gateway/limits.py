@@ -131,9 +131,8 @@ class Limits:
 
         async def read() -> dict[str, Block]:
             cleared = await self._store.read_counts_cleared()
-            saved = await self._store.list_blocks()
-            now = self._clock.now()
-            blocks = {block.id: block for block in saved if block.end > now}
+            saved = await self._store.list_blocks(self._clock.now())
+            blocks = {block.id: block for block in saved}
             # why: Clear the counts only after both reads succeed, so a failed refresh tries again
             # instead of losing the change.
             if cleared != self._counts_cleared:
@@ -175,12 +174,13 @@ class Limits:
                 end = latest if self._settings.block_seconds >= seconds_left else start + timedelta(seconds=self._settings.block_seconds)
                 block = Block(address, start, end, len(times))
                 blocks[address] = block
-                self._fails.clear(address)
                 try:
                     await self._store.save_block(block)
                 except Exception as exc:
                     write("ERROR", "gateway_block_write_failed", address_hash=address, error_type=type(exc).__name__)
                     raise StoreUnavailable from exc
+                # why: Keep the failed attempts until the block is saved, so a failed write can be retried.
+                self._fails.clear(address)
                 write("INFO", "gateway_block_started", address_hash=address, count=block.count)
 
     def take_run(self, code_id: str) -> bool:

@@ -152,8 +152,8 @@ async def _spend(store: Store, clock: Clock, _: bool, *, ceiling: int) -> tuple[
     )
 
 
-def _in_force(blocks: list[Block], now: datetime) -> list[Block]:
-    return sorted((block for block in blocks if block.end > now), key=lambda block: block.end)
+async def _in_force(store: Store, now: datetime) -> list[Block]:
+    return sorted(await store.list_blocks(now), key=lambda block: block.end)
 
 
 def _utc_minutes(when: datetime) -> str:
@@ -161,7 +161,7 @@ def _utc_minutes(when: datetime) -> str:
 
 
 async def _blocks(store: Store, clock: Clock, _: bool) -> tuple[str, ...]:
-    blocks = _in_force(await store.list_blocks(), clock.now())
+    blocks = await _in_force(store, clock.now())
     return (
         f"Blocks in force: {len(blocks)}.",
         *(
@@ -172,8 +172,8 @@ async def _blocks(store: Store, clock: Clock, _: bool) -> tuple[str, ...]:
     )
 
 
-async def _unblock_one(store: Store, _: Clock, confirmed: bool, *, block_id: str) -> tuple[str, ...]:
-    block = next((block for block in await store.list_blocks() if block.id == block_id), None)
+async def _unblock_one(store: Store, clock: Clock, confirmed: bool, *, block_id: str) -> tuple[str, ...]:
+    block = next((block for block in await store.list_blocks(clock.now()) if block.id == block_id), None)
     if block is None:
         raise _InputError("No block has that id. make live-blocks lists the blocks in force.")
     if not confirmed:
@@ -186,7 +186,7 @@ async def _unblock_one(store: Store, _: Clock, confirmed: bool, *, block_id: str
 
 
 async def _unblock_all(store: Store, clock: Clock, confirmed: bool) -> tuple[str, ...]:
-    blocks = _in_force(await store.list_blocks(), clock.now())
+    blocks = await _in_force(store, clock.now())
     if not confirmed:
         return (
             f"Would lift every block and clear the failed-attempt counts. Blocks in force: {len(blocks)}.",

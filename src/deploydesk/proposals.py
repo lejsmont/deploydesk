@@ -206,6 +206,7 @@ class PostgresProposalStore:
             ToolNotAllowedError: If ``action`` is outside the write allowlist.
             RuntimeError: If the psycopg package is unavailable.
             ValueError: If the required database URL is not configured.
+            ProposalPersistenceError: If the database fails while saving the ticket request.
         """
 
         assert_write_tool(action)

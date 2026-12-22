@@ -35,12 +35,10 @@ from deploydesk.proposals import ProposalPersistenceError
 from deploydesk.query_stream import RunFailed, RunFinished
 from deploydesk.schema import AnswerRun, StepEvent
 from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
-from tests.test_answer_review import ScriptedClient, _draft, _retrieve, _review
-from tests.test_step_events import hash_index as _shared_hash_index
+from tests.answer_review_helpers import ScriptedClient, _draft, _retrieve, _review
 
 # why: Share the step event tests' index. Binding only the fixture keeps pytest from collecting
 # those tests a second time here.
-hash_index = _shared_hash_index
 _CASES = load_cases(PROJECT_ROOT / "evals/datasets/golden_53.jsonl")
 _BY_ID = {case.id: case for case in _CASES}
 _POLICY_QUESTION = _BY_ID["ans_dunning_timeline"]

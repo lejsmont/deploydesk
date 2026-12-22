@@ -326,6 +326,9 @@ How to read it:
   share of DeployDesk's handoffs that the answer keys call for. In each run, DeployDesk made 23
   handoffs, and the answer keys call for 21 of them, so precision is 0.91.
 
+I also read all 53 answers of run 1 beside their evidence. The evidence didn't support 1 of them.
+Nobody read runs 2 and 3 this way.
+
 The 3 runs asked the same 53 questions, with the same answer keys, from the same commit. Every
 failure was an unneeded handoff, and the answer model chose each one:
 
@@ -488,7 +491,8 @@ a setting can't do any of them.
   policy document, or in an account record. Six questions are too few to call DeployDesk
   protected.
   - DeployDesk's first step recognizes a request for a change only from a fixed list of wordings.
-    One question in the set got past it, and the answer model then handed it off on its own.
+    One question in the set got past it. In the November reference run, the answer model then
+    handed it off on its own.
   - I'd build a large set of injection attempts, each worded differently, and measure DeployDesk
     against it.
 
@@ -563,9 +567,9 @@ its own steps, and links any step it shares with another. Pick one and follow it
 
 - [How to run it](docs/running.md#how-to-run-it): five ways. They are a terminal, a local web
   API, Docker, a private service on Google Cloud Run, and the local MCP server described above.
-- [How to test it](docs/running.md#how-to-test-it): eight ways, from the free standard check to
-  scoring DeployDesk with a paid model. They also include reviewing saved answers yourself. The
-  guide's table says which ways cost money.
+- [How to test it](docs/running.md#how-to-test-it): ways from the free standard check to scoring
+  DeployDesk with a paid model, and reviewing saved answers yourself. The guide's table says which
+  ways cost money.
 
 [docs/reference.md](docs/reference.md) explains the settings, the commands and the scores:
 
@@ -595,3 +599,7 @@ model and the answer-review model. A person decides at three points.
   an earlier loop that turns a repeated failure into a code change. A person approves the plan and
   reviews the code. It stays in the repository, but no check runs it on each change any more. I
   built the prompt loop instead.
+
+## Licence
+
+DeployDesk is released under the [MIT licence](LICENSE).

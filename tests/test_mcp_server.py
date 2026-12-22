@@ -155,7 +155,7 @@ async def test_mcp_search_returns_ranked_policy_text(
 ) -> None:
     """A client receives the existing retrieval result with its citation fields."""
 
-    def search(_query: str) -> list[Chunk]:
+    def search(_query: str, k: int) -> list[Chunk]:
         """Return one source-backed policy chunk."""
 
         return [Chunk(doc_id="refunds-policy.md", chunk_id="refunds-policy.md::chunk-0",
@@ -171,12 +171,33 @@ async def test_mcp_search_returns_ranked_policy_text(
 
 
 @pytest.mark.anyio
+async def test_document_search_returns_at_most_four_chunks(client, monkeypatch, tmp_path):
+    """MCP requests four chunks from a store with six matching documents."""
+
+    from deploydesk.ingest import ingest_corpus
+
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    for index in range(6):
+        (corpus / f"policy-{index}.md").write_text(f"# Refund policy {index}\n\nRefund policy details.")
+    store = tmp_path / "index"
+    monkeypatch.setenv("EMBEDDINGS", "hash")
+    ingest_corpus(corpus_dir=corpus, chroma_dir=store, vector_store="chroma")
+    search = mcp_module.retrieve.retrieve
+    assert len(search("refund policy", k=6, chroma_dir=store, vector_store="chroma")) == 6
+    monkeypatch.setattr(mcp_module.retrieve, "retrieve", lambda query, k: search(query, k, store, "chroma"))
+    result = await client.call_tool("document_search", {"query": "refund policy"})
+    assert not result.is_error
+    assert len(result.structured_content["chunks"]) == 4
+
+
+@pytest.mark.anyio
 async def test_mcp_search_without_hits_returns_not_found(
     client: Client, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An empty search result reports the graph's missing-result reason."""
 
-    monkeypatch.setattr(mcp_module.retrieve, "retrieve", lambda _query: [])
+    monkeypatch.setattr(mcp_module.retrieve, "retrieve", lambda _query, k: [])
     result = await client.call_tool("document_search", {"query": "unknown policy"})
     assert result.is_error is True
     assert "tool_not_found" in _error_text(result)
@@ -188,7 +209,7 @@ async def test_mcp_search_without_index_returns_unavailable(
 ) -> None:
     """A missing index must not look like a policy search with no matches."""
 
-    def fail(_query: str) -> list[Chunk]:
+    def fail(_query: str, k: int) -> list[Chunk]:
         """Raise the retrieval store's missing-index error."""
 
         raise StoreNotIngestedError("Index has not been created")
@@ -317,7 +338,7 @@ async def test_mcp_ticket_uses_proposal_store_and_marks_audit_origin(
 ) -> None:
     """The adapter saves a pending action through the existing transactional path."""
 
-    from tests.test_proposals import FakeConnection
+    from tests.proposal_helpers import FakeConnection
 
     connection = FakeConnection()
     monkeypatch.setenv("DATABASE_URL", "postgresql://example/deploydesk")

@@ -230,7 +230,7 @@ What stays open:
 - The [prepared Cloud Run command](running.md#option-4--run-it-on-google-cloud-run) turns
   `LOG_ANSWER_TEXT` on. Use it for made-up traffic only. Cloud Logging's retention settings decide
   how long the text stays.
-- Live mode's live service is to turn it on too, for visitors' own questions, which may hold
+- Live mode's live service turns it on too, for visitors' own questions, which may hold
   anything a visitor types: [Live mode](#live-mode).
 - A ticket request keeps the question's full text and any customer id, and
   `GET /proposals/{proposal_id}` returns them to anyone with the key.
@@ -333,10 +333,13 @@ Controls:
     used;
   - names old text that isn't in the file exactly once, or leaves the text unchanged;
   - changes a placeholder such as `@{question}`, or any section marker;
-  - adds more than 300 characters, or grows the file more than 600 characters past its start.
+  - adds more than 300 characters, or grows the file more than 600 characters past its start;
+  - leaves its new text in the file zero times or more than once, so undo couldn't find the one
+    place to restore.
 
   [`edit_checks.py`](../prompt_loop/edit_checks.py),
-  [`test_each_edit_check_refuses_only_its_rule`](../prompt_loop/tests/test_edit_checks.py).
+  [`test_each_edit_check_refuses_only_its_rule`](../prompt_loop/tests/test_edit_checks.py),
+  [`test_new_text_already_in_file_refuses`](../prompt_loop/tests/test_edit_checks.py).
 - **A retest.** After a person approves a prompt edit on page 2, a retest applies it. If the prompt
   snapshots change beyond the prompt edit, or `make check` fails, the verdict is "failed":
   [`test_snapshot_change_outside_edit_is_failed_retest`](../prompt_loop/tests/test_retest.py),
@@ -543,14 +546,17 @@ Controls:
   with room for 3, exactly 3 run:
   [`test_twenty_overlapping_runs_admit_three`](../tests/gateway/test_app.py). A run whose cost
   the gateway can't measure keeps its whole reservation:
-  [`test_unmeasurable_stream_keeps_the_whole_reservation`](../tests/gateway/test_relay.py).
+  [`test_unmeasurable_stream_keeps_the_whole_reservation`](../tests/gateway/test_relay.py). So does
+  a run with a model call that took more than one attempt, because an earlier attempt may have
+  cost tokens that the last reply doesn't report:
+  [`test_retried_call_reports_unknown_tokens`](../tests/test_request_calls.py).
 - **Wrong access codes block an address.** After `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS` failed
   attempts in its window, the gateway refuses that address for `GATEWAY_BLOCK_SECONDS`, before it
   reads a code: [`test_block_starts_once_and_refuses_without_reading`](../tests/gateway/test_limits.py).
   The address comes from Cloudflare's `CF-Connecting-IP`, which the site's Worker passes on. The
-  Worker drops any address or secret that a request brings, so a visitor can't spread guesses
-  over made-up addresses: "sends only allowed visitor headers and replaces the address and
-  secret" in [`worker.test.mjs`](../dev/demo-design/hosting/worker.test.mjs).
+  Worker replaces any address or secret that a request brings: "sends only allowed visitor headers
+  and replaces the address and secret" in
+  [`worker.test.mjs`](../dev/demo-design/hosting/worker.test.mjs).
 
 What stays open:
 
@@ -569,6 +575,10 @@ What stays open:
   gateway logs `gateway_cost_over_reservation` when a run costs more.
 - The gateway counts each access code's runs in its own memory too, so it must also run as one
   instance.
+- On the domain, Cloudflare sets `CF-Connecting-IP` itself, so a visitor shouldn't be able to
+  choose the address that the gateway counts. Nobody has sent a forged one to the domain to check
+  it, as [the inventory](../dev/live-mode/inventory.md) asked. If it can be forged, a visitor can
+  spread guesses at access codes over made-up addresses.
 
 ## The prompt loop's review server
 
@@ -580,7 +590,8 @@ server limits who can reach it, what a choice must pass, and what the browser ma
 found is real. It also serves page 2, where they approve or reject each prompt edit.
 `make loop-result` serves page 3, for a retested prompt edit. Its choices are "Accept the prompt
 edit", "Reject the prompt edit" and "Keep it for a later run". Each choice becomes a row in the
-history file.
+history file. If page 3 can't check the retest's files, `make loop-result REJECT=1` rejects the
+prompt edit without it.
 [ADR-0047](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md) explains the design.
 The code is in [`review_server.py`](../prompt_loop/review_server.py),
 [`review.py`](../prompt_loop/review.py) and [`result.py`](../prompt_loop/result.py), and the tests
@@ -614,8 +625,14 @@ below in [`test_review.py`](../prompt_loop/tests/test_review.py) and
     `test_accept_against_verdict_refuses_missing_reason_or_confirmation`,
     `test_accepted_against_verdict_checks_field_and_reason`,
     `test_reason_refusals_write_nothing`, `test_changed_summary_cannot_authorize_choice`.
-- **What a choice changes:** only reject and "Keep it for a later run", on page 3, change a file
-  besides the history file. Despite its label, "Keep it for a later run" puts the old prompt text
+  - Before page 3 opens, every file in the retest's folder must match the SHA-256 that the retest
+    saved, and the page shows the bytes it checked. If a file doesn't match, the page doesn't
+    open. Then only `make loop-result REJECT=1` decides, and it can only reject. With files that
+    match, it refuses and sends the person to page 3. Tests:
+    `test_summary_changed_before_start_refuses`, `test_evidence_changed_before_start_refuses`,
+    `test_reject_without_page_after_files_changed`, `test_reject_refuses_when_files_match`.
+- **What a choice changes:** only reject and "Keep it for a later run", on page 3, and
+  `make loop-result REJECT=1` change a file besides the history file. Despite its label, "Keep it for a later run" puts the old prompt text
   back, as reject does. It also writes a `deferred` row, so a later retest can try the prompt edit
   again. Both re-record the prompt snapshots. If any step fails, the server restores the prompt
   file, the prompt snapshots and the history file, and saves nothing. Accept leaves the retested
@@ -639,7 +656,7 @@ below in [`test_review.py`](../prompt_loop/tests/test_review.py) and
     them from acting on it.
   - A reject reason from page 2 or page 3 reaches a later prompt to the proposer model, for the same
     target questions. Page 3 asks the person not to quote a held-out question in it; page 2
-    doesn't. No code checks either reason.
+    doesn't. No code checks either reason. `make loop-result REJECT=1` saves a fixed reason.
 
 ## The demo site
 
@@ -819,8 +836,9 @@ line.
 - **The gateway.** It holds the question in memory for the run. It sends the live service only the
   question and the answer review switch, never the code or the address:
   [`test_review_cost_and_prices_date_reach_receipt`](../tests/gateway/test_relay.py).
-- **The live service.** Its deployment is to turn `LOG_ANSWER_TEXT` on, so that the prompt loop can
-  read visitors' questions. Its log then keeps the question, the answer, the chunks and the account
+- **The live service.** Its deployment turns `LOG_ANSWER_TEXT` on
+  ([`service-env.yaml`](../dev/live-mode/service-env.yaml)), so that the prompt loop can read
+  visitors' questions. Its log then keeps the question, the answer, the chunks and the account
   records looked up ([`LLM02`](#llm022025-sensitive-information-disclosure)). Cloud Logging keeps
   them for 30 days, its default.
 - **The model provider,** when the run calls a model. A question that the first step hands off

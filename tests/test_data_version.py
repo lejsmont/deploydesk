@@ -96,3 +96,26 @@ def test_alternate_load_inputs_cannot_claim_canonical_data_version(data_dir, alt
     index = data_dir / "index"
     ingest_corpus(corpus_dir=corpus, chroma_dir=index, chunk_summaries=summary)
     assert read_index_load_record(index).data_version == ""
+
+
+def test_local_load_records_version_only_with_adopted_summaries(data_dir, monkeypatch):
+    """Only a local load with the adopted summary file can match a before-run."""
+
+    from deploydesk import ingest
+    from deploydesk.data_version import data_version
+
+    class StandInEmbedder:
+        dimension = 2
+
+        def embed_texts(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(ingest, "configured_embedder", lambda **_: StandInEmbedder())
+    monkeypatch.setattr(ingest, "DEFAULT_CHUNK_SUMMARIES_PATH", data_dir / "chunk-summaries.jsonl")
+    monkeypatch.setattr(ingest, "add_chunk_summaries", lambda chunks, _: chunks)
+    index = data_dir / "index"
+    ingest.ingest_corpus(corpus_dir=data_dir / "corpus", chroma_dir=index, chunk_summaries=None)
+    assert ingest.read_index_load_record(index).data_version == ""
+    ingest.ingest_corpus(corpus_dir=data_dir / "corpus", chroma_dir=index)
+    assert ingest.read_index_load_record(index).data_version == data_version(data_dir)

@@ -96,3 +96,12 @@ nodes
 routes
 # why: dev/demo-design/tools/upload.py calls compare_demo_data. Vulture skips that folder.
 compare_demo_data
+
+# why: FastAPI calls this gateway exception handler for invalid input.
+invalid_input
+# why: FastAPI calls this gateway exception handler for unmatched routes.
+invalid_route
+# why: Pydantic writes this field of the run_finished line.
+tool_evidence_error
+# why: The export writes this field to site/data/live.json and site/js/home.js reads it.
+switch_shown_on

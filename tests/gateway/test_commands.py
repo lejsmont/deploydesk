@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
@@ -28,7 +28,7 @@ def _invoke(name, store, clock=None, **values):
 async def _snapshot(store, month=MONTH):
     return (
         await store.list_codes(), await store.read_month(month), await store.read_switch(),
-        await store.list_blocks(), await store.read_counts_cleared(),
+        await store.list_blocks(datetime.min.replace(tzinfo=UTC)), await store.read_counts_cleared(),
     )
 
 
@@ -242,12 +242,12 @@ def test_blocks_and_unblock_plans_use_live_records_in_order(capsys):
     assert capsys.readouterr() == (
         "Blocks lifted: 1. The gateway lets the address through within GATEWAY_REFRESH_SECONDS.\n", "",
     )
-    assert asyncio.run(store.list_blocks()) == [late, ended] and asyncio.run(store.read_counts_cleared()) is None
+    assert asyncio.run(store.list_blocks(datetime.min.replace(tzinfo=UTC))) == [late, ended] and asyncio.run(store.read_counts_cleared()) is None
     assert _invoke("unblock", store, clock, ALL="1", CONFIRM="1") == 0
     assert capsys.readouterr() == (
         "Blocks lifted: 1. Failed-attempt counts cleared. The gateway reads both within GATEWAY_REFRESH_SECONDS.\n", "",
     )
-    assert asyncio.run(store.list_blocks()) == [ended] and asyncio.run(store.read_counts_cleared()) == clock.now()
+    assert asyncio.run(store.list_blocks(datetime.min.replace(tzinfo=UTC))) == [ended] and asyncio.run(store.read_counts_cleared()) == clock.now()
 
 
 @pytest.mark.parametrize(("values", "message"), [
@@ -314,7 +314,7 @@ def test_unblock_id_lets_address_through_within_reading_interval(gateway_env, ca
         async with live(gateway_env) as rig:
             for _ in range(rig.settings.failed_attempts_per_address):
                 assert (await rig.request("code", json={"code": "wrong"})).status_code == 403
-            (block,) = await rig.store.list_blocks()
+            (block,) = await rig.store.list_blocks(rig.clock.now())
             await rig.store.save_block(Block("ended", rig.clock.now(), rig.clock.now(), 5))
             capsys.readouterr()
             assert await asyncio.to_thread(_invoke, "blocks", rig.store, rig.clock) == 0

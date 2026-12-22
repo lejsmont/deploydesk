@@ -8,23 +8,14 @@ prompt loop.
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-def _imported_module_names(source: str) -> set[str]:
-    """Return every module named by an ``import`` or ``from ... import`` statement."""
+from tests.import_helpers import _imported_module_names
 
-    names: set[str] = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            names.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module is not None:
-            names.add(node.module)
-    return names
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _loop_import_offenders(

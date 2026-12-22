@@ -22,8 +22,10 @@ from deploydesk.config import (
 )
 
 # why: 96 dimensions keep offline tests fast while giving the hash vector enough buckets.
+# Rerun the tests that pin hash-search results, and rebuild every hash index, before changing it.
 HASH_EMBEDDING_DIMENSIONS = 96
 # why: This is FastEmbed's published dimension for the pinned BGE-small ONNX model.
+# Recheck it against the model's published dimension whenever the pinned model changes.
 LOCAL_EMBEDDING_DIMENSIONS = 384
 HASH_EMBEDDING_MODEL = "deploydesk-token-hash-v1"
 LOCAL_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"

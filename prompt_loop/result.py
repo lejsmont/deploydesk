@@ -2,7 +2,8 @@
 
 ``make loop-result`` opens the newest retest waiting for a decision. Accept adds an ``accepted``
 row. Reject and keep put the old text back in the prompt file, re-record the snapshots, and add a
-``rejected`` or ``deferred`` row. A decision is final.
+``rejected`` or ``deferred`` row. A decision is final. If the retest's files no longer match their
+saved hashes, ``make loop-result REJECT=1`` can reject the prompt edit without opening page 3.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import json
 import logging
 import shlex
 import subprocess
+from contextlib import nullcontext
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -75,16 +77,22 @@ def _verdict(summary: history.Row) -> str:
     return "No verdict. No target question failed in at least 2 of its 3 answers without the prompt edit, so there was nothing to fix."
 
 
-def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False) -> str:
-    path = folder / (f"comparison-{side}.jsonl" if comparison else f"{side}-answers.jsonl")
-    if not path.exists():
+def _read_rows(data: bytes) -> list[history.Row]:
+    """Read nonblank JSON lines from the bytes checked at page startup."""
+
+    return [json.loads(line) for line in data.splitlines() if line.strip()]
+
+
+def _evidence(files: dict[str, bytes], side: str, case_id: str, *, comparison: bool = False) -> str:
+    name = f"comparison-{side}.jsonl" if comparison else f"{side}-answers.jsonl"
+    if name not in files:
         return ""
-    judge_path = folder / f"{side}-judge.jsonl"
-    judges = {row["answer_index"]: row for row in retest.read_rows(judge_path)} if judge_path.exists() and not comparison else {}
+    judge_data = files.get(f"{side}-judge.jsonl", b"") if not comparison else b""
+    judges = {row["answer_index"]: row for row in _read_rows(judge_data)}
     heading = ("Answered once more with the prompt edit" if side == "retry"
                else f"{'Without' if side == 'before' else 'With'} the prompt edit")
     parts = [f"<h4>{heading}</h4>"]
-    for index, row in enumerate(retest.read_rows(path)):
+    for index, row in enumerate(_read_rows(files[name])):
         if row["case_id"] != case_id:
             continue
         text = row.get("answer_text", "") if comparison else row["answer"]["text"]
@@ -189,7 +197,7 @@ def _warning_lines(summary: history.Row) -> list[str]:
     return lines
 
 
-def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], folder: Path,
+def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], files: dict[str, bytes],
           digest: str, token: str) -> str:
     change_id = edit["change_id"]
     newest = retest.change_rows(rows)[change_id][-1]
@@ -212,7 +220,7 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
         for case_id, count in summary[key].items():
             parts.append(f'<article><h3>{escape(case_id)}</h3><p>Passes without the prompt edit: {count["before"]} of 3. Passes with the prompt edit: {count["after"]} of 3.</p>'
                          f'<p>{escape(count["status"])}</p>')
-            parts.extend(_evidence(folder, side, case_id) for side in ("before", "after"))
+            parts.extend(_evidence(files, side, case_id) for side in ("before", "after"))
             parts.append('</article>')
     comparison = summary["comparison"]
     after_passes = ("not measured" if comparison["after_passes"] is None else f'{comparison["after_passes"]} of 53')
@@ -224,12 +232,11 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
         if count.get("retry") is not None:
             line += f' Passed when answered once more: {"yes" if count["retry"] else "no"}.'
         parts.append(f'<article><h3>{escape(case_id)}</h3><p>{line}</p>')
-        parts.extend(_evidence(folder, side, case_id, comparison=True) for side in ("before", "after", "retry"))
+        parts.extend(_evidence(files, side, case_id, comparison=True) for side in ("before", "after", "retry"))
         parts.append('</article>')
     if summary.get("cause") == "make check":
-        output_path = folder / "make-check.txt"
-        if output_path.exists():
-            tail = "".join(output_path.read_text().splitlines(keepends=True)[-retest.CHECK_OUTPUT_LINES:])
+        if "make-check.txt" in files:
+            tail = "".join(files["make-check.txt"].decode().splitlines(keepends=True)[-retest.CHECK_OUTPUT_LINES:])
             parts.append(f'<h2>{escape("The end of make check's output")}</h2><pre>{escape(tail)}</pre>')
     parts.append(_cost_lines(summary))
     if waiting:
@@ -266,8 +273,44 @@ def _restore(change_id: str, kind: str, reason: str, *, history_path: Path, root
         raise
 
 
+class RetestFileError(ValueError):
+    """Name the retest file that could not be checked against its saved hash."""
+
+    def __init__(self, file: str, message: str) -> None:
+        """Keep the file name separately for the saved rejection reason."""
+        super().__init__(message)
+        self.file = file
+
+
+def _checked_files(row: history.Row, root: Path) -> dict[str, bytes]:
+    """Return the retest's checked file bytes, keyed by file name.
+
+    Raise RetestFileError for the first missing, unreadable or changed file, or if the summary
+    has no saved hash. Other errors pass through.
+    """
+    folder = root / row["folder"]
+    # why: A changed summary could offer an acceptance that the retest forbids. Keep the
+    # checked bytes so the evidence shown beside the choices cannot change later.
+    files = {}
+    for name, saved_hash in row["files"].items():
+        try:
+            data = (folder / name).read_bytes()
+        except OSError as exc:
+            raise RetestFileError(name, f"Retest file is missing or unreadable: {name}") from exc
+        if hashlib.sha256(data).hexdigest() != saved_hash:
+            raise RetestFileError(name, f"Retest file changed: {name}")
+        files[name] = data
+    if "summary.json" not in files:
+        raise RetestFileError("summary.json", "Retest file has no saved hash: summary.json")
+    return files
+
+
 def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) -> FastAPI:
     """Build page 3 and its choice route for one ``retested`` row, under ``/<token>/``.
+
+    It first checks every file the row lists against its saved SHA-256. A RetestFileError stops
+    the page from opening. The command can then reject the prompt edit with REJECT=1. The page
+    shows evidence from the checked bytes, so later changes to a file cannot reach the page.
 
     The route saves a decision only while that row is still the change's newest row, and the
     summary file's SHA-256 is unchanged. The choice must be one the verdict allows, and the reason
@@ -278,9 +321,9 @@ def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) 
     """
     folder = root / row["folder"]
     path = folder / "summary.json"
-    data = path.read_bytes()
-    digest = hashlib.sha256(data).hexdigest()
-    summary = json.loads(data)
+    files = _checked_files(row, root)
+    digest = row["files"]["summary.json"]
+    summary = json.loads(files["summary.json"])
     rows = history.check_chain(history_path)
     edit = next(item for item in rows if item.get("change_id") == row["change_id"] and item["kind"] == "suggested")
     app = review_server.create_app(token, assets=("result.js", "review.css"))
@@ -290,7 +333,7 @@ def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) 
     @app.get(prefix)
     def page() -> HTMLResponse:
         """Return page 3 with every value escaped, and blank choices or the saved-decision message."""
-        return HTMLResponse(_page(summary, edit, history.check_chain(history_path), folder, digest, token))
+        return HTMLResponse(_page(summary, edit, history.check_chain(history_path), files, digest, token))
 
     @app.post(prefix + "choice")
     async def choice(request: Request) -> JSONResponse:
@@ -343,23 +386,69 @@ def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) 
     return app
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run ``make loop-result``: serve page 3 for the waiting retest until Ctrl+C.
+def _reject_without_page(row: history.Row, rows: list[history.Row], *, history_path: Path, root: Path) -> int:
+    """Reject a waiting prompt edit, but only if its retest files fail the check.
 
-    Returns 1 with a one-line message when no retest is waiting or its files can't be read.
-    After a saved decision, it prints the git commands, and never runs them.
+    The caller already holds the history lock. Returns the command's exit code.
+    """
+    try:
+        _checked_files(row, root)
+    except RetestFileError as exc:
+        file = exc.file
+    else:
+        print("The retest's files match their saved hashes, so page 3 can show them. Run make loop-result and decide there.")
+        return 1
+    change_id = row["change_id"]
+    edit = next(item for item in rows if item.get("change_id") == change_id and item["kind"] == "suggested")
+    # why: The proposer model reads reject reasons. Missing evidence says nothing about the prompt edit's effect.
+    reason = ("Rejected with make loop-result REJECT=1, because the retest's files changed or went missing: "
+              f"{file}. No one saw the evidence, so this says nothing about whether the prompt edit worked.")
+    try:
+        _restore(change_id, "rejected", reason, history_path=history_path, root=root, file=edit["file"])
+    except (OSError, history.HistoryError, subprocess.CalledProcessError) as exc:
+        logger.exception("loop_result_not_saved", extra={"change_id": change_id})
+        print(f"The prompt file couldn't be restored, so nothing was saved: {exc}")
+        return 1
+    logger.info("loop_result_rejected_without_page", extra={"change_id": change_id, "file": file})
+    print(f"Prompt edit rejected: {change_id}. The prompt file and the snapshots are back as they were.")
+    print("Saved choices: 1.")
+    print(commit_commands(change_id, edit["file"], "reject"))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run ``make loop-result`` to serve page 3, or reject a prompt edit whose retest files fail the check.
+
+    REJECT=1 restores the prompt file and snapshots and saves a rejection only if the file check
+    fails. It never opens the page. Return 1 if no retest is waiting, the command is refused or a
+    file cannot be restored. With a failed file check and no REJECT, print how to reject the prompt
+    edit. After a saved decision, print the git commands for the person to run.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=history.ROOT)
+    parser.add_argument("--reject", default="")
     args = parser.parse_args(argv)
+    if args.reject not in ("", "1"):
+        print("Use REJECT=1, or leave REJECT out.")
+        return 1
     try:
         path = args.root / "prompt_loop/data/history.jsonl"
-        row = retest.waiting_change(history.check_chain(path), "retested")
-        if row is None:
-            print("No retest is waiting for a decision. Run make loop-next to see the next step.")
-            return 1
-        token = review_server.secrets.token_urlsafe(review_server.TOKEN_BYTES)
-        app = create_app(row, history_path=path, root=args.root, token=token)
+        # why: Hold the lock from finding the waiting retest through restoration, as page 3 does when saving.
+        with (history.history_lock(path) if args.reject == "1" else nullcontext()):
+            rows = history.check_chain(path)
+            row = retest.waiting_change(rows, "retested")
+            if row is None:
+                print("No retest is waiting for a decision. Run make loop-next to see the next step.")
+                return 1
+            if args.reject == "1":
+                return _reject_without_page(row, rows, history_path=path, root=args.root)
+            token = review_server.secrets.token_urlsafe(review_server.TOKEN_BYTES)
+            app = create_app(row, history_path=path, root=args.root, token=token)
+    except RetestFileError as exc:
+        print(str(exc))
+        print("Page 3 shows only evidence it has checked, so it can't open. To reject this prompt edit and put "
+              "the prompt file back, run make loop-result REJECT=1.")
+        return 1
     except (ValueError, OSError) as exc:
         print(str(exc))
         return 1

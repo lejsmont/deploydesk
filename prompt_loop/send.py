@@ -38,9 +38,10 @@ REQUEST_TIMEOUT_SECONDS = 150.0
 MAX_RETRIES = 3
 
 
-def _client() -> httpx.Client:
+def _client(source: str) -> httpx.Client:
     """Build the run's HTTP client with time for the service to return its own timeout."""
-    return httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS)
+    # why: A proxy must not receive the API key sent over HTTP to the local container.
+    return httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS, trust_env=source != "docker")
 
 
 def _cloud_value(command: list[str]) -> str:
@@ -151,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     stream = path.open("x", encoding="utf-8")
     counts: Counter[int] = Counter()
     try:
-        with stream, _client() as client:
+        with stream, _client(args.source) as client:
             for case in cases:
                 try:
                     response, tries = _post(client, address, headers, case.question)

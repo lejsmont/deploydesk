@@ -162,7 +162,7 @@ chooses which tool to call next. The sections below explain everything else it d
 | **It declines instead of guessing** | DeployDesk declines when every account look-up fails, or when the search finds no chunks. Each question searches at most once. It also declines when the draft still fails the check with no repair left ([ADR-0058](adr/0058-two-repairs-each-told-the-reason.md)). Every decline says why ([ADR-0059](adr/0059-plan-decides-how-a-question-ends.md)). When a question needs a person, the answer model hands off and says why. It hands off when the chunks don't cover the question, or when a policy says that a person must decide. The tax policy, for example, says to hand off requests for legal or tax advice. *Limit:* the answer model can miss a handoff. The measurements count those misses. | [Steps](#what-each-step-decides) |
 | **Predictable cost and time** | Each question gets at most one search, and by default at most three account look-ups. DeployDesk writes at most one draft, plus by default at most one revision if answer review is on. By default, each draft gets up to two repairs, and answer review reads at most two drafts. The limits on look-ups, repairs and revisions are each a setting with a ceiling. At the ceilings' defaults, a question makes at most 15 model calls ([ADR-0060](adr/0060-limits-on-one-question-are-settings.md)). Each request has a time budget, 120 seconds by default. Before each draft or repair call, DeployDesk declines if the call might not finish within it. A recognized request for a change costs no model call at all. The HTTP API also allows its key 30 requests a minute by default, and `/query/stream` refuses a question over 500 characters by default. | [Steps](#what-each-step-decides) |
 | **Hostile text stays data** | DeployDesk marks questions, documents and look-up results as data, and escapes them, before they reach the model. Some hostile wording stops before any model call: a request to run an unknown tool, or a request for a change hidden in Base64 text. DeployDesk has three tools, two account reads and the ticket action, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
-| **Search that knows which policy is current** | Search ranks the candidate chunks twice, then merges the two rankings by position. One ranking comes from the search model. With the bge-small search model, a chunk can match by meaning, even when it uses different words from the question. The other ranking counts the words a chunk shares with the question, and gives more weight to words that few chunks contain. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced chunk moves behind all the others. The model sees the top eight by default, so a moved chunk drops out whenever at least eight chunks come before it. With the bge-small search model, each chunk also starts with a one-line summary of what it covers. The summary keeps a short chunk tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. `data/chunk-summaries.jsonl` holds them, and loading checks that they still match the current chunks. *Limit:* the Docker image and Cloud Run use the bge-small search model, but the code's default is the hash search model, for tests. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
+| **Search that knows which policy is current** | Search ranks the candidate chunks twice, then merges the two rankings by position. One ranking comes from the search model. With the bge-small search model, a chunk can match by meaning, even when it uses different words from the question. The other ranking counts the words a chunk shares with the question, and gives more weight to words that few chunks contain. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced chunk moves behind all the others. The model sees the top eight by default, so a moved chunk drops out whenever at least eight chunks come before it. With the bge-small search model, each chunk also starts with a one-line summary of what it covers. The summary keeps a short chunk tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines in paid runs that a person confirmed: the first batch on 2026-08-16, and three more on 2026-11-18, when the corpus grew. `data/chunk-summaries.jsonl` holds them, and loading checks that they still match the current chunks. *Limit:* the Docker image and Cloud Run use the bge-small search model, but the code's default is the hash search model, for tests. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
 | **A second opinion, measured before use** | An optional answer-review model can read each checked draft. It can accept the draft or ask for a revision. When it finds the evidence isn't enough, DeployDesk declines, unless the draft hands off. A paid comparison measured it against a rule agreed before those runs. The pass rate may not fall, and answer review must correct at least half the defects that it sees, removing no needed handoff. Median time may at most double, and cost per question may rise at most 2.5 times, with every call's usage known. [The full rule](../evals/reports/2026-09-20-t12-reviewer-comparison.md#acceptance-decision) also requires that every source report ran on a clean worktree. The one setup measured so far met only one condition: it removed no needed handoff. So answer review stays off by default. | [Answer review](#review-optional-answer-review) |
 | **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the answer model. With `--report`, a run saves every answer with the exact chunks, look-ups, token counts and timings, and writes a report. This repository holds the reports behind the published numbers. | [Evaluations](#running-evaluations) |
 | **Prompt edits that a person decides** | The prompt loop improves DeployDesk by editing only its four prompt files. The judge model finds failures in saved answers, and the proposer model suggests a prompt edit for them. A person decides three times, on review pages that only their own machine can reach. A retest measures each approved prompt edit on questions the proposer model never saw. It also answers the frozen 53 eval questions, which code checks score with no model. The history file records every change, and `make check` fails if a prompt file differs from it. *Limit:* on 2026-11-15, the person kept a prompt edit for the first time, against its retest's verdict. It fixed the question it aimed to fix. But one frozen 53 eval question failed twice with it, and that question had failed in 2 of 3 earlier runs too. [The pass's report](../evals/reports/2026-11-15-prompt-loop-pass.md) gives the person's reason. | [Prompt loop](#improving-the-prompt-files) |
@@ -211,7 +211,9 @@ The view leaves out, on purpose:
 - databases, modules and hosting, which the next levels show;
 - how people reach DeployDesk: over HTTP, from a terminal, or through an AI tool that uses MCP.
   The next level shows these too;
-- the one download of the bge-small search model, which loading makes when the model is missing.
+- the one download of the bge-small search model, which loading makes when the model is missing;
+- live mode, in which a visitor to the demo site asks DeployDesk a question with an access code.
+  [Live mode's gateway](#live-modes-gateway) shows who and what it reaches.
 
 This repository has no chat screen for customers, and no inbox for handoffs.
 
@@ -283,10 +285,10 @@ flowchart LR
   where the answer graph uses 8. The server calls no model, and never opens a network port.
 - **Ticket requests through MCP:** each one waits for a billing specialist, who approves it with
   the terminal or HTTP approval commands.
-- **PostgreSQL:** runs on its own. One database holds three tables: `deploydesk_proposals` for
-  ticket requests, `deploydesk_proposal_audit` for their history, and
-  `deploydesk_corpus_chunks` for policy chunks. Search uses that last table only with
-  `VECTOR_STORE=pgvector`.
+- **PostgreSQL:** runs on its own. One database holds four tables: `deploydesk_proposals` for
+  ticket requests, `deploydesk_proposal_audit` for their history, `deploydesk_corpus_chunks` for
+  policy chunks, and `deploydesk_corpus_chunks_load_record`, the one-row record of the last load.
+  Search uses the last two only with `VECTOR_STORE=pgvector`.
 - **Embedded Chroma:** the default search store opens local files with `PersistentClient`. It is
   part of the program that uses it, not another server. The search model also runs inside the
   program that searches, with either store.
@@ -1079,8 +1081,8 @@ The demo site, at [deploydesk.dev](https://deploydesk.dev), shows anyone how Dep
 its code. Its home page plays recorded questions, one step at a time, and other pages explain each
 step. Nobody needs a login ([ADR-0066](adr/0066-the-demo-site-is-open-on-its-own-domain.md)).
 
-The site is the folder `site/`, as it stands in the repository. No build step changes it, and no
-code of DeployDesk's runs behind it. Its files come from three places:
+The site is the folder `site/`, as it stands in the repository. No build step changes it. A recording
+needs no code behind it; only live mode, under `/live/`, reaches DeployDesk. Its files come from three places:
 
 | Files in `site/` | Where they come from |
 | --- | --- |
@@ -2002,7 +2004,8 @@ files that run it.
 8. **Retest.** `retest.py` measures one approved prompt edit, as
    [Inside a retest](#inside-a-retest) explains.
 9. **Page 3.** A person accepts the prompt edit, rejects it, or keeps it for a later run. Reject
-   and keep put the old text back.
+   and keep put the old text back. Page 3 opens only when every retest file matches its saved
+   hash. If one doesn't, `make loop-result REJECT=1` rejects the prompt edit instead.
 
 Between steps, `check.py` lists the settings that each paid step needs, and `settings.py` reads
 the proposer model's settings. `next_step.py` reads the saved files and the history file, and
@@ -2213,8 +2216,9 @@ rebuilds it.
   the Chroma index or in the PostgreSQL one-row load table. Beside Chroma, it is the file
   `deploydesk-load.json`; in PostgreSQL, the table `deploydesk_corpus_chunks_load_record`.
 - **Data version in the load record:** the load also saves the data version of the files it
-  loaded. A load whose documents aren't in a folder named `corpus`, or that uses another summary
-  file, saves `""`. A
+  loaded, but only when it is the load that its search model adopts. With the bge-small search
+  model, that load uses the adopted summary file; with the hash search model, it uses none. Any
+  other load saves `""`, as does a load whose documents aren't in a folder named `corpus`. A
   PostgreSQL table made before the field existed reads as `""`. The next load adds the column.
 - **Matching settings:** a new search model needs a new index, and the same setting at request
   time. With PostgreSQL and the bge-small search model, the readiness check also requires the
@@ -2308,8 +2312,8 @@ sequenceDiagram
 - **Image build:** installs the package and its dependencies from `uv.lock`, without the
   development tools. Then it downloads the bge-small search model to `/app/.fastembed`. Then it creates the image's Chroma index with that model and the checked
   summary lines. A later process starts the API; building the image starts no server.
-- **Cloud preparation:** a person loads Cloud SQL through the local proxy. Deploying the code
-  doesn't load the policy documents into the selected PostgreSQL database.
+- **Cloud preparation:** a person runs the Cloud Run job `deploydesk-load`, which creates the
+  tables and loads the chunks from the image. Deploying the code doesn't run it.
 
 ### Worked startup: build once, then start the server
 
@@ -2411,7 +2415,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/__init__.py) | Marks the package. |
-| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. `/query/stream` sends the same answer, with each step event first, through `query_stream.py`. Before that, it checks the question's length and, when the request asks for answer review, builds the answer-review model's client. It picks the ticket request store from `TICKET_REQUEST_STORE`; with `none`, the approval routes refuse every call. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it reads `.env` without replacing a value already in the environment, and sets up logging through `obs.py`. Importing it configures no logging. |
+| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. `/query/stream` sends the same answer, with each step event first, through `query_stream.py`. Before that, it checks the question's length and, when the request asks for answer review, builds the answer-review model's client. It picks the ticket request store from `TICKET_REQUEST_STORE`; with `none`, the approval routes refuse every call. Its readiness check asks the selected store for one chunk of the search model's size. With PostgreSQL, it also requires a finished load made with the selected search settings. On startup, it reads `.env` without replacing a value already in the environment, and sets up logging through `obs.py`. Importing it configures no logging. |
 | [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings, and the limits on look-ups, repairs and revisions, with their ceilings, into `AnswerLimits`. It reads the streaming route's question length limit too, and which ticket request store the web service uses. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and most commands call it when they start. A command can name the only settings to load: `make demo-hosting-check OPEN=1` loads three addresses, and leaves the demo site's service token in the file. |
@@ -2423,14 +2427,14 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`data_version.py`](../src/deploydesk/data_version.py) | `data_version()` hashes the policy documents, their summary file and the files in `data/fixtures/` into the data version. Load records, saved answers, scored rows and request log lines carry it. `verified_data_version()` keeps it only when the index's load record names the same one, and gives `""` otherwise. |
 | [`prompts/`](../src/deploydesk/prompts/) | The prompt text files, such as the answer draft, revision, repair and review prompts, and the summary prompt. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the files and the escaping. |
 | [`llm.py`](../src/deploydesk/llm.py) | Owns the provider registry for `anthropic` and `openai` behind `LLMClient`, and extracts JSON from replies. `cli.py`, `app.py`, `offline/eval.py` and `offline/chunk_summaries.py` build their clients through it. DeepSeek and Moonshot use the `openai` builder with their own address. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry. `LLMClient.generate` takes an optional `reply_schema`: the Anthropic adapter always sends it, and the OpenAI-format adapter sends it when `LLM_JSON_SCHEMA=true` ([ADR-0064](adr/0064-the-answer-models-call-holds-the-reply-to-its-fields.md)). |
-| [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and answer review calls in one request, with their tokens and the calls that used a larger output limit. Before each call, it refuses one that might not finish within the request's time budget. The graph passes it through drafting, repair and answer review. It also passes each call's tokens to a callback, which the graph sets only with a listener. |
+| [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and answer review calls in one request, with their tokens and the calls that used a larger output limit. Before each call, it refuses one that might not finish within the request's time budget. The graph passes it through drafting, repair and answer review. It also passes each call's tokens to a callback, which the graph sets only with a listener. A call that took more than one attempt passes unknown counts, because an earlier attempt may have cost tokens that the last reply doesn't report. |
 | [`retrieve.py`](../src/deploydesk/retrieve.py) | Turns a search query into numbers, asks the store for extra candidates, merges the two rankings by position, and records what came back. On request, it also lists every candidate's place in each ranking, for the step events. |
 | [`retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) | Marks the package of store adapters. |
 | [`retrieval/store.py`](../src/deploydesk/retrieval/store.py) | The interface every store implements, plus raw candidates and the load details shared with evaluation. |
 | [`retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) | Sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. It refuses an index that isn't loaded, or whose vectors don't have the search model's size. |
 | [`retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) | Creates the PostgreSQL chunk table and its one-row load table, and replaces both on each load. It returns each candidate's distance, squared to match the distances Chroma reports. |
 | [`embeddings.py`](../src/deploydesk/embeddings.py) | The two search models: the hash search model and the bge-small search model, each with a fixed vector length. |
-| [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into chunks, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a person names a summary file. |
+| [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into chunks, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a person names a summary file. The record carries the data version only for the load its search model adopts. |
 | [`chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) | Owns the adopted summary file: its path, its source record with each batch's model and date, its lines and their text hashes. It writes saved lines back byte for byte. It uses no language model. |
 | [`tools.py`](../src/deploydesk/tools.py) | Holds the gate's wording rules. They spot a request for a change, a request for a tool DeployDesk doesn't have, and a change request hidden in Base64. It also holds the rules that pick look-ups from a question. It runs the two read-only look-ups, checks their record dates, and names each read failure. It also finds a saved look-up's account record again, without running the look-up, for the request log and the offline commands. It holds the ticket function too, which only an approval can run. |
 | [`proposals.py`](../src/deploydesk/proposals.py) | Moves a saved ticket request between states in PostgreSQL, runs its approved action once, and reads back its history. For the live service, `RunOnlyProposalStore` builds a ticket request and keeps nothing. |
@@ -2490,10 +2494,10 @@ its modules, `commands.py` and `ask.py`, are the commands you run on your own co
 | --- | --- |
 | [`__init__.py`](../src/deploydesk_gateway/__init__.py) | Marks the package. |
 | [`app.py`](../src/deploydesk_gateway/app.py) | Serves the three routes, and runs a request's checks in order. When it starts, it reads the settings and picks the store. |
-| [`settings.py`](../src/deploydesk_gateway/settings.py) | Reads every setting from the environment, once, and stops the gateway on a missing or invalid one, naming it. It holds money as whole millionths of a dollar, and formats money and text for the terminal. |
-| [`limits.py`](../src/deploydesk_gateway/limits.py) | Keeps the copies of the access codes, the switch and the blocks, and reads each again when it is old. It counts failed attempts and each code's runs, starts a block, and writes the warning. It drops its counts of failed attempts when `make live-unblock ALL=1` has cleared them. It hashes a visitor's address with the gateway's secret. |
+| [`settings.py`](../src/deploydesk_gateway/settings.py) | Reads every setting from the environment, once, and stops the gateway on a missing or invalid one, naming it. It also stops the gateway when the address-hash secret equals the Worker's secret. It holds money as whole millionths of a dollar, and formats money and text for the terminal. |
+| [`limits.py`](../src/deploydesk_gateway/limits.py) | Keeps the copies of the access codes, the switch and the blocks still in force, and reads each again when it is old. It counts failed attempts and each code's runs, starts a block, and writes the warning. It drops its counts of failed attempts when `make live-unblock ALL=1` has cleared them. It hashes a visitor's address with the gateway's secret. |
 | [`store.py`](../src/deploydesk_gateway/store.py) | The store interface, the store in memory, and the function that makes an access code and checks its label. |
-| [`firestore.py`](../src/deploydesk_gateway/firestore.py) | The Firestore store, with one transaction for each reservation and each settling. |
+| [`firestore.py`](../src/deploydesk_gateway/firestore.py) | The Firestore store, with one transaction for each reservation and each settling. It asks Firestore only for the blocks still in force, so expired blocks cost no reads. |
 | [`commands.py`](../src/deploydesk_gateway/commands.py) | The six commands that manage live mode's records in Firestore: `make live-code-create`, `make live-code-revoke`, `make live-switch`, `make live-spend`, `make live-blocks` and `make live-unblock`. |
 | [`ask.py`](../src/deploydesk_gateway/ask.py) | `make live-ask`: sends one question to `/live/run`, prints each event as it arrives, then the seconds to the first event and to the stream's end. |
 | [`cost.py`](../src/deploydesk_gateway/cost.py) | Works out a run's reservation from DeployDesk's limits on model calls and output tokens, and prices the tokens in DeployDesk's lines. Its small models read only the fields it prices. |
@@ -2513,7 +2517,7 @@ Each `make loop-*` command runs one of these modules.
 | [`check.py`](../prompt_loop/check.py) | `make loop-check`: lists the settings that each paid step needs, and says which are missing. It calls no model. |
 | [`settings.py`](../prompt_loop/settings.py) | Reads the proposer model's settings, which `check.py` and `propose.py` share. |
 | [`next_step.py`](../prompt_loop/next_step.py) | `make loop-next`: reads the history file and the saved files, and prints the next command. |
-| [`send.py`](../prompt_loop/send.py) | `make loop-send`: sends a question set to the service after a cost estimate, and saves a receipt for each request. |
+| [`send.py`](../prompt_loop/send.py) | `make loop-send`: sends a question set to the service after a cost estimate, and saves a receipt for each request. A send to Docker ignores the environment's proxy settings, so the API key goes straight to the local container. |
 | [`read_logs.py`](../prompt_loop/read_logs.py) | `make loop-read-logs`: turns the service's request log lines, from Docker or Cloud Logging, into saved answers. It calls no model. |
 | [`answer.py`](../prompt_loop/answer.py) | `make loop-answer`: answers a question set several times through DeployDesk's answering code, after a cost estimate. |
 | [`judge.py`](../prompt_loop/judge.py) | `make loop-judge`: grades the newest saved answers with the judge model, through `offline/judge.py`. |
@@ -2522,9 +2526,9 @@ Each `make loop-*` command runs one of these modules.
 | [`review_server.py`](../prompt_loop/review_server.py) | The local server under pages 1, 2 and 3: the token in every address, and the limits it sets in the browser. |
 | [`split.py`](../prompt_loop/split.py) | `make loop-split`: draws the 6 held-out questions, and records the draw. |
 | [`propose.py`](../prompt_loop/propose.py) | `make loop-propose`: asks the proposer model for prompt edits, once for each group with a real failure. A reply it can't read gets one repair call. |
-| [`edit_checks.py`](../prompt_loop/edit_checks.py) | Runs the eight checks on each prompt edit, and records it as `suggested` or `refused`. It changes no prompt file. |
+| [`edit_checks.py`](../prompt_loop/edit_checks.py) | Runs the nine checks on each prompt edit, and records it as `suggested` or `refused`. It changes no prompt file. |
 | [`retest.py`](../prompt_loop/retest.py) | `make loop-retest`: answers before and after one approved prompt edit, and applies the three rules. |
-| [`result.py`](../prompt_loop/result.py) | `make loop-result`: serves page 3, and saves the person's decision. |
+| [`result.py`](../prompt_loop/result.py) | `make loop-result`: checks each retest file against its saved hash, serves page 3, and saves the person's decision. If a file fails the check, `REJECT=1` rejects the prompt edit without the page. |
 | [`history.py`](../prompt_loop/history.py) | Owns the history file: its row checks and its replay. It also runs `make loop-history`, `make loop-record-edit`, `make loop-revert` and `make loop-deployed`. |
 | [`review.js`](../prompt_loop/review.js), [`result.js`](../prompt_loop/result.js), [`review.css`](../prompt_loop/review.css) | The review pages' browser code and styles, which the local server sends. |
 | [`data/history.jsonl`](../prompt_loop/data/history.jsonl) | The history file. |

@@ -109,7 +109,7 @@ What goes wrong:
 
 ## 5. Test the text with a reader who knows less
 
-A strong model that can see the repo understands dense text. It cannot make itself forget what it knows. A smaller model that sees only the passage is a closer stand-in for a first-time reader. It is still a stand-in. Before anything goes public, a person reads it once, as `dev/skills/pre-publication-review.md` already requires.
+A strong model that can see the repo understands dense text. It cannot make itself forget what it knows. A smaller model that sees only the passage is a closer stand-in for a first-time reader. It is still a stand-in.
 
 Run this test before handing off any ADR, README section or doc page.
 

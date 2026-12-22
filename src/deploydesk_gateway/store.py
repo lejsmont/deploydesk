@@ -98,8 +98,8 @@ class Store(Protocol):
         """Save the live-mode switch."""
 
     @abstractmethod
-    async def list_blocks(self) -> list[Block]:
-        """Return persisted blocks, which may include ones that have expired."""
+    async def list_blocks(self, now: datetime) -> list[Block]:
+        """Return persisted blocks whose end is later than now (UTC)."""
 
     @abstractmethod
     async def save_block(self, block: Block) -> None:
@@ -218,11 +218,11 @@ class MemoryStore:
 
         self._on = on
 
-    async def list_blocks(self) -> list[Block]:
-        """Return a snapshot of every saved block so a gateway can find active ones."""
+    async def list_blocks(self, now: datetime) -> list[Block]:
+        """Return a snapshot of the blocks whose end is later than now (UTC)."""
 
         self.read_counts["blocks"] += 1
-        return list(self._blocks.values())
+        return [block for block in self._blocks.values() if block.end > now]
 
     async def save_block(self, block: Block) -> None:
         """Write a new block or replace the same address's previous block."""

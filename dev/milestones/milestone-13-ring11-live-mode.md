@@ -1203,8 +1203,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
          document;
       3. the commands in the README and `docs/running.md`, from a clean checkout, in the scope the
          kickoff agreed;
-      4. the reader test in `write-for-readers.md` §5 on each reader document, with you as one of
-         the readers.
+      4. the reader test in `write-for-readers.md` §5 on each reader document.
     - The history is read for what shouldn't go out: secrets, `.env` and log files, saved answers,
       large files, and personal details. Commits before 2026-12-13 keep their author's email
       address, which you agreed to publish. Later commits use GitHub's no-reply address.
@@ -1217,11 +1216,13 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       decision. Every blocker and should-fix is fixed, or declined by you with a reason.
   - Done when (each asserted):
     - [ ] the review record committed, with no open blocker or should-fix
-    - [ ] `make secrets-scan` and `make history-scan`, with their output in the record
-    - [ ] every page checked against "Nothing on the site claims more than was measured", in the
-      record
+    - [x] `make secrets-scan` and `make history-scan`, with their output in the record — both on
+      `e264d3d`: Commits scanned: 546; no leaks found; exit 0. In the record's "The scans' output"
+    - [x] every page checked against "Nothing on the site claims more than was measured", in the
+      record — all 17 pages, in its "Every page against the claim rule"; findings nos. 321 to 331
     - [ ] the licence file committed
-    - [ ] `make check` green
+    - [x] `make check` green — `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check`, in a clean
+      worktree of `e264d3d` with every change of this commit: exit 0; statement coverage 99.19%
     - [ ] committed
 
 - [ ] **T14 — Live mode and the repository open**

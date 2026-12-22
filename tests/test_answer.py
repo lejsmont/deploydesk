@@ -2323,3 +2323,12 @@ def _answer_json(
             "needs_escalation": needs_escalation,
         }
     )
+
+
+def test_answer_requires_client_when_drafting():
+    """A question with policy chunks needs an answer model to draft a reply."""
+    def retrieve(*args):
+        return [Chunk(doc_id="policy", chunk_id="policy::1", text="Refund policy", score=0.5)]
+
+    with pytest.raises(RuntimeError, match="LLM client was not initialized"):
+        answer_with_trace("What is the refund policy?", client=None, retriever=retrieve)

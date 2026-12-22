@@ -11,14 +11,13 @@ import pytest
 
 from prompt_loop import group, history, review, split
 from prompt_loop.tests._commands import _make
-from prompt_loop.tests.test_group import _save
-from prompt_loop.tests.test_group import runtime as group_runtime
+from prompt_loop.tests.group_helpers import _save
 
 
 @pytest.fixture
-def draw_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+def draw_files(group_runtime: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Save nine passed questions, a false alarm with a passed repeat, and an older-prompt repeat."""
-    files = group_runtime.__wrapped__(tmp_path, monkeypatch)
+    files = group_runtime
     for module in (group, history, review):
         monkeypatch.setattr(module, "ROOT", tmp_path)
     files.history = tmp_path / "history.jsonl"

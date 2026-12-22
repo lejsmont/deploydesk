@@ -63,11 +63,40 @@ class CountingClient:
         return LLMUsage(input_tokens=len(self.prompts) * 10, output_tokens=len(self.prompts) * 3)
 
     def generate(self, prompt: str, **_options: object) -> str:
-        """Record one application call, representing two HTTP attempts, then reply."""
+        """Record one application call, representing one HTTP attempt, then reply."""
 
         self.prompts.append(prompt)
-        self.transport_attempts += 2
+        self.transport_attempts += 1
         return next(self.responses)
+
+
+@pytest.mark.parametrize("attempts", [1, 2])
+def test_retried_call_reports_unknown_tokens(attempts):
+    """Only a single attempt can report the complete call's token counts."""
+
+    client = CountingClient(["answer"])
+    generate = client.generate
+
+    def reply(prompt, **options):
+        result = generate(prompt, **options)
+        client.transport_attempts += attempts - 1
+        return result
+
+    client.generate = reply
+    calls = RequestCalls()
+    reported = []
+    calls.on_usage = lambda inputs, outputs: reported.append((inputs, outputs))
+    assert calls.generate(client, "question", "draft") == "answer"
+    totals = calls.totals["draft"]
+    assert totals.transport_attempts == attempts
+    if attempts == 2:
+        assert reported == [(None, None)]
+        assert totals.unknown_usage_calls == 1
+        assert (totals.input_tokens, totals.output_tokens) == (0, 0)
+    else:
+        assert reported == [(10, 3)]
+        assert totals.unknown_usage_calls == 0
+        assert (totals.input_tokens, totals.output_tokens) == (10, 3)
 
 
 def _reply(chunk_id: str) -> str:
@@ -107,7 +136,7 @@ def test_graph_counts_drafts_repairs_and_http_attempts_at_six_call_limit() -> No
     for kind, count in (("draft", 2), ("repair", 4), ("review", 1)):
         totals = run.trace.model_calls[kind]
         assert totals.application_calls == count
-        assert totals.transport_attempts == count * 2
+        assert totals.transport_attempts == count
         assert totals.input_tokens == count * 10
         assert totals.output_tokens == count * 3
         assert totals.unknown_usage_calls == 0

@@ -13,8 +13,14 @@ hold the site's tokens to the look's values for the tokens the checks read.
 
 from __future__ import annotations
 
-from tests.test_demo_deep_dive import APART, LOOK_TOKENS, PAIR, SHARED_TOKENS, _page_colour_problems
-from tests.test_demo_design import SITE, SITE_TOKENS, _linear_colour, _token_modes
+from tests.demo_deep_dive_helpers import (
+    APART,
+    LOOK_TOKENS,
+    PAIR,
+    SHARED_TOKENS,
+    _page_colour_problems,
+)
+from tests.demo_design_helpers import SITE, SITE_TOKENS, _linear_colour, _token_modes
 
 SEARCH_STYLES = SITE / "css/search.css"
 

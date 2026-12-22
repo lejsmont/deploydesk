@@ -175,7 +175,7 @@
         <p data-message="run:request_too_large" data-about-question>Live mode refused the request, because it was too large. Shorten your question, and send it again.</p>
         <p data-message="invalid_request" data-about-question>Live mode couldn't read the question as this page sent it. It may hold a character that can't be sent. Type it again, and send it.</p>
         <p data-message="too_many_runs" data-offers-recorded>This access code has started as many questions as it may for now. Wait a few minutes, and send another. Until then, the recorded questions play.</p>
-        <p data-message="monthly_limit_reached" data-offers-recorded>Live mode has reached its spending limit for this month, so it runs no more questions until next month. The recorded questions still play.</p>
+        <p data-message="monthly_limit_reached" data-offers-recorded>Live mode is too close to its spending limit for this month to run this question. The recorded questions still play.</p>
         <p data-message="reservation_failed">Live mode couldn't set this question's cost aside, so it didn't run it, and it cost nothing. Wait a moment, and try again.</p>
         <p data-message="live_service_unavailable">DeployDesk didn't answer the question, but the question may still have used part of the allowance. So the allowance on this page may be more than what is left, until the next run ends. Wait a moment, and try again.</p>
         <!-- After a question sent with answer review on. The code stays, because it may still
@@ -186,7 +186,7 @@
         <p data-message="stopped:unexpected_error">The run stopped: DeployDesk met an error that it didn't expect. The steps that it reached stay in the loop. Send the question again.</p>
         <p data-message="stopped:failed">The run stopped: DeployDesk said that it failed, and didn't say why. The steps that it reached stay in the loop. Send the question again.</p>
         <p data-message="stopped:broken">The run stopped: DeployDesk's reply broke off, or ran out of time, before the answer. The steps that it reached stay in the loop. Send the question again.</p>
-        <p data-message="stopped:dropped">The run stopped: the connection to live mode dropped before the answer. The run may still have cost money, so the allowance on this page may be out of date. Check your connection, and send the question again.</p>
+        <p data-message="stopped:dropped">The run stopped: the connection to live mode dropped before the run ended. The run may still have cost money, so the allowance on this page may be out of date. Check your connection, and send the question again.</p>
         <p data-message="stopped:unreadable">The run stopped: live mode sent a line that this page can't read. The steps that it reached stay in the loop. Send the question again, or watch a recorded question.</p>
       </template>
 

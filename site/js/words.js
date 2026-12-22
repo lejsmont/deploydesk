@@ -302,7 +302,7 @@ export const WORDS = {
   liveRunCost: "The run cost",
   allowanceLeft: "Allowance left",
   pricesDate: "Model prices as of",
-  costUnmeasured: "The run's tokens couldn't all be measured, so it cost the most it could.",
+  costUnmeasured: "The run's tokens couldn't all be measured, so it was charged the amount set aside for it.",
   // Under "The answer", when a live run stopped before its answer.
   noAnswer: "This run gave no answer.",
 

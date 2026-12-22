@@ -95,7 +95,7 @@ def retrieval_step(query: str, chunks: Sequence[Chunk]) -> RetrievalStep:
 
 def retrieve(
     query: str,
-    k: int = 4,
+    k: int,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     vector_store: VectorStoreName | None = None,
     database_url: str | None = None,
@@ -148,7 +148,7 @@ def candidate_count(window_size: int) -> int:
 
 def retrieve_candidate_pool(
     query: str,
-    k: int = 4,
+    k: int,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     vector_store: VectorStoreName | None = None,
     database_url: str | None = None,

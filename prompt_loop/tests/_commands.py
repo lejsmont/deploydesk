@@ -33,6 +33,6 @@ def _make(target: str, *assignments: str, module_args: tuple[str, ...] = (),
         )
         return subprocess.run(
             ["make", "--no-print-directory", "-f", str(ROOT / "Makefile"), target,
-             f"PYTHON={shlex.quote(sys.executable)} {shlex.quote(str(launcher))}", "CONFIRM=", *assignments],
+             f"PYTHON={shlex.quote(sys.executable)} {shlex.quote(str(launcher))}", "CONFIRM=", "REJECT=", *assignments],
             cwd=ROOT, env=environment, capture_output=True, text=True, check=False, timeout=30,
         )

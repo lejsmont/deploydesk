@@ -8,21 +8,23 @@ import json
 import re
 import socket
 import subprocess
-import threading
-import time
-from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-import uvicorn
 from fastapi.testclient import TestClient
 
-from deploydesk.data_version import data_version
 from deploydesk.schema import SavedAnswer
 from prompt_loop import group, history, review_server
 from prompt_loop.tests._commands import ROOT, _make
+from prompt_loop.tests.review_helpers import _fields, _live, _record, _sources
+
+
+@pytest.fixture
+def files(review_files):
+    """Give this module's tests the shared review files under the name they already use."""
+    return review_files
 
 SOURCE_CHANGED = "The answers or verdicts file is missing or has changed since grouping; run make loop-judge CONFIRM=1 again."
 GROUPS_CHANGED = "The groups file changed after this page opened. Run make loop-review again."
@@ -34,69 +36,6 @@ FIX_JUDGE = ('More than 2 of the last 20 answers are "no", so the rule says to f
 def review_module():
     """Import the new module per test so the first run reports every missing behavior."""
     return importlib.import_module("prompt_loop.review")
-
-
-@pytest.fixture
-def files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    """Save two repeated failures and one decline after a second cut-off in temporary files."""
-    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
-    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "test-answer")
-    monkeypatch.setattr(group, "DEFAULT_RESULTS_DIR", tmp_path)
-    monkeypatch.setattr(group, "load_local_env", lambda: None)
-    monkeypatch.setattr(group, "prompt_version", lambda: "current")
-    monkeypatch.setattr(group, "question_tags", lambda: {"q0": "refunds"})
-    original = SavedAnswer.model_validate_json(
-        (Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl").read_bytes())
-    answers = [original.model_copy(deep=True) for _ in range(3)]
-    judges = []
-    for index, answer in enumerate(answers):
-        answer.case_id = "q0" if index < 2 else "flag"
-        answer.question = "What is the refund policy?"
-        answer.prompt_version = "current"
-        answer.data_version = data_version()
-        answer.answer_provider, answer.answer_model = "anthropic", "test-answer"
-        answer.answer.needs_escalation = index == 2
-        answer.trace.final_decision = "abstained" if index == 2 else "answered"
-        answer.trace.escalation_reason = "answer_truncated" if index == 2 else None
-        answer.trace.retrieval_steps = []
-        answer.tool_evidence = []
-        judges.append(dict(case_id=answer.case_id, source_runner="product_live", status="completed",
-                           checks={}, reason="A person was needed.", answer_index=index,
-                           judge_needs_escalation=index != 2,
-                           escalation_direction="over" if index == 2 else "missed",
-                           retrieved_text_supports_answer="unsupported", tool_supports_answer="supported",
-                           judge_provider="anthropic", judge_model="test-judge", judge_prompt_version="v1"))
-    answers_path = tmp_path / "2026-10-23T010000Z-working-answers.jsonl"
-    judge_path = tmp_path / "2026-10-23T020000Z-judge.jsonl"
-    groups_path = tmp_path / "2026-10-23T020000Z-groups.json"
-    history_path = tmp_path / "history.jsonl"
-    history.start_history(history_path)
-    result = SimpleNamespace(answers=answers, judges=judges, answers_path=answers_path,
-                             judge_path=judge_path, groups_path=groups_path, history_path=history_path,
-                             directory=tmp_path)
-    _sources(result)
-    assert group.main([]) == 0
-    return result
-
-
-def _sources(files: SimpleNamespace) -> None:
-    files.answers_path.write_text("".join(answer.model_dump_json() + "\n" for answer in files.answers))
-    digest = hashlib.sha256(files.answers_path.read_bytes()).hexdigest()
-    files.judge_path.write_text("".join(json.dumps(dict(row, artifact_sha256=digest)) + "\n"
-                                          for row in files.judges))
-
-
-def _fields(files: SimpleNamespace) -> dict:
-    return dict(groups_file=history.display_path(files.groups_path),
-                groups_sha256=hashlib.sha256(files.groups_path.read_bytes()).hexdigest(),
-                answer_index=0, question_id="q0", real=True, judge_provider="anthropic",
-                judge_model="test-judge", judge_prompt_version="v1")
-
-
-def _record(files: SimpleNamespace, **overrides: object) -> dict:
-    fields = _fields(files)
-    fields.update(overrides)
-    return history.append_row("problem_decision", history_path=files.history_path, **fields)
 
 
 def _client(module, files: SimpleNamespace, token: str = "test-token") -> TestClient:
@@ -140,9 +79,9 @@ def test_choice_refusals_write_nothing(review_module, files: SimpleNamespace, pa
 def test_changed_groups_refuses_open_page_choice(review_module, files: SimpleNamespace) -> None:
     """Changing the file after the page opens invalidates that page's next write."""
     client = _client(review_module, files)
-    digest = hashlib.sha256(files.groups_path.read_bytes()).hexdigest()
     before = files.history_path.read_bytes()
     files.groups_path.write_bytes(files.groups_path.read_bytes() + b"\n")
+    digest = hashlib.sha256(files.groups_path.read_bytes()).hexdigest()
     response = _choice(client, files, groups_sha256=digest)
     assert response.status_code == 400 and response.json() == {"error": GROUPS_CHANGED}
     assert files.history_path.read_bytes() == before
@@ -369,26 +308,6 @@ def test_history_problem_decision_refuses_wrong_types(files: SimpleNamespace, ke
     with pytest.raises(history.HistoryError, match=key):
         history.append_row("problem_decision", history_path=files.history_path, **fields)
     assert files.history_path.read_bytes() == before
-
-
-@contextmanager
-def _live(app):
-    """Run Uvicorn on a real loopback port and stop its thread even if the browser check fails."""
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", log_config=None, access_log=False))
-        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
-        thread.start()
-        try:
-            deadline = time.monotonic() + 5
-            while not server.started and time.monotonic() < deadline:
-                threading.Event().wait(0.01)
-            assert server.started
-            yield f"http://127.0.0.1:{listener.getsockname()[1]}"
-        finally:
-            server.should_exit = True
-            thread.join(timeout=5)
-            assert not thread.is_alive()
 
 
 @pytest.mark.parametrize("unavailable_reply", ["offline", "not-json"])
@@ -799,3 +718,21 @@ def test_deferred_choice_can_change_more_than_once(review_module, fix_files) -> 
     history.append_row("deferred", history_path=files.history_path, change_id=files.change_id, reason="Try later.")
     assert _fix(client, files, approved=True).status_code == 200
     assert _fix(client, files, approved=False).status_code == 200
+
+
+def test_refused_prompt_edit_cannot_be_approved(review_module, fix_files):
+    """A refused prompt edit remains refused even when its id is in the proposals file."""
+    files = fix_files
+    row = history.append_row("refused", history_path=files.history_path, file="answer_draft.txt",
+        old_text="old", new_text="new", reason="Fix.", targets=["q0"], check="file_not_used", detail="No target used it.")
+    path = review_module.proposals_path(files.groups_path)
+    lines = path.read_text().splitlines()
+    proposal = json.loads(lines[-1])
+    proposal["change_ids"].append(row["change_id"])
+    path.write_text("\n".join([*lines[:-1], json.dumps(proposal)]) + "\n")
+    client = _client(review_module, files)
+    client.get("/test-token/edits")
+    before = files.history_path.read_bytes()
+    response = _fix(client, files, change_id=row["change_id"], approved=True)
+    assert response.json() == {"error": "This prompt edit isn't waiting for a decision. Reload the page."}
+    assert files.history_path.read_bytes() == before

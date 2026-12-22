@@ -774,14 +774,20 @@ def test_stand_in_replaces_its_recording_without_again(
 def test_page_only_stand_in_reaches_the_real_look_up_without_a_model_call(
     checkout: _Checkout, monkeypatch,
 ) -> None:
-    """A page-only question travels through the graph with an empty answer key."""
+    """A page-only question reaches the look-up with an empty answer key and answer review off."""
 
     from deploydesk.answer import answer_with_trace
 
     page = json.loads((checkout.path / _PAGES).read_text(encoding="utf-8"))
     monkeypatch.setenv("QUESTION", page["id"])
     monkeypatch.setenv("STAND_IN", "1")
-    monkeypatch.setattr(demo_record, "answer_with_trace", answer_with_trace)
+    monkeypatch.setenv("REVIEWER_MODEL", "test-review")
+
+    def without_review(*args, **kwargs):
+        assert os.environ.get("REVIEWER_MODEL") is None
+        return answer_with_trace(*args, **kwargs)
+
+    monkeypatch.setattr(demo_record, "answer_with_trace", without_review)
     monkeypatch.setattr(
         demo_record.LabelBackedLLMClient, "generate", lambda *_a, **_kw: pytest.fail("The look-up called the model"),
     )
@@ -795,6 +801,8 @@ def test_page_only_stand_in_reaches_the_real_look_up_without_a_model_call(
     assert recording.question.model_dump() == page
     assert recording.answer.needs_escalation
     assert recording.trace.escalation_reason == "tool_not_found"
+    assert not any(event.step == "review" and event.result.review_on is True
+                   for event in recording.events if isinstance(event, StepFinishedEvent))
     assert len(recording.tool_evidence) == 1
     assert recording.tool_evidence[0] == recording.trace.tool_calls[0].model_dump()
     assert [event.arrow for event in recording.events if isinstance(event, ArrowTakenEvent)] == [

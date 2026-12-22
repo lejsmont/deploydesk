@@ -4786,3 +4786,29 @@ This fixes the fault the T2 entry above found in the service's log.
   prices of 2026-12-18: 3.15 to 3.35 times the run without it.
 - **An angle-bracket placeholder runs as a redirect in zsh.** `<ceiling>` made zsh look for a file,
   and nothing ran. The run's steps now hold such values in shell variables.
+
+## 2026-12-22 — T13: the repository reviewed before it opens
+
+- **A refusal on a person's decision page needs a way to decide anyway.** Page 3 now checks every
+  retest file against its saved hash, and won't open if one changed. That left the prompt edit
+  waiting, with its prompt file still changed. `make loop-result REJECT=1` now rejects it without
+  the page, but only after a failed check. [The record](dev/reviews/2026-12-22-repository.md) has
+  this as S1.
+- **A retry inside the provider's library hides what a call cost.** The library reports only the
+  last attempt's tokens. So the gateway gave back money the first attempt may have spent. A call
+  that took more than one attempt now reports its usage as unknown, and the run keeps its
+  reservation.
+- **A data version names the files, so it must also name how DeployDesk loaded them.** A plain
+  load and a load with the chunk summaries hashed the same files. Now only the adopted load records
+  the data version: the summaries with the bge-small search model, or plain chunks with the hash
+  search model. Any other load records `""`.
+- **The third time a class of problem appears, a test refuses it.** Two classes came back many
+  times. A test module imported another: 26 imports in 17 modules. And a numeric constant's
+  `# why:` named nothing to re-measure. `tests/test_no_test_module_imports.py` and
+  `tests/test_numeric_constants.py` now refuse a new one.
+- **A clean clone runs what `make check` doesn't.** `make check` passed while all six prototypes
+  failed to draw: two new arrows had no path in `drawing.js`. A test now holds the storyboard's
+  arrows equal to the paths that `route()` knows.
+- **A store read must stop at what is still in force.** Every gateway refresh read every address
+  block ever saved, and nothing deletes one. So the Firestore bill grew outside the monthly limit.
+  It now reads only blocks whose end is still ahead.

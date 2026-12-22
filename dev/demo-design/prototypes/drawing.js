@@ -96,28 +96,31 @@ export function route(arrow, layout) {
     if (side === "top" || side === "bottom") return [b.x + b.width / 2 + offset, b.y + (side === "bottom" ? b.height : 0)];
     return [b.x + (side === "right" ? b.width : 0), b.y + b.height / 2 + offset];
   };
-  const lane = box.check.y - u * 1.5;
   const read = port("read", "bottom"), plan = port("plan", "top");
   const hubLane = (Math.max(read[1], port("ticket", "bottom")[1]) + plan[1]) / 2;
   const readLane = hubLane, workLane = (port("account", "bottom")[1] + box.draft.y) / 2;
+  const readHandoff = port("read", "bottom", u * 1.6);
+  const planDecline = port("plan", "bottom", -u * 1.2);
+  const handoff = port("handoff", "top"), decline = port("decline", "top");
+  const handoffLane = (port("draft", "bottom")[1] + handoff[1]) / 2;
+  const readHandoffLane = readLane - u * 1.25;
   // why: Every arrow has its own bends. When arrows shared a lane, a reader couldn't tell which
   // branch the evidence came back along.
   const paths = {
     "read-plan": [read, [read[0], readLane], [plan[0], readLane], plan],
     "read-ticket": [port("read", "right"), port("ticket", "left")],
+    "read-handoff": [readHandoff, [readHandoff[0], readHandoffLane], [right, readHandoffLane], [right, handoffLane], [handoff[0], handoffLane], handoff],
     "plan-account": [port("plan", "left", -u * .8), port("account", "right", -u * .8)],
     "account-plan": [port("account", "right", u * .8), port("plan", "left", u * .8)],
     "plan-search": [port("plan", "right", -u * .8), port("search", "left", -u * .8)],
     "search-plan": [port("search", "left", u * .8), port("plan", "right", u * .8)],
     "plan-draft": [port("plan", "bottom"), port("draft", "top")],
+    "plan-decline": [planDecline, [planDecline[0], workLane], [decline[0], workLane], decline],
     "draft-check": [port("draft", "bottom"), port("check", "top")],
     "check-review": [port("check", "bottom"), port("review", "top")],
     "review-answer": [port("review", "bottom"), port("answer", "top")],
     "check-decline": [port("check", "left", u * .6), port("decline", "right", u * .6)],
-    "check-handoff": [port("check", "right", u * .6), port("handoff", "left", u * .6)],
-    "account-check": [port("account", "bottom"), [port("account", "bottom")[0], workLane], [left, workLane], [left, lane + u * .3], [port("check", "top", -u * 1.8)[0], lane + u * .3], port("check", "top", -u * 1.8)],
     "review-decline": [port("review", "left", u * .6), [left, port("review", "left", u * .6)[1]], [left, box.decline.y + box.decline.height + u * 1.5], [port("decline", "bottom")[0], box.decline.y + box.decline.height + u * 1.5], port("decline", "bottom")],
-    "check-plan": [port("check", "top", u * 1.8), [port("check", "top", u * 1.8)[0], lane], [right, lane], [right, hubLane], [port("plan", "top", u * 1.6)[0], hubLane], port("plan", "top", u * 1.6)],
   };
   const points = paths[arrow.id].filter((point, index, all) => !index || point.some((value, axis) => value !== all[index - 1][axis]));
   return {points};

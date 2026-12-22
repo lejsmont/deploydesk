@@ -28,64 +28,26 @@ import pytest
 from dev.review_tools.markdown import visible_lines
 
 from tests._repo_files import repo_markdown
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-AGENTS_DOC = PROJECT_ROOT / "AGENTS.md"
-RULE_HEADING = "## Plain language"
+from tests.plain_language_helpers import (
+    _PATTERNS,
+    AGENTS_DOC,
+    ITALIC_SPAN,
+    PROJECT_ROOT,
+    SEALED_MILESTONES,
+    _listed_words,
+    _rule_section,
+)
 
 # why: AGENTS.md says nobody rewrites an ADR or an old log entry, so the check omits those records.
 SEALED_ADR_THROUGH = 12
 SEALED_LEARNINGS_FROM = "## 2026-07-30 — Persisted trace schemas must evolve additively"
-# why: Finished task guides are a record of work already done, read the same way as an old ADR.
-SEALED_MILESTONES = (
-    "milestone-02-ring1-vertical-slice.md",
-    "milestone-03-ring2-production-engineering.md",
-    "milestone-04-ring3-orchestration-governance.md",
-)
 # why: The generated case view copies saved judge reasons, which must stay word-for-word readable.
 GENERATED_CASE_VIEW = PROJECT_ROOT / "improvement_loop" / "data" / "loop" / "cases.md"
 
-# why: Single-star italics only; the rule text also uses ** for bold, which must not match.
-ITALIC_SPAN = re.compile(r"(?<!\*)\*(?!\*)([^*]+)(?<!\*)\*(?!\*)")
 ADR_NUMBER = re.compile(r"^(\d{4})-")
 LEARNINGS_ENTRY_HEADING = re.compile(r"^## (?P<date>\d{4}-\d{2}-\d{2})(?:\s.*)?$")
 # why: The reader in dev/skills/write-for-readers.md doesn't know ring or task numbers, so comments name the behavior.
 INTERNAL_MILESTONE_LABEL = re.compile(r"\bRing \d+\b|\bT\d+[a-z]?\b")
-
-
-def _rule_section() -> str:
-    """Return the text of AGENTS.md § Plain language.
-
-    Returns:
-        Everything from the rule heading up to the next top-level heading.
-
-    Raises:
-        AssertionError: If the heading is gone, so a reworded AGENTS.md cannot quietly
-            switch this check off.
-    """
-
-    text = AGENTS_DOC.read_text(encoding="utf-8")
-    start = text.find(f"\n{RULE_HEADING}")
-    assert start >= 0, f"AGENTS.md no longer has a '{RULE_HEADING}' heading for this test to read"
-    end = text.find("\n## ", start + 1)
-    return text[start : end if end >= 0 else len(text)]
-
-
-def _listed_words() -> list[str]:
-    """Return the words AGENTS.md § Plain language rules out.
-
-    Returns:
-        The comma-separated entries of the single italic run in that section.
-
-    Raises:
-        AssertionError: If that section does not hold exactly one italic run.
-    """
-
-    spans = ITALIC_SPAN.findall(_rule_section())
-    assert len(spans) == 1, (
-        f"AGENTS.md {RULE_HEADING} must hold exactly one italic word list; found {len(spans)}"
-    )
-    return [word.strip(" .\n") for word in spans[0].replace("\n", " ").split(",") if word.strip()]
 
 
 def _retired_terms() -> list[str]:
@@ -239,40 +201,6 @@ def test_mermaid_unquoted_text_skips_ids_comments_and_code_names() -> None:
         'A->>B: Discuss "ticket requests".\n```'
     )
     _assert_no_retired_terms(text, PROJECT_ROOT / "README.md")
-
-
-def _word_pattern(word: str) -> re.Pattern[str]:
-    """Build the search pattern for one listed word.
-
-    Args:
-        word: A single entry from the AGENTS.md list.
-
-    Returns:
-        A case-insensitive pattern that also catches the hyphenated spelling, the entry sitting
-        inside a longer word, and the usual English ending on any word of a multi-word entry.
-
-        It is a word matcher, not a stemmer, so an ending that rewrites the stem still escapes
-        it. Reviewers, not this pattern, are the backstop for those.
-    """
-
-    parts = [_inflected(part) for part in re.split(r"[\s\-]+", word.strip())]
-    return re.compile(r"[\s\-]+".join(parts), re.IGNORECASE)
-
-
-def _inflected(part: str) -> str:
-    """Return the pattern for one word of a listed entry, allowing its common endings.
-
-    Args:
-        part: A single word, already split off a multi-word entry.
-
-    Returns:
-        Pattern source matching that word plus an optional English ending.
-    """
-
-    stem = re.escape(part)
-    if stem.endswith("y"):
-        stem = f"{stem[:-1]}(?:y|ies)"
-    return rf"{stem}(?:s|es|ly|ally|ness)?"
 
 
 def _offences(text: str, line: int, source: Path) -> list[str]:
@@ -453,9 +381,6 @@ def _readable_learnings_text(text: str) -> str:
         else:
             rendered.append(entry_text)
     return "".join(rendered)
-
-
-_PATTERNS = [(word, _word_pattern(word)) for word in _listed_words()]
 
 
 def test_agents_md_still_defines_the_word_list() -> None:

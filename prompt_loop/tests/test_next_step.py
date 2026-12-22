@@ -71,7 +71,7 @@ def test_next_step_state(next_files, state: int, command: str) -> None:
     if state == 1:
         (files.prompts / "answer_draft.txt").write_text("outside edit")
     if state == 3:
-        from prompt_loop.tests.test_result import _measure
+        from prompt_loop.tests.retest_helpers import _measure
         summary = _measure()
         summary.update(base_commit="base", folder="folder", files={}, cutoffs={}, comparison={}, cost={},
                        answer_provider="p", answer_model="a", judge_provider="p", judge_model="j",

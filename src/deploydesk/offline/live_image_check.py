@@ -21,6 +21,7 @@ STARTUP_SECONDS = 240
 HTTP_TIMEOUT = 10
 POLL_SECONDS = 2
 # why: These are the four HTTP checks' expected results and the command's shell exit codes.
+# Recheck the live service's replies and docs/running.md before changing them.
 OK = 200
 UNAUTHORIZED = 401
 TOO_LONG = 422

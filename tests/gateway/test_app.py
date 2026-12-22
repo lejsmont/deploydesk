@@ -43,6 +43,7 @@ from tests.gateway.support import (
     ("run", {}, {"content": b"x" * (16 * 1024 + 1)}, 413, "request_too_large"),
     ("run", {}, {"content": b'{"code": NaN}'}, 403, "code_not_accepted"),
     ("run", {}, {"content": b"{"}, 403, "code_not_accepted"),
+    ("run", {}, {"content": b"[" * 10_000}, 403, "code_not_accepted"),
     ("run", {}, {"content": b"null"}, 403, "code_not_accepted"),
     ("run", {}, {"json": {"question": QUESTION}}, 403, "code_not_accepted"),
     ("run", {}, {"json": {"code": 1}}, 403, "code_not_accepted"),
@@ -50,7 +51,7 @@ from tests.gateway.support import (
     ("code", {}, {"content": b'{"code": "\\ud800"}'}, 403, "code_not_accepted"),
     ("run", {}, {"json": {"code": "unknown", "question": ""}}, 403, "code_not_accepted"),
 ])
-def test_refusals_stop_before_deploydesk(gateway_env, route, headers, kwargs, status, reason):
+def test_refusals_stop_before_deploydesk(gateway_env, route, headers, kwargs, status, reason, capsys):
     """Each refusal gives its fixed word, and the gateway sends nothing to the live service."""
 
     async def run():
@@ -58,6 +59,38 @@ def test_refusals_stop_before_deploydesk(gateway_env, route, headers, kwargs, st
             reply = await rig.request(route, headers=headers, **kwargs)
             assert (reply.status_code, reply.json()) == (status, {"reason": reason})
             assert rig.upstream.requests == []
+
+    asyncio.run(run())
+    if kwargs.get("content") == b"[" * 10_000:
+        rows = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+        assert any(row["error_type"] == "RecursionError" for row in rows if row["event"] == "gateway_request")
+
+
+def test_disconnected_body_counts_as_failed_attempt(gateway_env, capsys):
+    """A disconnected body logs the failure and contributes to the address's block."""
+
+    async def run():
+        env = gateway_env | {"GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS": "2"}
+        async with live(env) as rig:
+            exchange = rig.exchange(partial_body=b'{"code":')
+            await exchange.run()
+            rows = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+            (logged,) = [row for row in rows if row["event"] == "gateway_request"]
+            assert logged["reason"] == "code_missing" and logged["error_type"] == "ClientDisconnect"
+            assert (await rig.request("code", json={"code": "wrong"})).status_code == 403
+            assert (await rig.request("code")).status_code == 429
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("method,path", [("GET", "/private"), ("POST", "/live/status")])
+def test_unmatched_routes_with_no_secret_are_forbidden(gateway_env, method, path):
+    """An unknown path or method still requires the Worker's secret."""
+
+    async def run():
+        async with live(gateway_env) as rig:
+            reply = await rig.client.request(method, path)
+            assert (reply.status_code, reply.json()) == (403, {"reason": "forbidden"})
 
     asyncio.run(run())
 
@@ -146,7 +179,7 @@ def test_gateway_secret_precedes_any_store_read_or_address_use(gateway_env, secr
                     result = await rig.request(route, headers={"x-gateway-secret": secret, "origin": "https://other.test"})
                 assert (result.status_code, result.json()) == (403, {"reason": "forbidden"})
             assert not store.read_counts and not rig.upstream.requests
-            assert not await store.list_blocks()
+            assert not await store.list_blocks(rig.clock.now())
 
     asyncio.run(run())
     logs = [json.loads(line) for line in capsys.readouterr().err.splitlines()]

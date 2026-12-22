@@ -17,7 +17,8 @@ from urllib.parse import SplitResult, urlsplit
 _MIN_SECRET_CHARS = 32
 # why: Firestore stores whole millionths as signed 64-bit integers. Review stored amounts if that changes.
 _MAX_STORED_MILLIONTHS = (1 << 63) - 1
-# why: Changing the money unit requires migrating both spending totals and allowances.
+# why: Changing the money unit means migrating both spending totals and allowances. Recheck
+# every stored total and allowance in Firestore before changing it.
 MILLIONTHS_PER_DOLLAR = 1_000_000
 
 
@@ -69,7 +70,7 @@ class Settings:
             except (ValueError, OverflowError, InvalidOperation):
                 raise ValueError(f"Missing or invalid gateway setting {name}") from None
 
-        return cls(
+        settings = cls(
             monthly_ceiling=read("GATEWAY_MONTHLY_CEILING_USD", lambda value: money(Decimal(value))),
             runs_per_code=read("GATEWAY_RUNS_PER_CODE", _positive_int),
             run_window_seconds=read("GATEWAY_RUN_WINDOW_SECONDS", _seconds),
@@ -99,6 +100,11 @@ class Settings:
             service_url=read("GATEWAY_LIVE_SERVICE_URL", _service_url),
             service_api_key=read("GATEWAY_LIVE_SERVICE_API_KEY", _header_value),
         )
+        # why: The Worker holds its own secret. If that secret leaks, the visitors' address hashes
+        # must still need a key the Worker never had.
+        if settings.address_hash_secret == settings.worker_secret:
+            raise ValueError("GATEWAY_ADDRESS_HASH_SECRET must differ from GATEWAY_WORKER_SECRET")
+        return settings
 
 
 def money(dollars: Decimal) -> int:

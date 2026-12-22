@@ -13,8 +13,8 @@ import pytest
 from deploydesk import answer, prompting
 from deploydesk.offline import chunk_summaries, judge
 from tests import prompt_snapshot_cases
+from tests.prompt_safety_helpers import PROMPT_BUILDERS
 from tests.prompt_snapshot_cases import serialized_prompt_cases
-from tests.test_prompt_safety import PROMPT_BUILDERS
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOTS = Path(__file__).with_name("prompt_snapshots.jsonl")

@@ -60,7 +60,7 @@ def test_review_scan_keeps_findings_advisory_and_runs_required_checks(monkeypatc
     assert "prompt_loop" in commands[1]
     assert [command[2] for command in commands[2:]] == ["coverage"] * 2
     assert commands[2][3:] == ["run", "--source=src,prompt_loop", "-m", "pytest", "-q"]
-    assert "--include=src/deploydesk/*,prompt_loop/*" in commands[3]
+    assert "--include=src/deploydesk/*,src/deploydesk_gateway/*,prompt_loop/*" in commands[3]
     assert "--omit=prompt_loop/tests/*" in commands[3]
     assert len(coverage_files) == 2
     assert len(set(coverage_files)) == 1
@@ -358,3 +358,13 @@ def test_review_scan_prints_both_prose_lists_without_failing(monkeypatch, capsys
     assert "docs/adr/0000-adr-template.md:1: 26 words" in output
     assert "docs/adr/0000-adr-template.md:2: is loaded" in output
     assert "record.md" not in output
+
+
+def test_scan_coverage_packages_match_make_check():
+    """The advisory scan reads unrun lines from every package in the quality gate."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    make = (root / "Makefile").read_text()
+    scan = (root / "dev/review_tools/scan.py").read_text()
+    assert set(re.search(r"--include='([^']+)'", make).group(1).split(",")) == set(
+        re.search(r'--include=([^"\']+)', scan).group(1).split(","))

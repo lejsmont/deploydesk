@@ -1,6 +1,7 @@
 """Set the telemetry default and share fixtures across tests."""
 
 import os
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -57,3 +58,16 @@ def gateway_env() -> dict[str, str]:
         "GATEWAY_LIVE_SERVICE_URL": "http://upstream.test",
         "GATEWAY_LIVE_SERVICE_API_KEY": "upstream-only-test-value",
     }
+
+
+@pytest.fixture(scope="module")
+def hash_index(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Load the policy documents once with the test suite's default search model."""
+
+    from deploydesk.ingest import ingest_corpus
+
+    path = tmp_path_factory.mktemp("step-events-chroma")
+    with pytest.MonkeyPatch.context() as settings:
+        settings.delenv("EMBEDDINGS", raising=False)
+        ingest_corpus(chroma_dir=path, vector_store="chroma")
+    return path

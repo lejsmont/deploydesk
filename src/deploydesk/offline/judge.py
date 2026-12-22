@@ -108,6 +108,7 @@ MAX_PARSE_ATTEMPTS = 2
 # followed by a healthy verdict. Revisit after the next full judge pass with another provider.
 MAX_STARTUP_CLIENT_ERRORS = 3
 # why: Failed replies diagnose truncation without letting one artifact record grow without limit.
+# Recheck that a stored failed reply still shows where it was cut off before lowering it.
 MAX_STORED_RAW_RESPONSE_CHARS = 4_000
 # why: These failures return before a provider reply is usable, so they cannot prove a broken
 # provider setting recovered or break a run of paid client errors.

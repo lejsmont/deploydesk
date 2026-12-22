@@ -16,9 +16,8 @@ from fastapi.testclient import TestClient
 from deploydesk import prompting
 from deploydesk.llm import LLMTruncationError, LLMUsage
 from prompt_loop import edit_checks, group, history, propose, review
-from prompt_loop.tests import test_review as review_tests
 from prompt_loop.tests._commands import _make
-from prompt_loop.tests.test_review import _record, _sources
+from prompt_loop.tests.review_helpers import _record, _sources
 
 
 class RecordingClient:
@@ -41,9 +40,9 @@ class RecordingClient:
 
 
 @pytest.fixture
-def files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+def files(review_files: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Give the proposer one group with two distinct real questions, copied prompts and test settings."""
-    files = review_tests.files.__wrapped__(tmp_path, monkeypatch)
+    files = review_files
     files.prompts = files.directory / "prompts"
     files.prompts.mkdir()
     for name in prompting.ANSWER_PROMPT_FILES:

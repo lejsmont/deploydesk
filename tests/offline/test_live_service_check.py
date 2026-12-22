@@ -282,3 +282,17 @@ def test_service_make_target_exports_names_and_literal_overrides(tmp_path):
                                check=True, capture_output=True, text=True)
     assert json.loads(overrides.stdout) == [literal] * len(names)
     assert not marker.exists()
+
+
+@pytest.mark.parametrize("service", ["--impersonate-service-account=x", "Deploydesk"])
+def test_flag_shaped_service_is_refused_before_gcloud(cloud, monkeypatch, capsys, service):
+    """Refuse a service name that could be a flag or is not a Cloud Run name."""
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("SERVICE", service)
+    run = Mock(side_effect=AssertionError("Unexpected gcloud call"))
+    monkeypatch.setattr(check.subprocess, "run", run)
+    assert main() == 2
+    assert "SERVICE: use a Cloud Run service name." in capsys.readouterr().out
+    run.assert_not_called()
+    assert cloud.commands == []

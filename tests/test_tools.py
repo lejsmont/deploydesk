@@ -662,3 +662,21 @@ def test_tool_evidence_nonrecord_fixture_refuses(tmp_path: Path, content: str) -
     with pytest.raises(ValueError) as raised:
         resolve_tool_evidence([TraceToolCall(name="get_invoice", args={"invoice_id": "test"})], fixtures_dir=tmp_path)
     assert str(raised.value) == f"tool fixture is not a list of records: {path}"
+
+
+def test_mixed_case_id_resolves_to_the_looked_up_record(tmp_path):
+    """Evidence finds the same record as a look-up with a differently cased id."""
+
+    import shutil
+
+    fixtures = tmp_path / "fixtures"
+    shutil.copytree(tools_module.DEFAULT_FIXTURES_DIR, fixtures)
+    path = fixtures / "subscriptions.json"
+    records = json.loads(path.read_text())
+    record = records[0] | {"customer_id": "cus_Beta"}
+    path.write_text(json.dumps([*records, record]))
+    assert get_subscription("cus_beta", fixtures_dir=fixtures) == record
+    evidence = resolve_tool_evidence(
+        [TraceToolCall(name="get_subscription", args={"customer_id": "cus_beta"})], fixtures_dir=fixtures,
+    )
+    assert evidence[0]["data"] == record

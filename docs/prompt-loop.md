@@ -56,8 +56,8 @@ Here is one pass, as an example:
      question's answer key: what a good answer must do. So they can catch a changed handoff,
      citation or account look-up that the judge model misses.
 
-   [Retest an approved prompt edit](#retest-an-approved-prompt-edit) says why the retest needs
-   both groups.
+   So the two groups catch different mistakes.
+   [Retest an approved prompt edit](#retest-an-approved-prompt-edit) says more.
 6. On page 3, you accept or reject the prompt edit. Either way, the history file,
    `prompt_loop/data/history.jsonl`, records it.
 
@@ -226,7 +226,7 @@ way to collect answers. The judge model grades the answers from each way the sam
 | --- | --- | --- |
 | [a. Ask the answer model directly](#a-ask-the-answer-model-directly) | 3 answers to each question, from the answer model, called from your machine | The simplest pass: no Docker and no Google Cloud |
 | [b. From a Docker container](#b-from-a-docker-container) | 1 answer to each question, from the service in the Docker image, read from its log | Checking the image you would deploy, the way production would run |
-| [c. From Cloud Run](#c-from-cloud-run) | 1 answer to each question, from the deployed service, read from Cloud Logging | Checking the deployed service. No test has run it against a real service yet. |
+| [c. From Cloud Run](#c-from-cloud-run) | 1 answer to each question, from the deployed service, read from Cloud Logging | Checking the deployed service. It has run once against a real service. |
 
 #### a. Ask the answer model directly
 
@@ -488,8 +488,10 @@ lines into saved answers, the same records that `make loop-answer` writes. Sendi
 because the service calls its answer model for each question. The running database bills too.
 Reading the logs calls no model.
 
-**This way is untested.** No test has sent questions to a real Cloud Run service, or read real
-Cloud Logging.
+**This way has run once.** The repo owner deployed the service, sent it the 18 questions, and read
+the answers back from Cloud Logging. That run's export is a test fixture,
+`prompt_loop/tests/fixtures/cloudrun_logs_2026_11_07.json`. No automatic test sends
+questions to a real Cloud Run service.
 
 **Before you start:**
 
@@ -1014,7 +1016,9 @@ make loop-propose CONFIRM=1
   - its old or new text holds a section marker such as `QUESTION_START`, or the file's count of a
     marker changes;
   - it adds more than 300 characters, or makes the file more than 600 characters longer than its
-    starting text. `prompt_loop/edit_checks.py` holds both limits.
+    starting text. `prompt_loop/edit_checks.py` holds both limits;
+  - after the edit, its new text doesn't occur exactly once in the file. Undoing the prompt edit
+    looks for the new text, so it must find exactly one place.
 
   Page 2 lists each refused prompt edit with the check it failed. It takes no decision there.
 - **The check on the whole reply:** the reply must name every question exactly once. It names a
@@ -1366,7 +1370,9 @@ failed.
 ### Keep or reject the prompt edit
 
 The retest's rules give a verdict, but you decide what happens to the prompt edit, even against
-the verdict. `make loop-result` opens page 3 for the retest waiting for your decision. It shows
+the verdict. `make loop-result` opens page 3 for the retest waiting for your decision. First it checks
+each file in the retest's folder against the SHA-256 that the retest saved, so the page shows
+only evidence that hasn't changed since. It shows
 what the prompt edit changed, and you accept it, reject it, or keep it for a later run. Accept keeps the prompt
 edit in the prompt file. "Keep it for a later run" puts the old text back until a later retest.
 The command calls no model and costs nothing.
@@ -1447,6 +1453,23 @@ make loop-result
   - `No retest is waiting for a decision. Run make loop-next to see the next step.`
   - A line naming a row number of the history file: see
     [The history of prompt changes](#the-history-of-prompt-changes).
+  - `Retest file changed:`, `Retest file is missing or unreadable:` or
+    `Retest file has no saved hash: summary.json`, then `Page 3 shows only evidence it has
+    checked, so it can't open.`: a file in the retest's folder changed or went missing after the
+    retest. Git doesn't keep that folder, so nothing can bring the file back. Reject the prompt
+    edit without the page:
+
+    ```bash
+    # Reject the waiting prompt edit when page 3 can't check its files; calls no model
+    make loop-result REJECT=1
+    ```
+
+    It puts the prompt file and the snapshots back, and saves a `rejected` row. The row's reason
+    says that no one saw the evidence, because the proposer model reads reject reasons. Then it
+    prints `Saved choices: 1.` and the commands that commit the history file. Run them.
+  - `The retest's files match their saved hashes, so page 3 can show them.`: `REJECT=1` works
+    only when the check fails. Run `make loop-result` and decide on page 3.
+  - `Use REJECT=1, or leave REJECT out.`: `REJECT` takes no other value.
 - **If the page doesn't save**, a line below the button says why:
   - `This retest isn't waiting for a decision. Reload the page.`
   - `The retest's files changed after this page opened. Run make loop-result again.`
@@ -1482,7 +1505,7 @@ file, so it travels with the prompt files.
 A retest adds an `applied` row when it applies the prompt edit, then a `retested` row with its
 counts. The `retested` row also names the file of the frozen 53 eval questions,
 `golden_53.jsonl`, with its SHA-256. Your decision on page 3 adds an `accepted`,
-`rejected` or `deferred` row. A retest that stops after applying the prompt edit adds a `deferred`
+`rejected` or `deferred` row, and `make loop-result REJECT=1` adds a `rejected` row. A retest that stops after applying the prompt edit adds a `deferred`
 row too.
 
 When the history replays, a `rejected` or `deferred` row undoes the prompt edit that its `applied`

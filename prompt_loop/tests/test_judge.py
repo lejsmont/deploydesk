@@ -23,29 +23,10 @@ from deploydesk.offline.review_sheet import load_review_decisions
 from deploydesk.offline.review_sheet import main as review_main
 from deploydesk.schema import SavedAnswer
 from prompt_loop.tests._commands import _make
+from prompt_loop.tests.judge_helpers import StandInJudge
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl"
-
-
-class StandInJudge:
-    """Return queued JSON replies and retain each rendered prompt for inspection."""
-
-    def __init__(self, decisions: list[bool | Exception]) -> None:
-        self.decisions = iter(decisions)
-        self.prompts: list[str] = []
-        self.usage = LLMUsage()
-
-    def generate(self, prompt: str) -> str:
-        """Copy the opaque id from the prompt into one queued verdict."""
-        self.prompts.append(prompt)
-        opaque_id = prompt.split("\ncase_id: ")[1].split("\n")[0]
-        decision = next(self.decisions)
-        if isinstance(decision, Exception):
-            raise decision
-        return json.dumps({"case_id": opaque_id, "needs_escalation": decision,
-                           "retrieved_text_supports_answer": "unsupported",
-                           "tool_supports_answer": "supported", "reason": "Saved evidence conflicts."})
 
 
 @pytest.fixture
@@ -429,7 +410,7 @@ def test_make_stand_in_failure_summary_precedes_results(
     # why: Only this test launcher requests stand-in verdicts; Make never receives CONFIRM=1.
     script = (
         "from pathlib import Path; import prompt_loop.judge as j; "
-        "from prompt_loop.tests.test_judge import StandInJudge; "
+        "from prompt_loop.tests.judge_helpers import StandInJudge; "
         "from deploydesk.config import LLMSettings; from deploydesk.offline.judge import JudgeConfiguration; "
         f"j.DEFAULT_RESULTS_DIR=Path({str(tmp_path)!r}); "
         "j.judge_configuration=lambda: JudgeConfiguration(LLMSettings('anthropic','test-judge','stand-in',None,1024,{}),5,25); "

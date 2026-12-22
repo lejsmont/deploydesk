@@ -56,7 +56,8 @@ Each option starts with its own **You need:** list. This table puts them side by
   The web server in options 2 and 3 starts and reports ready without a working key:
   - If the model id or the key is blank, an ordinary question to `/query` answers `503`.
   - If `.env` still holds the copied placeholders, the provider refuses the key. Then `/query`
-    answers `200` with a handoff: `I could not reach the answer generation service safely.`
+    answers `200` with a decline: `I can't answer this question. The call to the answer model
+    failed. A billing specialist must answer it.`
 - **The offline fallback** in option 1a copies the closest sentences from the documents, and calls
   no language model. So it is free and works offline. Test option 3 scores DeployDesk against it.
 
@@ -1004,7 +1005,9 @@ What the flags do:
   image (`VECTOR_STORE=chroma`), and keeps no ticket requests (`TICKET_REQUEST_STORE=none`).
 - `--env-vars-file`: the settings that aren't secret, from the file. Among them,
   `REVIEWER_MODEL` names the answer-review model. So a visitor with an access code can switch
-  answer review on.
+  answer review on. The file also sets `LOG_ANSWER_TEXT=true`. So Cloud Logging keeps each
+  visitor's question, the answer, the chunks behind it and any account record that DeployDesk
+  looked up. Tell the people you give access codes to.
 - `--set-secrets`: reads the model key, for both models, and the live service's API key.
 - `--startup-probe`: Cloud Run asks `/health` every second, at most 240 times, and waits a second
   for each reply. So a new copy has 240 seconds to start. It loads the search model and queries the
@@ -1851,7 +1854,8 @@ It prints five lists, in this order:
    rewrite one that hides who acts;
 3. Vulture's suggestions of unused code;
 4. Pylint's similar blocks of eight lines or more;
-5. the lines in DeployDesk and the prompt loop that the tests didn't run.
+5. the lines that the tests didn't run in DeployDesk (`src/deploydesk/`), live mode's gateway
+   (`src/deploydesk_gateway/`) and the prompt loop (`prompt_loop/`).
 
 The two prose lists read the README, the top-level `docs/` files, and the ADR index and template.
 They also read any other ADR that Git shows as new or changed. They skip committed ADRs, because
@@ -2068,11 +2072,22 @@ This runs every question twice, once through DeployDesk and once through the off
 `baseline_extract`, so that you can compare them. It prints the table, then two lines:
 
 - `Report:` names a Markdown report, `evals/reports/YYYY-MM-DDTHHMMSS.ffffffZ.md`, named with the
-  UTC time. It compares this run with the latest earlier stand-in report, never with a real-model
-  report. Git ignores these reports, so they stay on your disk only. To keep one in a commit, add
+  UTC time. Git ignores these reports, so they stay on your disk only. To keep one in a commit, add
   it with `git add -f`.
 - `Results:` names the matching `.jsonl` file under `evals/results/`. JSONL is a file with one JSON
   record on each line: here, one for each question and runner. Git ignores these files.
+
+The report compares this run with one earlier run, so that a change that lowers a pass rate shows
+up. It never compares a stand-in run with a real-model run. It picks the latest earlier stand-in
+report whose saved results match this run in every row:
+
+- the same question set file, by its hash;
+- the same data version: a 12-character hash of the policy documents, their summary file and every
+  file in `data/fixtures/`.
+
+So after you change a policy document or an account record, the next run compares with nothing.
+The earlier results must be in the folder that holds this run's results file. If no earlier report
+qualifies, the report says that it made no comparison.
 
 The report also records how the run was set up:
 
@@ -2093,6 +2108,10 @@ To save the JSONL file somewhere else, choose the path yourself:
 # Score both, and save the per-question records to a path that you choose
 python3 -m src.eval --report --results-json /tmp/deploydesk-results.jsonl
 ```
+
+The report still goes to `evals/reports/`. But it looks for earlier results only in the folder
+that you chose. In a new folder it finds none, so the report says that it made no comparison.
+Leave out `--results-json` when you want the comparison.
 
 **Running a different set of questions:** point `--dataset` at another file in the same format.
 Replace `<your-question-file>.jsonl` with its path:
@@ -2346,8 +2365,15 @@ In the report, also read the "Result status" completion pattern:
 
 [`LEARNINGS.md`](../LEARNINGS.md) records what each run measured, and what it means.
 
-**Optional step 8.** Make the sample of answers to label, from the same live file. A label is a
-person's own grade for one saved answer, used to check the judge model. This command makes no
+**Optional steps 8 and 9 are parked.** In them, a person grades saved answers by typing labels
+into a data file. This project's rule is that a person grades saved model output on a browser page
+instead. The page shows the evidence beside the choices, and code checks each choice before it
+reaches the file. That labelling page is part of
+[the parked plan to close the self-improvement loop](../dev/milestones/milestone-07-close-the-loop.md),
+so it doesn't exist yet. The commands below still work.
+
+**Optional step 8, parked.** Make the sample of answers to label, from the same live file. A label
+is a person's own grade for one saved answer, used to check the judge model. This command makes no
 model or network call. It needs a seed, a number that makes the choice of passing questions
 repeatable.
 
@@ -2403,8 +2429,8 @@ The command writes three files:
   questions, the model-written answers and the cited policy text. It shows no earlier pass
   result, no handoff answer key, and no model review result.
 
-**Optional step 9.** Compare the finished labels with the matching verdicts file. This command
-makes no model or network call. It uses only the 25 sampled case ids for the three published
+**Optional step 9, parked.** Compare the finished labels with the matching verdicts file. This
+command makes no model or network call. It uses only the 25 sampled case ids for the three published
 rates. The extra evidence questions stay out of the rates.
 
 **You need:** the finished label file and its `.meta.json` file from step 8, plus the matching
@@ -2765,6 +2791,11 @@ The command reads these files:
   gave. It finds each decision's run by the run file's SHA-256. If a run file is missing, it stops.
   Its line names the decision file, a question id and `missing run file for SHA-256 <hash>`.
 
+The command counts runs from every data version: a 12-character hash of the policy documents,
+their summary file and every file in `data/fixtures/`. So one rate can mix runs made with
+different policy documents or account records. To see which ones it mixed, read the
+`data_version` field in each run file that it lists as used.
+
 The newest-run column uses the newest of those runs, by file name. To use another of them, name
 it:
 
@@ -3027,10 +3058,11 @@ make demo-question-paths RESULTS=evals/results/<run>-live.jsonl
 
 ## Test option 11 — Turn one question's saved run into step events for the demo site
 
-The demo site will show DeployDesk answering a question one step at a time. A player shows each
-step as it starts and finishes, such as the search or the draft. It also shows each arrow that the
-run takes from one step to the next. DeployDesk is to send these step events as it works. It
-doesn't send them yet, so the player's prototypes replay a saved run instead.
+The demo site shows DeployDesk answering a question one step at a time. A player shows each step
+as it starts and finishes, such as the search or the draft. It also shows each arrow that the run
+takes from one step to the next. DeployDesk sends these step events as it works, through
+`POST /query/stream`. The player's prototypes are older than that route, so they replay a saved
+run instead.
 
 This option builds the step events for one question, from the scored eval row that one
 `make eval-live` run saved for it. It writes them to `dev/demo-design/prototypes/sample-run.json`.
@@ -3130,9 +3162,9 @@ make demo-sample-run RESULTS=evals/results/<run>-live.jsonl QUESTION=<id> FIXTUR
 
 ## Test option 12 — Compare the demo site's prototypes in a browser
 
-The demo site will show DeployDesk's loop: the steps it takes to answer a question. Each step
-lights up in turn as one recorded question moves through the loop. Before the site is built,
-three prototypes draw that loop in three ways, in `dev/demo-design/prototypes/`:
+The demo site shows DeployDesk's loop: the steps it takes to answer a question. Each step lights
+up in turn as one recorded question moves through the loop. Before the site existed, three
+prototypes drew that loop in three ways, in `dev/demo-design/prototypes/`:
 
 - `flat/`: flat, in SVG;
 - `isometric/`: as paper blocks on a plane seen from above;
@@ -3270,9 +3302,10 @@ but an error while measuring does:
 
 ## Test option 13 — Look at the sample deep dive
 
-The demo site will have a deep dive for each step of DeployDesk's loop. A deep dive is a page that
-explains one step in pictures, on one real question. The first one, "Search the policies", is a
-sample that tests the deep dives' template. It is in `dev/demo-design/deep-dive/search/`.
+The demo site has a deep dive for each step of DeployDesk's loop. A deep dive is a page that
+explains one step in pictures, on one real question. The first one, "Search the policies", began
+as a sample that tested the deep dives' template. The sample is in
+`dev/demo-design/deep-dive/search/`.
 
 The page explains the search on one question from the reference run. The reference run is the 3
 `make eval-live` runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before
@@ -4071,9 +4104,9 @@ plays one recorded question through that loop. A recording is one real run of on
 with each step it took. The page is `site/index.html`. In recorded mode it calls no language model
 and makes no search, so it costs nothing.
 
-**You need:** `make install`, and the two sets of browser libraries that
-[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
-a database.
+**You need:** `make install` and Node.js 22.19 or newer. You also need the three sets of libraries
+that step 2 of [test option 1](#test-option-1--the-standard-check) installs: the diagram checker
+with Chrome, axe-core and Wrangler. You don't need an API key, Docker or a database.
 
 **Step 1.** Serve the site to your own computer:
 
@@ -4243,9 +4276,9 @@ Each page is a file in `site/`, and a script fills it from the data files in `si
 [Test option 18](#test-option-18--export-the-demo-sites-data) writes those files. Neither page
 calls a language model, so it costs nothing.
 
-**You need:** `make install`, and the two sets of browser libraries that
-[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
-a database.
+**You need:** `make install` and Node.js 22.19 or newer. You also need the three sets of libraries
+that step 2 of [test option 1](#test-option-1--the-standard-check) installs: the diagram checker
+with Chrome, axe-core and Wrangler. You don't need an API key, Docker or a database.
 
 **Step 1.** Serve the site to your own computer:
 
@@ -4341,9 +4374,9 @@ The page is `site/steps/search/index.html`, and a script fills it from the data 
 `site/data/`. [Test option 18](#test-option-18--export-the-demo-sites-data) writes those files.
 The page calls no language model and makes no search, so it costs nothing.
 
-**You need:** `make install`, and the two sets of browser libraries that
-[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
-a database.
+**You need:** `make install` and Node.js 22.19 or newer. You also need the three sets of libraries
+that step 2 of [test option 1](#test-option-1--the-standard-check) installs: the diagram checker
+with Chrome, axe-core and Wrangler. You don't need an API key, Docker or a database.
 
 **Step 1.** Serve the site to your own computer:
 
@@ -4438,9 +4471,9 @@ The pages are in `site/steps/`, and a script fills each from the data files in `
 [Test option 18](#test-option-18--export-the-demo-sites-data) writes those files. The pages call
 no language model, so they cost nothing.
 
-**You need:** `make install`, and the two sets of browser libraries that
-[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
-a database.
+**You need:** `make install` and Node.js 22.19 or newer. You also need the three sets of libraries
+that step 2 of [test option 1](#test-option-1--the-standard-check) installs: the diagram checker
+with Chrome, axe-core and Wrangler. You don't need an API key, Docker or a database.
 
 **Step 1.** Serve the site to your own computer:
 
@@ -4562,9 +4595,9 @@ The pages are in `site/steps/`, and a script fills each from the data files in `
 [Test option 18](#test-option-18--export-the-demo-sites-data) writes those files. The pages call
 no language model, so they cost nothing.
 
-**You need:** `make install`, and the two sets of browser libraries that
-[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
-a database.
+**You need:** `make install` and Node.js 22.19 or newer. You also need the three sets of libraries
+that step 2 of [test option 1](#test-option-1--the-standard-check) installs: the diagram checker
+with Chrome, axe-core and Wrangler. You don't need an API key, Docker or a database.
 
 **Step 1.** Serve the site to your own computer:
 
@@ -4699,9 +4732,9 @@ The pages are in `site/steps/`, and a script fills each from the data files in `
 [Test option 18](#test-option-18--export-the-demo-sites-data) writes those files. The pages call
 no language model, so they cost nothing.
 
-**You need:** `make install`, and the two sets of browser libraries that
-[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
-a database.
+**You need:** `make install` and Node.js 22.19 or newer. You also need the three sets of libraries
+that step 2 of [test option 1](#test-option-1--the-standard-check) installs: the diagram checker
+with Chrome, axe-core and Wrangler. You don't need an API key, Docker or a database.
 
 **Step 1.** Serve the site to your own computer:
 
@@ -4853,9 +4886,9 @@ The page differs from the other deep dives in two ways:
 
 The page calls no language model, so it costs nothing.
 
-**You need:** `make install`, and the two sets of browser libraries that
-[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
-a database.
+**You need:** `make install` and Node.js 22.19 or newer. You also need the three sets of libraries
+that step 2 of [test option 1](#test-option-1--the-standard-check) installs: the diagram checker
+with Chrome, axe-core and Wrangler. You don't need an API key, Docker or a database.
 
 **Step 1.** Serve the site to your own computer:
 
@@ -5014,9 +5047,9 @@ The page differs from the deep dives in two ways:
 
 The page calls no language model, so it costs nothing.
 
-**You need:** `make install`, and the two sets of browser libraries that
-[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
-a database.
+**You need:** `make install` and Node.js 22.19 or newer. You also need the three sets of libraries
+that step 2 of [test option 1](#test-option-1--the-standard-check) installs: the diagram checker
+with Chrome, axe-core and Wrangler. You don't need an API key, Docker or a database.
 
 **Step 1.** Serve the site to your own computer:
 
@@ -5192,9 +5225,9 @@ The script stops, and the page shows no figure, when it can't use its files. For
 
 The page calls no language model, so it costs nothing.
 
-**You need:** `make install`, and the two sets of browser libraries that
-[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
-a database.
+**You need:** `make install` and Node.js 22.19 or newer. You also need the three sets of libraries
+that step 2 of [test option 1](#test-option-1--the-standard-check) installs: the diagram checker
+with Chrome, axe-core and Wrangler. You don't need an API key, Docker or a database.
 
 **Step 1.** Serve the site to your own computer:
 
@@ -5475,8 +5508,9 @@ instead. It needs none of the above, apart from Python and Make.
 
 - **A dry run comes first.** Without `CONFIRM=1`, a command that changes something prints what it
   would do, and changes nothing. Only `CONFIRM=1` confirms: `CONFIRM=yes` is a dry run.
-- **What you type stays text.** Each value after `make` reaches the command exactly as typed. A `$`
-  or a `$(...)` in a label or a question runs nothing.
+- **What you type stays text.** Make passes each value on as text, so neither Make nor the command
+  runs a `$(...)` in it. Your shell still reads a `$` inside double quotes, before Make starts. So
+  put a label or a question that holds a `$` in single quotes.
 - **The gateway sees a change within `GATEWAY_REFRESH_SECONDS`.** It keeps copies of the access
   codes, the switch and the blocks, and reads each again from Firestore once it is that old.
 - **A command waits at most 30 seconds for Firestore.** Then it stops, and says so. If you had
@@ -5655,8 +5689,8 @@ the month's ceiling. Use it to check live mode from end to end, such as after a 
 The command reads these values:
 
 - `QUESTION`: a question's id from `evals/datasets/golden_53.jsonl`, or a question of your own, in
-  quotes. A value of only lowercase letters, digits and `_` that isn't an id there is refused. So a
-  typo in an id costs nothing.
+  quotes. If it holds a `$`, use single quotes. A value of only lowercase letters, digits and `_`
+  that isn't an id there is refused. So a typo in an id costs nothing.
 - `REVIEW`: `on` or `off`, for answer review in this run. A run with answer review on costs more.
 - `LIVE_URL`: `https://deploydesk.dev/live/` for the demo site, or
   [the local stack's](#run-live-mode-on-your-computer) address. It must end in `/live/`. Plain `http` works only for `localhost`, `127.0.0.1` and `::1`.
@@ -6372,6 +6406,17 @@ make install
 
 **Step 2.** Put the new document in `data/corpus/`, as a Markdown file. Then set
 `DEPLOYDESK_LLM_MODEL` and `LLM_API_KEY`, in `.env` or in your shell.
+
+A provider that accepts OpenAI's request format needs three more settings, because DeployDesk
+sends Anthropic's request format by default:
+
+- `LLM_PROVIDER=openai`, so that the requests use OpenAI's format;
+- `LLM_BASE_URL`, the address that the requests go to. Without it, they go to OpenAI;
+- `LLM_OUTPUT_TOKEN_PARAMETER`, the request field that carries the reply's length limit, such as
+  `max_tokens`. Without it, step 4 stops before its first call, and names this setting.
+
+[The answer model's settings](reference.md#answer-model) explain these three and the optional
+ones. This command reads them all except `LLM_JSON_SCHEMA`.
 
 **Step 3.** Count the paid calls:
 

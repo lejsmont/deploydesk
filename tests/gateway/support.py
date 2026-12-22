@@ -131,10 +131,10 @@ class Rig:
             kwargs["json"] = {"code": self.code, "question": QUESTION}
         return await self.client.post(path, headers=self.headers(**(headers or {})), **kwargs)
 
-    def exchange(self, *, break_send: bool = False) -> "Exchange":
+    def exchange(self, *, break_send: bool = False, partial_body: bytes | None = None) -> "Exchange":
         """Build a request that exposes each ASGI message before its stream ends."""
 
-        return Exchange(self, break_send=break_send)
+        return Exchange(self, break_send=break_send, partial_body=partial_body)
 
 
 @asynccontextmanager
@@ -159,13 +159,14 @@ async def live(
 class Exchange:
     """Expose the response as it arrives and simulate either ASGI report of a disconnect."""
 
-    def __init__(self, rig: Rig, *, break_send: bool):
+    def __init__(self, rig: Rig, *, break_send: bool, partial_body: bytes | None = None):
         self.rig = rig
         self.messages: list[Message] = []
         self.started = asyncio.Event()
         self.first_line = asyncio.Event()
         self.disconnect = asyncio.Event()
         self._break_send = break_send
+        self._partial_body = partial_body
         self._sent_body = False
 
     async def run(self) -> None:
@@ -183,6 +184,9 @@ class Exchange:
     async def _receive(self) -> Message:
         if not self._sent_body:
             self._sent_body = True
+            if self._partial_body is not None:
+                self.disconnect.set()
+                return {"type": "http.request", "body": self._partial_body, "more_body": True}
             return {"type": "http.request", "body": json.dumps({"code": self.rig.code, "question": QUESTION}).encode()}
         await self.disconnect.wait()
         return {"type": "http.disconnect"}

@@ -49,7 +49,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         return httpx.Response(200, headers={"X-Request-Id": f"r{len(requests)}"})
 
     real_client = send._client
-    factory = Mock(side_effect=lambda: httpx.Client(transport=httpx.MockTransport(respond)))
+    factory = Mock(side_effect=lambda source: httpx.Client(transport=httpx.MockTransport(respond)))
     monkeypatch.setattr(send, "_client", factory)
     command = Mock(side_effect=AssertionError("No real gcloud allowed"))
     monkeypatch.setattr(send.subprocess, "run", command)
@@ -79,7 +79,7 @@ def _responses(runtime: SimpleNamespace, replies: list, monkeypatch) -> list[htt
             raise reply
         return reply
 
-    monkeypatch.setattr(runtime.module, "_client", lambda: httpx.Client(transport=httpx.MockTransport(respond)))
+    monkeypatch.setattr(runtime.module, "_client", lambda source: httpx.Client(transport=httpx.MockTransport(respond)))
     return requests
 
 
@@ -265,7 +265,7 @@ def test_app_receipts_join_captured_logs_to_question_ids(runtime, monkeypatch, c
 
     client = TestClient(app_module.app)
     client.event_hooks = {"response": [record_response]}
-    monkeypatch.setattr(runtime.module, "_client", lambda: client)
+    monkeypatch.setattr(runtime.module, "_client", lambda source: client)
     caplog.set_level(logging.INFO, logger="deploydesk.obs")
     try:
         assert runtime.module.main(runtime.argv) == 0
@@ -350,7 +350,7 @@ def test_budget_without_usable_wait_stops_without_retry(runtime, monkeypatch, ca
 
 def test_client_timeout_exceeds_service_limit(runtime) -> None:
     """Give the real client more than the service's 120 seconds to receive a response."""
-    with runtime.real_client() as client:
+    with runtime.real_client("docker") as client:
         assert client.timeout.read > 120
 
 
@@ -371,3 +371,27 @@ def test_make_without_set_estimates_fresh_adjudication_questions(monkeypatch: py
     assert result.returncode == 0, result.stderr
     assert f"for {count} questions; the service's own answer model answers them." in result.stdout
     assert "No questions sent. Run with CONFIRM=1 to send them." in result.stdout
+
+
+def test_docker_send_ignores_environment_proxies(runtime, monkeypatch):
+    """Docker connects directly while Cloud Run retains the environment's proxy settings."""
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example:1234")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:1234")
+    monkeypatch.setenv("NO_PROXY", "")
+    with runtime.real_client("docker") as docker, runtime.real_client("cloudrun") as cloud:
+        assert docker.trust_env is False
+        assert cloud.trust_env is True
+        assert docker._transport_for_url(httpx.URL("http://localhost:8080")) is docker._transport
+        assert cloud._transport_for_url(httpx.URL("https://desk.example")) is not cloud._transport
+
+
+@pytest.mark.parametrize("address", ["http://desk.example", "https://user@desk.example", "https://desk.example/x",
+                                     "https://desk.example?x=1", "https://desk.example#f", "https://"])
+def test_bad_cloud_address_refuses_before_sending(runtime, capsys, address):
+    """Refuse malformed or non-HTTPS service addresses before sending credentials."""
+    runtime.command.side_effect = [subprocess.CompletedProcess([], 0, address, ""),
+                                   subprocess.CompletedProcess([], 0, "synthetic-token", "")]
+    assert runtime.module.main(["--source", "cloudrun", "--set", "questions", "--confirm", "1"]) == 1
+    assert "gcloud returned no usable service address" in capsys.readouterr().out
+    runtime.factory.assert_not_called()
+    assert not runtime.requests

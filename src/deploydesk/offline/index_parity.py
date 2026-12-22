@@ -29,6 +29,7 @@ from deploydesk.retrieve import candidate_count, retrieve_candidate_pool
 
 logger = logging.getLogger(__name__)
 
+# why: Recheck the Makefile, docs/running.md and the tests before changing these exit codes.
 _MATCH = 0  # why: The shell's success code. docs/running.md names all three codes.
 _DIFFER = 1  # why: Make shows it as Error 1, so a reader can tell a difference from a refusal.
 _REFUSED = 2  # why: argparse's code for bad input. The Makefile's setup steps exit with it too.

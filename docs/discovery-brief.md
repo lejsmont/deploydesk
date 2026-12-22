@@ -214,19 +214,20 @@ answer model in the reference run. Claude Sonnet 5 was the answer model in the o
   runs programs. Answer review was off.
   - The median time of the last 20 requests was 3.582 s: half were faster, and half slower. I
     left out the first, to match an earlier cloud test.
-  - The first request after a new deployment took 12.800 s, because DeployDesk first loads the
-    model it uses to search the policies.
+  - The first request after a new deployment took 12.800 s, because DeployDesk then loaded the
+    model it uses to search the policies. Today the service loads that model before it starts
+    listening.
   - The model cost was $0.009203 per request.
   - Other questions may take longer or cost more.
 
   [Deployment report](../evals/reports/2026-09-19-deployed.md).
 - **A recognized request for a change costs nothing in model fees.** DeployDesk saves the
   ticket request without a model call.
-- **Answer review costs more.** With Anthropic's Claude Opus 5 as the answer-review model, the
-  model cost on the question set rose from $0.0086 to $0.063 per question. The median time rose
-  from 3.3 s to 16.0 s.
+- **Answer review costs more.** In a separate comparison, with Anthropic's Claude Opus 5 as the
+  answer-review model, the model cost on the question set rose from $0.0086 to $0.063 per
+  question. The median time rose from 3.3 s to 16.0 s.
   [Answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md).
-- **So answer review stays off by default.** Before these runs, I set conditions for turning
+- **So answer review stays off by default.** Before that comparison, I set conditions for turning
   answer review on by default. It met only one: it removed no needed handoff. It failed the
   others:
   - fewer questions in the question set passed;

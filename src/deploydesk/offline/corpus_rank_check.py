@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 _RUN_SETTINGS = ("Embedding model", "Embedding mode", "Answer window", "Candidate fetch")
 
+# why: Recheck the Makefile, docs/running.md and the tests before changing these exit codes.
 _PASSED = 0  # why: The shell's success code. docs/running.md names all three codes.
 _CHUNK_LEFT = 1  # why: Make stops on it after both reports are written, so the loss is read.
 _REFUSED = 2  # why: argparse's code for bad input, so a refusal can't be mistaken for a loss.

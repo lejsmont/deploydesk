@@ -74,9 +74,31 @@ def test_placeholders_changed_drop_copy_and_broken(copies: tuple, old: str, new:
 
 
 def test_placeholder_move_and_text_deletion_pass(copies: tuple) -> None:
-    """Moving a placeholder within replacement text and deleting ordinary text both pass."""
+    """Moving a placeholder passes, but a bare deletion cannot be undone."""
     assert _check(copies, _edit(old_text="@{question}\n", new_text="\n@{question}")) is None
-    assert _check(copies, _edit(new_text="")) is None
+    assert _check(copies, _edit(new_text="")) == checks.Refusal(
+        "new_text_not_once", "The new text must occur exactly once in the file after the edit, so the edit can be undone.",
+    )
+
+
+def test_new_text_already_in_file_refuses(copies):
+    """Refuse a replacement that would leave two matches for undo."""
+    assert _check(copies, _edit(new_text="Tail.")) == checks.Refusal(
+        "new_text_not_once", "The new text must occur exactly once in the file after the edit, so the edit can be undone.",
+    )
+
+
+def test_checked_edit_can_be_applied_and_undone(copies):
+    """Restore the original prompt bytes after applying a prompt edit that passes all checks."""
+    path, prompts, failures = copies
+    edit = _edit()
+    row = checks.record_edit(edit, failures, history_path=path, prompt_dir=prompts)
+    assert row["kind"] == "suggested"
+    original = (prompts / edit.file).read_bytes()
+    history.apply_edit(edit.file, edit.old_text, edit.new_text, change_id=row["change_id"], history_path=path, prompt_dir=prompts)
+    history.undo_edit(row["change_id"], "rejected", history_path=path, prompt_dir=prompts)
+    assert (prompts / edit.file).read_bytes() == original
+
 
 
 @pytest.mark.parametrize(("old", "new"), [

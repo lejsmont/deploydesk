@@ -51,8 +51,9 @@ def main(
         error: Stream for errors and setup guidance.
 
     Returns:
-        Process-style exit code: ``0`` on success, ``1`` for runtime failures,
-        and ``2`` for configuration errors.
+        Process-style exit code: ``0`` on success; ``1`` for a ValueError, such as an invalid
+        setting or an unknown ticket request; and ``2`` for a RuntimeError, such as a ticket
+        request that PostgreSQL couldn't save. Invalid arguments exit with ``2`` through argparse.
     """
 
     load_local_env()
@@ -157,17 +158,17 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--approve",
         type=UUID,
         metavar="PROPOSAL_ID",
-        help="Approve and execute one pending proposal exactly once.",
+        help="Approve one ticket request and create its ticket, at most once.",
     )
     decision.add_argument(
         "--reject",
         type=UUID,
         metavar="PROPOSAL_ID",
-        help="Reject one pending proposal without execution.",
+        help="Reject one ticket request, so its ticket is never created.",
     )
     parser.add_argument(
         "--actor",
-        help="Operator identifier stored in the approval or rejection audit event.",
+        help="Billing specialist identifier stored in the approval or rejection audit event.",
     )
     parsed = parser.parse_args(argv)
     has_decision = parsed.approve is not None or parsed.reject is not None

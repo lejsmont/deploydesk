@@ -1,7 +1,8 @@
 """Expose local policy search and allowlisted tool calls over MCP stdio.
 
-The server has no approval or execution handler. A ticket request only persists a
-pending proposal for an operator to decide through the existing operator path.
+The server can't approve a ticket request or create a ticket. It only saves the ticket request.
+A billing specialist approves or rejects it later, through the command line or the service's
+`/proposals/` routes.
 """
 
 from __future__ import annotations
@@ -76,7 +77,9 @@ def create_server() -> DeployDeskMCPServer:
         """Return ranked policy chunks for a billing question."""
 
         try:
-            chunks = retrieve.retrieve(query)
+            # why: Search's first default, kept for MCP clients; nothing has measured it.
+            # Measure what an MCP client reads before changing it.
+            chunks = retrieve.retrieve(query, k=4)
         except Exception as exc:
             # why: A failed index query says nothing about whether policy text matches.
             logger.info(json.dumps({"event": "mcp_tool_failed", "tool": "document_search",
@@ -99,9 +102,9 @@ def create_server() -> DeployDeskMCPServer:
 
         return _read_tool("get_invoice", invoice_id=invoice_id)
 
-    @server.tool(description="Save a ticket request as a pending proposal for an operator.")
+    @server.tool(description="Save a ticket request for a billing specialist to approve or reject.")
     def ticket_create(request: str, customer_id: str | None = None) -> dict[str, str]:
-        """Save a pending ticket proposal and return its identifier and status."""
+        """Save a ticket request and return its identifier and status."""
 
         if not request.strip():
             raise ToolError("invalid_request")

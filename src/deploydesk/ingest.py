@@ -53,6 +53,8 @@ DEFAULT_CHROMA_DIR = PROJECT_ROOT / ".chroma"
 COLLECTION_NAME = "deploydesk_corpus"
 LOAD_RECORD_FILENAME = "deploydesk-load.json"
 # why: This keeps chunks narrow enough for source-grounded snippets while preserving paragraphs.
+# Re-measure search on the frozen 53 eval questions, and rebuild the chunk summaries, before
+# changing it.
 MAX_CHUNK_WORDS = 140
 REPLACEMENT_FIELD_PATTERN = re.compile(
     r"^[ \t]*<!--[ \t]*replaced_by[ \t]*:[ \t]*"
@@ -455,12 +457,15 @@ def build_load_record(
     completed_at = loaded_at or datetime.now(UTC)
     if completed_at.tzinfo is None:
         raise ValueError("loaded_at must include a timezone")
-    # why: The agreed hash excludes alternate folders and summary files, so those loads match no run.
-    version = (
-        data_version(data_dir) if data_dir is not None and (
-            extra_file is None or extra_file.resolve() == (data_dir / "chunk-summaries.jsonl").resolve()
-        ) else ""
+    # why: A retest reuses an earlier run as its before-run only when the data versions match. So
+    # only the load this mode adopts may claim one; a load built another way records "".
+    mode = configured_embedding_mode()
+    adopted = data_dir is not None and (
+        (mode == "hash" and extra_file is None)
+        or (mode == "local" and extra_file is not None
+            and extra_file.resolve() == (data_dir / "chunk-summaries.jsonl").resolve())
     )
+    version = data_version(data_dir) if adopted and data_dir is not None else ""
     return IndexLoadRecord(
         load_name=load_name,
         extra_file_path=str(extra_file) if extra_file is not None else None,
@@ -468,7 +473,7 @@ def build_load_record(
             hashlib.sha256(extra_file.read_bytes()).hexdigest() if extra_file is not None else None
         ),
         embedding_model=configured_embedding_model(),
-        embedding_mode=configured_embedding_mode(),
+        embedding_mode=mode,
         vector_store=vector_store,
         loaded_at=completed_at.astimezone(UTC),
         data_version=version,

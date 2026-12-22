@@ -16,7 +16,6 @@ import deploydesk.retrieve as retrieve_module
 from deploydesk import answer, request_calls, step_events
 from deploydesk.answer import answer_with_trace
 from deploydesk.config import AnswerLimits
-from deploydesk.ingest import ingest_corpus
 from deploydesk.llm import LLMTruncationError, LLMUsage
 from deploydesk.offline.demo_recording import DemoRecording
 from deploydesk.offline.eval import (
@@ -163,7 +162,7 @@ _OTHER_ENDINGS = {
         [*_READ, *_DELIVER], "model_chosen", None, "I need more evidence.", responses=(_HANDOFF,),
     ),
     "ticket-request": _Ending(
-        ["read-ticket"], "gate", None, "DeployDesk created a pending proposal for a human billing specialist. "
+        ["read-ticket"], "gate", None, "DeployDesk saved a ticket request for a billing specialist. "
         "No account change has been made.", question="Please issue a refund for customer cus_acme.",
     ),
     "partial-answer": _Ending(
@@ -456,17 +455,6 @@ def _assert_order(events: list[StepEvent], question_id: str) -> None:
                 assert started == (event.step, event.step_pass)
                 started = None
     assert started is None
-
-
-@pytest.fixture(scope="module")
-def hash_index(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Load the policy documents once with the test suite's default search model."""
-
-    path = tmp_path_factory.mktemp("step-events-chroma")
-    with pytest.MonkeyPatch.context() as settings:
-        settings.delenv("EMBEDDINGS", raising=False)
-        ingest_corpus(chroma_dir=path, vector_store="chroma")
-    return path
 
 
 @pytest.mark.parametrize("example", _DESIGN["example"], ids=lambda example: example["id"])

@@ -14,48 +14,18 @@ from types import SimpleNamespace
 
 import pytest
 
-from deploydesk.data_version import data_version
 from deploydesk.offline.categories import question_tags
 from deploydesk.prompting import prompt_version
-from deploydesk.schema import ModelCallTotals, SavedAnswer
+from deploydesk.schema import SavedAnswer
 from prompt_loop import group
 from prompt_loop.tests._commands import _make
-
-FIXTURE = Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl"
+from prompt_loop.tests.group_helpers import _save
 
 
 @pytest.fixture
-def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    """Prepare model-free current answers, matching judge rows, and tags."""
-    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
-    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "test-answer")
-    monkeypatch.setattr(group, "DEFAULT_RESULTS_DIR", tmp_path)
-    monkeypatch.setattr(group, "question_tags", lambda: {"q0": "refunds"})
-    saved = SavedAnswer.model_validate_json(FIXTURE.read_text())
-    saved.case_id = "q0"
-    saved.question = "Working question?"
-    saved.prompt_version = prompt_version()
-    saved.data_version = data_version()
-    saved.answer_provider, saved.answer_model = "anthropic", "test-answer"
-    saved.answer.needs_escalation = False
-    saved.trace.escalation_reason = None
-    saved.trace.model_calls = {"draft": ModelCallTotals(application_calls=1)}
-    judge = dict(case_id="q0", source_runner="product_live", status="completed", checks={},
-                 reason="Missing handoff.", escalation_direction="missed",
-                 retrieved_text_supports_answer="supported", tool_supports_answer="supported",
-                 judge_provider="anthropic", judge_model="test-judge", judge_prompt_version="judge-version")
-    return SimpleNamespace(directory=tmp_path, answers=[saved], judges=[judge],
-                           answers_path=tmp_path / "2026-10-23T010000Z-working-answers.jsonl",
-                           judge_path=tmp_path / "2026-10-23T020000Z-judge.jsonl",
-                           output=tmp_path / "2026-10-23T020000Z-groups.json")
-
-
-def _save(runtime: SimpleNamespace) -> None:
-    runtime.answers_path.write_text("".join(answer.model_dump_json() + "\n" for answer in runtime.answers))
-    digest = hashlib.sha256(runtime.answers_path.read_bytes()).hexdigest()
-    runtime.judge_path.write_text("".join(json.dumps(dict(row, artifact_sha256=digest,
-                                                        answer_index=index)) + "\n"
-                                         for index, row in enumerate(runtime.judges) if row is not None))
+def runtime(group_runtime):
+    """Use the shared fixture for these tests."""
+    return group_runtime
 
 
 def _run(runtime: SimpleNamespace) -> dict:

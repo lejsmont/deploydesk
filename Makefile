@@ -52,8 +52,10 @@ loop-retest: export CONFIRM := $(CONFIRM)
 loop-retest:
 	@EMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m prompt_loop.retest --confirm "$(CONFIRM)"
 
+# why: REJECT=1 permits rejection when page 3 cannot check the retest files. Export it for the command and its tests.
+loop-result: export REJECT := $(REJECT)
 loop-result:
-	@$(PYTHON) -m prompt_loop.result
+	@$(PYTHON) -m prompt_loop.result --reject "$(REJECT)"
 
 loop-next:
 	@$(PYTHON) -m prompt_loop.next_step

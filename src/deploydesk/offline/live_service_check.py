@@ -25,7 +25,8 @@ RESERVATION_LIMITS = {
 }
 # why: Allow a cold start and an identity check. Re-measure their times before changing this.
 COMMAND_TIMEOUT = 120
-# why: These are the command's documented exit codes. Keep callers and tests in agreement.
+# why: These are the command's documented exit codes. Recheck the Makefile, docs/running.md
+# and the tests before changing them.
 FAILED = 1
 UNAVAILABLE = 2
 

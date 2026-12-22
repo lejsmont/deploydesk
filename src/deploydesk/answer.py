@@ -25,6 +25,7 @@ from langgraph.graph.state import CompiledStateGraph
 from pydantic import ValidationError
 
 from deploydesk.config import (
+    DEFAULT_RETRIEVE_K,
     AnswerLimits,
     configured_answer_limits,
     configured_reviewer_llm_settings,
@@ -170,11 +171,14 @@ class _AnswerGraphState(TypedDict):
     step_events: NotRequired[StepEvents]
 
 
-# why: Two material policy-term matches block generic corpus overlap from grounding unsupported questions.
+# why: Two policy-term matches keep a chunk that shares one common word from supporting an
+# unrelated question. Rerun the `baseline_extract` runner on the frozen 53 eval questions before changing it.
 MIN_TOKEN_OVERLAP = 2
-# why: A 30% query-term floor keeps short questions answerable while rejecting weak keyword coincidences.
+# why: A 30% query-term floor keeps short questions answerable while rejecting weak keyword
+# coincidences. Rerun the `baseline_extract` runner on the frozen 53 eval questions before changing it.
 MIN_COVERAGE = 0.30
-# why: Four sentences are enough for the extractor baseline without turning chunks into summaries.
+# why: Four sentences are enough for the offline fallback without copying whole chunks.
+# Rerun the `baseline_extract` runner on the frozen 53 eval questions before changing it.
 MAX_BASELINE_SENTENCES = 4
 INVALID_CITATION_ERROR = "answer cited chunks that were not retrieved"
 UNKNOWN_CITATION_REASON = "The response cites chunks that are not in the context: "
@@ -186,7 +190,7 @@ INVALID_JSON_REASON = "The response is not valid JSON."
 DECLINE_REPLY = "I can't answer this question. {reason} A billing specialist must answer it."
 CODE_HANDOFF_REPLY = "DeployDesk won't run this request. A billing specialist must answer it."
 SAVED_TICKET_REQUEST_REPLY = (
-    "DeployDesk created a pending proposal for a human billing specialist. "
+    "DeployDesk saved a ticket request for a billing specialist. "
     "No account change has been made."
 )
 RUN_ONLY_TICKET_REQUEST_REPLY = (
@@ -275,9 +279,7 @@ def answer_with_trace(
     question: str,
     *,
     client: LLMClient | None,
-    # why: Eight chunks matches DEFAULT_RETRIEVE_K in config.py, measured on the frozen
-    # 53-case set. Re-run that set before changing this count.
-    k: int = 8,
+    k: int = DEFAULT_RETRIEVE_K,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     retriever: Retriever = retrieve,
     limits: AnswerLimits | None = None,
@@ -317,6 +319,9 @@ def answer_with_trace(
 
     Raises:
         ValueError: If retrieval, request settings, or the injected adapter's reply cap is invalid.
+        RuntimeError: If no answer model client was given and the question reaches a draft.
+        ProposalPersistenceError: If the ticket request store fails while saving. It is a
+            RuntimeError, which the HTTP API turns into status 503.
 
     Assumes:
         The corpus was ingested before calling the default retriever.
@@ -342,9 +347,7 @@ def answer_with_trace(
 def baseline_extract(
     question: str,
     *,
-    # why: Eight chunks matches DEFAULT_RETRIEVE_K in config.py, measured on the frozen
-    # 53-case set. Re-run that set before changing this count.
-    k: int = 8,
+    k: int = DEFAULT_RETRIEVE_K,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     retriever: Retriever = retrieve,
 ) -> Answer:
@@ -837,7 +840,9 @@ def _run_answer_graph(
         The graph-produced answer and typed trace.
 
     Raises:
-        RuntimeError: If the compiled graph does not reach its terminal answer run.
+        RuntimeError: If the compiled graph does not reach its terminal answer run, or a draft
+            needs an answer model client that wasn't given.
+        ProposalPersistenceError: If the ticket request store fails while saving.
         ValueError: If retrieval, request settings, or the injected adapter's reply cap is invalid.
     """
 

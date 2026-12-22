@@ -98,6 +98,15 @@ def test_supported_origins_are_kept_verbatim(gateway_env, origin):
     assert Settings.from_env(gateway_env | {"GATEWAY_ALLOWED_ORIGIN": origin}).allowed_origin == origin
 
 
+def test_equal_secrets_do_not_enter_settings(gateway_env):
+    """Refuse the same key for the Worker and visitor address hashes."""
+
+    secret = gateway_env["GATEWAY_WORKER_SECRET"]
+    with pytest.raises(ValueError, match="GATEWAY_ADDRESS_HASH_SECRET") as raised:
+        Settings.from_env(gateway_env | {"GATEWAY_ADDRESS_HASH_SECRET": secret})
+    assert secret not in str(raised.value)
+
+
 def test_uvicorn_exits_nonzero_for_missing_gateway_setting(gateway_env):
     """Check the container's ASGI entry point from a new interpreter without opening a socket."""
 

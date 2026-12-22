@@ -72,6 +72,7 @@ RECORDINGS = Path("site/data/recordings")
 _STAND_IN_RECORDINGS = Path("build/demo-recordings")
 _RUN_LOG = Path("dev/demo-site/recording-runs.jsonl")
 _PAGE_QUESTIONS = Path("dev/demo-site/page-only-questions.jsonl")
+# why: Recheck the Makefile, docs/running.md and the tests before changing these exit codes.
 _SAVED = 0  # why: The shell's success code also covers the preview and the image reply.
 _FAILED = 1  # why: Make reports a started run that didn't save as Error 1.
 _REFUSED = 2  # why: Make reports a refusal before answering as Error 2.
@@ -536,9 +537,11 @@ def _answer_in_image(request: _ImageRequest, events: list[StepEvent]) -> _ImageR
         return _ImageRefusal(reason="data_mismatch")
     client: LLMClient | None
     if request.stand_in:
-        # why: An empty answer-key list raises if the page-only question reaches the answer model.
-        # The stand-in cannot use answer review even if the image has inherited that setting.
+        # why: The stand-in answer model has no answer review, even when the image's settings
+        # name an answer-review model.
         os.environ.pop("REVIEWER_MODEL", None)
+        # why: With an empty answer key, the stand-in answer model raises if a page-only question
+        # reaches it.
         client = LabelBackedLLMClient([request.answer_key] if request.answer_key else [])
         model = RecordingModel(provider=None, name=STAND_IN_ANSWER_MODEL_NAME)
         review = None

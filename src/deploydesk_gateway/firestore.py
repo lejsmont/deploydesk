@@ -8,6 +8,7 @@ from google.cloud.firestore_v1 import (
     AsyncClient,
     AsyncDocumentReference,
     AsyncTransaction,
+    FieldFilter,
     async_transactional,
 )
 
@@ -64,12 +65,14 @@ class FirestoreStore:
 
         await self._client.document("gateway_settings", "switch").set({"on": on})
 
-    async def list_blocks(self) -> list[Block]:
-        """Read the blocks, using each keyed address hash as its id."""
+    async def list_blocks(self, now: datetime) -> list[Block]:
+        """Read blocks whose stored end time is later than now (UTC)."""
 
+        # why: Filtering in Firestore avoids paying for reads of expired blocks.
+        query = self._client.collection("gateway_blocks").where(filter=FieldFilter("end", ">", now))
         return [
             Block(id=snapshot.id, **(snapshot.to_dict() or {}))
-            async for snapshot in self._client.collection("gateway_blocks").stream()
+            async for snapshot in query.stream()
         ]
 
     async def save_block(self, block: Block) -> None:

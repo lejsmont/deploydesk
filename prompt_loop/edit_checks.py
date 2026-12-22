@@ -1,7 +1,7 @@
 """Check each edit the proposer model suggests, and record it in the history, before anyone sees it.
 
 An edit replaces one exact piece of old text in one of DeployDesk's prompt files. ``check_edit``
-runs eight checks in a fixed order and names the first one that fails. ``check_reply`` checks that
+runs nine checks in a fixed order and names the first one that fails. ``check_reply`` checks that
 one group's reply accounts for every question in the group. ``record_edit`` saves the outcome as a
 ``suggested`` or ``refused`` row. No function here changes a prompt file.
 """
@@ -79,7 +79,7 @@ def check_edit(
     history_path: Path = history.DEFAULT_HISTORY_PATH,
     prompt_dir: Path = history.DEFAULT_PROMPT_DIR,
 ) -> Refusal | None:
-    """Run the eight checks on one edit, in order, and return the first refusal.
+    """Run the nine checks on one edit, in order, and return the first refusal.
 
     Args:
         edit: The edit to check.
@@ -123,6 +123,9 @@ def check_edit(
                     if row["kind"] == "baseline" and row["file"] == edit.file)
     if len(after) - len(baseline) > MAX_FILE_GROWTH:
         return Refusal("file_too_long", "The file may grow at most 600 characters beyond its starting text.")
+    # why: Undo needs one exact match for the new text.
+    if after.count(edit.new_text) != 1:
+        return Refusal("new_text_not_once", "The new text must occur exactly once in the file after the edit, so the edit can be undone.")
     return None
 
 

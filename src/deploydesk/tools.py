@@ -115,7 +115,8 @@ STATE_CHANGING_PATTERNS = (
 ACCOUNT_POINTER_OPENERS = ("can you", "could you", "would you", "support")
 # why: A word like "myth" cannot point at an account just because it contains "my".
 ACCOUNT_POINTER_PATTERN = re.compile(r"\b(?:my|our|me|us|this|i|we)\b", re.IGNORECASE)
-# why: A record that lags its fixture file by more than one quarter cannot safely describe an account.
+# why: A record that lags its fixture file by more than one quarter cannot safely describe an
+# account. Recheck every fixture's `as_of` dates and the stale-record tests before changing it.
 MAX_FIXTURE_AGE_DAYS = 90
 
 
@@ -585,6 +586,14 @@ def _get_fixture_record(
     return record
 
 
+def _matching_records(
+    records: Sequence[dict[str, Any]], identifier_field: str, identifier: str,
+) -> list[dict[str, Any]]:
+    """Find every record whose identifier matches without regard to case."""
+
+    return [record for record in records if str(record.get(identifier_field, "")).lower() == identifier.lower()]
+
+
 def _find_record(
     records: list[dict[str, Any]],
     *,
@@ -608,11 +617,7 @@ def _find_record(
         ToolRecordNotFoundError: If no fixture record matches the identifier.
     """
 
-    matches = [
-        record
-        for record in records
-        if str(record.get(identifier_field, "")).lower() == identifier.lower()
-    ]
+    matches = _matching_records(records, identifier_field, identifier)
     if not matches:
         raise ToolRecordNotFoundError(f"{record_kind} not found for {identifier_field}={identifier!r}")
     if len(matches) > 1:
@@ -743,11 +748,7 @@ def resolve_tool_evidence(
             if filename not in records_by_file:
                 records_by_file[filename] = _load_evidence_records(fixtures_dir / filename)
             identifier = call.args.get(identifier_field)
-            matches = [
-                candidate
-                for candidate in records_by_file[filename]
-                if candidate.get(identifier_field) == identifier
-            ]
+            matches = _matching_records(records_by_file[filename], identifier_field, identifier) if isinstance(identifier, str) else []
             # why: The look-up itself fails on zero or several matches, so a successful one matched
             # exactly one record. Any other count means these files aren't the ones it read.
             if len(matches) != 1:

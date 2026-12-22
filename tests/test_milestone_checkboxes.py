@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_plain_language import SEALED_MILESTONES
+from tests.plain_language_helpers import SEALED_MILESTONES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 COMMIT_HASH = re.compile(r"(?<![A-Za-z0-9])[0-9a-fA-F]{7,40}(?![A-Za-z0-9])")

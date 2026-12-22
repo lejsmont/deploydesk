@@ -36,7 +36,7 @@ def test_block_starts_once_and_refuses_without_reading(gateway_env, override, mo
             assert not rig.upstream.requests
             other = await rig.request(headers={"x-visitor-address": OTHER_ADDRESS})
             assert other.status_code == 200 and len(rig.upstream.requests) == 1
-            (saved,) = await store.list_blocks()
+            (saved,) = await store.list_blocks(rig.clock.now())
             assert saved.id == hmac.digest(rig.settings.address_hash_secret, ip_address(ADDRESS).packed, "sha256").hex()
             assert saved.count == count
             assert (saved.end - saved.start).total_seconds() == int(env["GATEWAY_BLOCK_SECONDS"])
@@ -57,7 +57,7 @@ def test_changing_address_hash_secret_changes_the_saved_block_id(gateway_env):
             async with live(env) as rig:
                 denied = await rig.request("code", headers={"x-visitor-address": ADDRESS}, json={"code": "wrong"})
                 assert denied.status_code == 403
-                (saved,) = await rig.store.list_blocks()
+                (saved,) = await rig.store.list_blocks(rig.clock.now())
                 assert saved.id == hmac.digest(secret.encode(), packed_address, "sha256").hex()
                 block_ids.append(saved.id)
         assert block_ids[0] != block_ids[1]
@@ -109,7 +109,7 @@ def test_missing_worker_secret_cannot_add_failed_attempts(gateway_env):
             for _ in range(rig.settings.failed_attempts_per_address - 1):
                 assert (await rig.request("code", json={"code": "wrong"})).status_code == 403
             assert (await rig.request("code")).status_code == 200
-            assert not await rig.store.list_blocks()
+            assert not await rig.store.list_blocks(rig.clock.now())
 
     asyncio.run(run())
 
@@ -145,7 +145,7 @@ def test_many_addresses_raise_one_warning_per_window(gateway_env, overrides, cap
             for index in range(1, count + 1):
                 await fail_at(index)
             assert len(warnings_seen()) == 1
-            assert not await rig.store.list_blocks()
+            assert not await rig.store.list_blocks(rig.clock.now())
 
     asyncio.run(run())
 
@@ -194,7 +194,7 @@ def test_store_block_removal_switch_and_codes_wait_for_refresh(gateway_env, over
         async with live(env, store=store) as rig:
             for _ in range(rig.settings.failed_attempts_per_address):
                 await rig.request("code", json={"code": "wrong"})
-            (block,) = await store.list_blocks()
+            (block,) = await store.list_blocks(rig.clock.now())
             await store.delete_block(block.id)
             await store.set_switch(False)
             assert (await rig.request("status")).json() == {"live": True}
@@ -222,7 +222,7 @@ def test_old_failed_attempts_do_not_start_a_block(gateway_env, overrides):
             rig.clock.advance(int(env["GATEWAY_FAILED_ATTEMPT_WINDOW_SECONDS"]))
             await rig.request("code", json={"code": "still wrong"})
             assert (await rig.request("code")).status_code == 200
-            assert not await rig.store.list_blocks()
+            assert not await rig.store.list_blocks(rig.clock.now())
 
     asyncio.run(run())
 
@@ -257,10 +257,10 @@ def test_concurrent_requests_share_one_in_flight_read(gateway_env, monkeypatch, 
         entered, release = asyncio.Event(), asyncio.Event()
         original = getattr(store, read)
 
-        async def hold():
+        async def hold(*args):
             entered.set()
             await release.wait()
-            return await original()
+            return await original(*args)
 
         delayed = AsyncMock(side_effect=hold)
         monkeypatch.setattr(store, read, delayed)
@@ -292,7 +292,7 @@ def test_failed_refresh_does_not_use_old_records(gateway_env, monkeypatch, read)
 
 
 def test_body_refusals_count_toward_block_and_block_write_failure_stops_request(gateway_env, monkeypatch, capsys):
-    """Both malformed and oversized bodies count, and a block stays in memory if the write fails."""
+    """Malformed and oversized bodies count. A failed block write is retried after a refresh."""
 
     async def run():
         store = MemoryStore()
@@ -303,8 +303,26 @@ def test_body_refusals_count_toward_block_and_block_write_failure_stops_request(
             reply = await rig.request(content=b" " * (16 * 1024 + 1))
             assert (reply.status_code, reply.json()) == (503, {"reason": "store_unavailable"})
             assert (await rig.request()).status_code == 429
+            rig.clock.advance(rig.settings.refresh_seconds)
+            reply = await rig.request("code", json={"code": "wrong"})
+            assert (reply.status_code, reply.json()) == (503, {"reason": "store_unavailable"})
             assert not rig.upstream.requests
 
     asyncio.run(run())
     error = capsys.readouterr().err
     assert "gateway_block_write_failed" in error and "private details" not in error
+
+
+def test_long_block_clamps_end_to_latest_date(gateway_env):
+    """A block that would extend past the latest date is saved at that date."""
+    from datetime import UTC, datetime, timedelta
+
+    async def run():
+        env = gateway_env | {"GATEWAY_BLOCK_SECONDS": str(timedelta.max.days * 86400),
+                             "GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS": "1"}
+        async with live(env) as rig:
+            assert (await rig.request("code", json={"code": "wrong"})).status_code == 403
+            (block,) = await rig.store.list_blocks(rig.clock.now())
+            assert block.end == datetime.max.replace(tzinfo=UTC)
+
+    asyncio.run(run())

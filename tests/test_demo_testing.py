@@ -50,7 +50,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_demo_deep_dive import (
+from tests.demo_deep_dive_helpers import (
     BARRED_PHRASES,
     _site_markup,
     _site_markup_problems,
@@ -58,8 +58,8 @@ from tests.test_demo_deep_dive import (
     _site_pages_and_scripts,
     _site_phrase_problems,
 )
-from tests.test_demo_design import PROJECT_ROOT, SITE, _site_word_problems
-from tests.test_demo_sources import _read
+from tests.demo_design_helpers import PROJECT_ROOT, SITE, _site_word_problems
+from tests.demo_source_helpers import _read
 
 PAGE = SITE / "testing/index.html"
 # The one script the page may load, as the page names it. It writes today's count of policy documents.

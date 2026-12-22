@@ -11,6 +11,7 @@ import pytest
 
 from deploydesk.schema import escalation_direction
 from prompt_loop import history, retest
+from prompt_loop.tests.retest_helpers import _grades, _measure
 
 
 @pytest.mark.parametrize("decision", ["accepted", "rejected"])
@@ -35,21 +36,6 @@ def test_retest_git_reads_checkout_and_propagates_failure(tmp_path) -> None:
     with pytest.raises(subprocess.CalledProcessError) as raised:
         retest.git(tmp_path, "rev-parse", "--verify", "missing-reference")
     assert raised.value.returncode != 0
-
-
-def _grades(passes: int) -> list[dict[str, object]]:
-    return [{"case_id": "example", "source_runner": "product_live", "status": "completed", "checks": {}, "escalation_direction": "none",
-             "retrieved_text_supports_answer": "supported" if i < passes else "unsupported",
-             "tool_supports_answer": "not_applicable", "reason": "Evidence."}
-            for i in range(3)]
-
-
-def _measure(target_before: int = 0, target_after: int = 3, held_before: int = 3,
-             held_after: int = 3, retry: bool = True) -> dict:
-    before = {"target": _grades(target_before), "held": _grades(held_before)}
-    after = {"target": _grades(target_after), "held": _grades(held_after)}
-    return retest.evaluate_rules(["target"], ["held"], before, after,
-                                 {"comparison": True}, {"comparison": False}, {"comparison": retry})
 
 
 def test_rule_results_meeting_all_three_rules_pass() -> None:
@@ -698,7 +684,6 @@ def test_retest_writers_print_no_standalone_retry_advice(runtime, capsys, ungrad
     output = capsys.readouterr().out
     assert "run make loop-judge CONFIRM=1 again" not in output
     assert "check the judge model settings with make loop-check" not in output
-
 
 
 def test_retest_prints_requested_stage_lines_once(runtime, capsys) -> None:

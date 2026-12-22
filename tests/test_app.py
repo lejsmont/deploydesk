@@ -39,7 +39,7 @@ from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Proposal, ProposalAuditEvent, ProposalDetail
-from tests.test_answer_review import ScriptedClient, _draft, _retrieve, _review
+from tests.answer_review_helpers import ScriptedClient, _draft, _retrieve, _review
 
 API_KEY_HEADERS = {"X-API-Key": "test-api-key"}
 TEST_LLM_SETTINGS = LLMSettings(

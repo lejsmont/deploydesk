@@ -575,7 +575,7 @@ def test_retrieve_empty_query_returns_no_chunks(tmp_path: Path) -> None:
         chroma_dir=tmp_path / "chroma",
     )
 
-    assert retrieve("   ", chroma_dir=tmp_path / "chroma") == []
+    assert retrieve("   ", k=4, chroma_dir=tmp_path / "chroma") == []
 
 
 def test_retrieve_missing_collection_raises_value_error(tmp_path: Path) -> None:
@@ -586,7 +586,7 @@ def test_retrieve_missing_collection_raises_value_error(tmp_path: Path) -> None:
     """
 
     with pytest.raises(ValueError, match="has not been created"):
-        retrieve("refund policy", chroma_dir=tmp_path / "chroma")
+        retrieve("refund policy", k=4, chroma_dir=tmp_path / "chroma")
 
 
 def test_retrieve_empty_collection_returns_no_chunks(
@@ -626,7 +626,7 @@ def test_retrieve_empty_collection_returns_no_chunks(
     monkeypatch.setattr(chromadb, "PersistentClient", lambda **kwargs: FakeClient())
 
     with caplog.at_level("INFO", logger=retrieve_module.logger.name):
-        chunks = retrieve("refund policy", chroma_dir=tmp_path / "chroma")
+        chunks = retrieve("refund policy", k=4, chroma_dir=tmp_path / "chroma")
 
     assert chunks == []
     assert "retrieval_completed" not in [record.message for record in caplog.records]

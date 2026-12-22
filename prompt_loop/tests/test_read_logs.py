@@ -18,7 +18,7 @@ from deploydesk.offline.review_sheet import _case
 from deploydesk.schema import SavedAnswer
 from prompt_loop.judge import load_answers, newest_file
 from prompt_loop.tests._commands import _make
-from prompt_loop.tests.test_judge import StandInJudge
+from prompt_loop.tests.judge_helpers import StandInJudge
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TEXT_ON = (FIXTURES / "docker_logs_2026_10_21_text_on.txt").read_text()

@@ -120,8 +120,12 @@ class RequestCalls:
             after_usage = _usage(client)
             after_attempts = _attempts(client)
             input_tokens = output_tokens = None
+            # why: The provider can bill a retried attempt, but the final reply reports only its own
+            # tokens. So a call with more than one attempt has unknown usage.
+            retried = (before_attempts is not None and after_attempts is not None
+                       and after_attempts - before_attempts > 1)
             # why: A failed transport can still be billed even when no new usage reached the client.
-            if before_usage is None or after_usage is None or (failed and after_usage == before_usage) or (
+            if retried or before_usage is None or after_usage is None or (failed and after_usage == before_usage) or (
                 after_usage.input_tokens < before_usage.input_tokens
                 or after_usage.output_tokens < before_usage.output_tokens
             ):

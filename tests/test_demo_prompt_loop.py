@@ -40,8 +40,8 @@ from typing import Any
 import pytest
 
 from prompt_loop import history
-from tests.test_demo_design import SITE
-from tests.test_demo_sources import _read
+from tests.demo_design_helpers import SITE
+from tests.demo_source_helpers import _read
 
 PAGE = SITE / "prompt-loop/index.html"
 # The one script the page may load, as the page names it. It runs the loop's picture.

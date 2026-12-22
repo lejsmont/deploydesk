@@ -116,9 +116,9 @@ def main() -> int:
         ),
         (
             "Source coverage report",
-            # why: Top-level src files only launch commands; package modules own the behavior.
+            # why: Match make check, which measures both packages and the prompt loop.
             [sys.executable, "-m", "coverage", "report", "-m",
-             "--include=src/deploydesk/*,prompt_loop/*", "--omit=prompt_loop/tests/*"],
+             "--include=src/deploydesk/*,src/deploydesk_gateway/*,prompt_loop/*", "--omit=prompt_loop/tests/*"],
         ),
     )
     with tempfile.TemporaryDirectory(prefix="deploydesk-review-") as directory:

@@ -72,7 +72,6 @@ git rev-parse HEAD
 From the repository root:
 
 ```bash
-cd /Users/ludwik/Dev/deploydesk
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install -e ".[dev]"

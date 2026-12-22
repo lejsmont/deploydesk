@@ -67,7 +67,6 @@ def test_image_check_unavailable_or_invalid_settings(docker, monkeypatch):
     assert main([]) == 1
     monkeypatch.setattr(check, "read_settings", lambda: (_ for _ in ()).throw(check.CheckUnavailable("Invalid settings.")))
     assert main([]) == 1
-    assert main(["unexpected"]) == 1
 
 
 @pytest.fixture
@@ -141,3 +140,10 @@ def test_image_health_retries_until_ready(probes, monkeypatch):
     probes.replies.insert(0, httpx.ConnectError("starting"))
     assert main(["--probe"]) == 0
     assert [request.url.path for request in probes.requests[:2]] == ["/health", "/health"]
+
+
+def test_image_check_refuses_extra_arguments(docker, capsys):
+    """Extra arguments stop before the command builds or runs a container."""
+    assert main(["unexpected"]) == 1
+    assert "Use make live-image-check." in capsys.readouterr().out
+    assert docker.commands == []

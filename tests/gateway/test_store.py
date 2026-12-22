@@ -52,11 +52,22 @@ class Collection:
     def __init__(self, client, name):
         self.client = client
         self.name = name
+        self.filter = None
+
+    def where(self, *, filter):
+        """Filter the documents before counting the reads."""
+        self.filter = filter
+        return self
 
     async def stream(self):
         self.client.reads.append((self.name,))
         for (collection, document_id), data in self.client.documents.copy().items():
             if collection == self.name:
+                if self.filter is not None:
+                    assert self.filter.field_path == "end" and self.filter.op_string == ">"
+                    if data["end"] <= self.filter.value:
+                        continue
+                self.client.reads.append((collection, document_id))
                 yield Snapshot(document_id, data.copy())
 
 
@@ -152,6 +163,22 @@ def store(request):
     return MemoryStore() if request.param == "memory" else FirestoreStore(FirestoreClient())
 
 
+def test_list_blocks_reads_only_blocks_in_force(store):
+    """A refresh reads one active block even when a thousand expired ones remain."""
+
+    async def run():
+        now = TestClock().now()
+        for index in range(1000):
+            await store.save_block(Block(str(index), now - timedelta(hours=1), now, 5))
+        active = Block("active", now, now + timedelta(hours=1), 5)
+        await store.save_block(active)
+        assert await store.list_blocks(now) == [active]
+        if isinstance(store, FirestoreStore):
+            assert store._client.reads == [("gateway_blocks",), ("gateway_blocks", "active")]
+
+    asyncio.run(run())
+
+
 def test_store_admin_contract(store):
     """Create a code once, keep only its hash, and read, change or remove the saved controls."""
 
@@ -183,10 +210,10 @@ def test_store_admin_contract(store):
         assert await store.list_codes() == [replace(code, revoked=True)]
         block = Block("address-hash", now, now + timedelta(hours=1), 5)
         await store.save_block(block)
-        assert await store.list_blocks() == [block]
+        assert await store.list_blocks(now) == [block]
         await store.delete_block(block.id)
         await store.delete_block(block.id)
-        assert await store.list_blocks() == []
+        assert await store.list_blocks(now) == []
 
     asyncio.run(run())
 
@@ -238,7 +265,7 @@ def test_firestore_document_paths_and_money(gateway_env):
             assert client.documents[("gateway_months", MONTH)] == {"spent": 0}
             for _ in range(rig.settings.failed_attempts_per_address):
                 await rig.request("code", json={"code": "wrong"})
-            (block,) = await store.list_blocks()
+            (block,) = await store.list_blocks(rig.clock.now())
             assert set(client.documents[("gateway_blocks", block.id)]) == {"start", "end", "count"}
 
     asyncio.run(run())
@@ -289,7 +316,7 @@ def test_firestore_rechecks_code_before_month_and_read_failures_are_distinct(gat
 
 
 def test_firestore_malformed_values_do_not_enable_spending():
-    """Reject a mistyped switch or total, and leave the month's charges if a code record vanishes."""
+    """Reject an invalid switch or total, and leave the month's charges if a code record vanishes."""
 
     async def run():
         client = FirestoreClient()
@@ -305,6 +332,12 @@ def test_firestore_malformed_values_do_not_enable_spending():
             await store.read_month(MONTH)
         client.documents[("gateway_months", MONTH)] = {"spent": 0}
         _, code_id = await create_code(store, allowance=Decimal("1.00"), label="Test", now=TestClock().now())
+        client.documents[("gateway_months", MONTH)] = {"spent": -1}
+        with pytest.raises(StoreUnavailable):
+            await store.read_month(MONTH)
+        with pytest.raises(StoreUnavailable):
+            await store.reserve(code_id, MONTH, 1, 100)
+        client.documents[("gateway_months", MONTH)] = {"spent": 0}
         reserved = await store.reserve(code_id, MONTH, 1, 100)
         del client.documents[("gateway_codes", code_id)]
         with pytest.raises(StoreUnavailable):
