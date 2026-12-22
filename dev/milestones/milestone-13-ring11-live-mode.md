@@ -1189,7 +1189,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
 
 ### Opening
 
-- [ ] **T13 — The repository is reviewed**
+- [x] **T13 — The repository is reviewed**
   - Tool: Claude Code and Codex review, each on its own; Claude Code writes the record · you decide
     each finding.
   - Why: decision 20. After T14 anyone can read every file and every commit.
@@ -1215,15 +1215,16 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - `dev/reviews/<date>-repository.md` gives each finding one line, with its severity and your
       decision. Every blocker and should-fix is fixed, or declined by you with a reason.
   - Done when (each asserted):
-    - [ ] the review record committed, with no open blocker or should-fix
+    - [x] the review record committed, with no open blocker or should-fix — `f1fcfc5`,
+      `dev/reviews/2026-12-22-repository.md`: blockers 0, and every should-fix fixed
     - [x] `make secrets-scan` and `make history-scan`, with their output in the record — both on
       `e264d3d`: Commits scanned: 546; no leaks found; exit 0. In the record's "The scans' output"
     - [x] every page checked against "Nothing on the site claims more than was measured", in the
       record — all 17 pages, in its "Every page against the claim rule"; findings nos. 321 to 331
-    - [ ] the licence file committed
+    - [x] the licence file committed — `LICENSE`, MIT, in `f1fcfc5`
     - [x] `make check` green — `ORT_DISABLE_TELEMETRY=1 caffeinate -d -i make check`, in a clean
       worktree of `e264d3d` with every change of this commit: exit 0; statement coverage 99.19%
-    - [ ] committed
+    - [x] committed — `f1fcfc5`, with CI run 51068123468 green
 
 - [ ] **T14 — Live mode and the repository open**
   - Tool: you upload, switch and open the repository · Codex adds the links and their checks;
