@@ -693,6 +693,14 @@ Five fixes change code that live mode runs. They take effect only after the owne
 - **The live service:** nos. 24 and 34 (D2 and D4), the retried call's unknown usage and the ticket
   request's reply.
 
+The owner deployed both again on 2026-12-22, from `12bf60d`, before the home page showed live mode:
+
+- the live service as revision `deploydesk-live-00003-p96`. Every line of `make live-service-check`
+  passed;
+- the gateway as revision `deploydesk-gateway-00009-shv`. It started, so its two secrets differ.
+  Asked without the Worker's secret, it answered 403 with the reason `forbidden`. Its settings
+  matched `dev/live-mode/gateway-env.yaml`.
+
 ## What this review didn't check
 
 - The paid steps of `docs/running.md`, and its steps on Google Cloud. Claude Code read them against

@@ -1,7 +1,8 @@
 {
   "switch_shown_on": [
     "127.0.0.1",
-    "localhost"
+    "localhost",
+    "deploydesk.dev"
   ],
   "questions": [
     {

@@ -99,7 +99,7 @@ function asked(picker) {
  *
  * Returns what `startLive` returns, or null on any other host. The page then holds no
  * switch, and never loads live.js.
- * why: the list keeps the switch off the domain until live mode opens there. A page that
+ * why: a host shows the switch only after a reviewed diff adds it to the list. A page that
  * can't read the list shows no switch, because it can't tell that it may.
  */
 async function liveMode(settings, recorded, picker, onChange, stage) {

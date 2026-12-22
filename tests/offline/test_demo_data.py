@@ -319,7 +319,7 @@ def test_export_writes_the_codes_limits(tmp_path: Path, recordings: Path) -> Non
 
 
 def test_export_writes_reviewed_hosts_and_predefined_questions(tmp_path: Path, recordings: Path) -> None:
-    """Keep the switch on local hosts and use the question list's order and the question set's text."""
+    """Keep the switch on local hosts and deploydesk.dev, and use the question list's order and the question set's text."""
 
     source = PROJECT_ROOT / "dev" / "live-mode" / "predefined-questions.json"
     entries = json.loads(source.read_bytes())["questions"]
@@ -328,7 +328,7 @@ def test_export_writes_reviewed_hosts_and_predefined_questions(tmp_path: Path, r
     export_demo_data(tmp_path, recordings_dir=recordings)
 
     assert json.loads((tmp_path / "live.json").read_bytes()) == {
-        "switch_shown_on": ["127.0.0.1", "localhost"],
+        "switch_shown_on": ["127.0.0.1", "localhost", "deploydesk.dev"],
         "questions": [{"id": entry["id"], "question": question_text[entry["id"]]} for entry in entries],
     }
 

@@ -40,7 +40,7 @@ SITE_DATA_DIR = PROJECT_ROOT / "site" / "data"
 _PREDEFINED_QUESTIONS_PATH = PROJECT_ROOT / "dev" / "live-mode" / "predefined-questions.json"
 # why: Adding the public domain shows live mode to every visitor, so a host is added only in a
 # reviewed diff with its test.
-_LIVE_SWITCH_HOSTS = ("127.0.0.1", "localhost")
+_LIVE_SWITCH_HOSTS = ("127.0.0.1", "localhost", "deploydesk.dev")
 _RECORDINGS = "recordings"
 # why: Markdown allows up to three spaces before a heading and one to six opening hashes.
 _HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$", re.MULTILINE)

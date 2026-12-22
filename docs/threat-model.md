@@ -782,9 +782,11 @@ service on one computer, with the stand-in answer model.
 
 Live mode's two services run on Cloud Run. They were deployed and checked on 2026-12-18 and
 2026-12-19, as [the record of the first live runs](../dev/reviews/2026-12-19-live-runs.md) shows.
-The home page still shows its switch only on a host that [`live.json`](../site/data/live.json)
-lists, and today it lists only local addresses: the live check `No switch on a host that the data
-doesn't list`. This section counts the controls in the code, each with its test. The list "Checked
+On 2026-12-22 the owner deployed both again, with the fixes that
+[the repository's review](../dev/reviews/2026-12-22-repository.md#what-the-fixes-need-on-cloud-run)
+lists. The home page shows its switch only on a host that [`live.json`](../site/data/live.json)
+lists: the two local addresses and `deploydesk.dev`. On any other host, the page holds no switch:
+the live check `No switch on a host that the data doesn't list`. This section counts the controls in the code, each with its test. The list "Checked
 on the deployment", below, counts the deployment's own controls, each with what the record shows.
 
 **What the gateway receives:**
