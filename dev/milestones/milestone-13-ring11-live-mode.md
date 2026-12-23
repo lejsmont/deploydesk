@@ -1289,7 +1289,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       started: 19, the number that live.mjs counts.`
     - [x] committed — `4b0443b`, with CI run 51316241397 green
 
-- [ ] **T16 — Close**
+- [x] **T16 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
     reviews the wording.
   - Steps:
@@ -1306,9 +1306,10 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     git tag -a m13-ring11 -m "Ring 11: live mode on the demo site, and the repository public"
     ```
   - Done when (each asserted):
-    - [ ] the review scan's record committed before the tag
-    - [ ] tagged `m13-ring11` (by you)
-    - [ ] committed
+    - [x] the review scan's record committed before the tag — `dev/reviews/2026-12-23-code.md`, in
+      `fdefa5c`, the commit that the tag names
+    - [x] tagged `m13-ring11` (by you) — the annotated tag on `fdefa5c`, pushed on 2026-12-23
+    - [x] committed — `fdefa5c`, with CI run 51325418769 green
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated
     tag.
 
@@ -1494,8 +1495,8 @@ builds, Claude Code reviews and writes the docs, and you commit.
   one.
 
 ## Close checklist
-- [ ] All tasks checked, or marked carried with a reason
-- [ ] Exit criteria met, each with its evidence beside it — in the order of the exit criteria:
+- [x] All tasks checked, or marked carried with a reason — T0 to T16 and F1 to F5, none carried
+- [x] Exit criteria met, each with its evidence beside it — in the order of the exit criteria:
   - Live mode on the domain: T12's six measured runs went through `https://deploydesk.dev/live/`. On
     2026-12-23 you ran a predefined question and one of your own in a browser, with answer review off
     and on. T12's and T14's boxes.
@@ -1522,13 +1523,14 @@ builds, Claude Code reviews and writes the docs, and you commit.
     claim rule". T13's boxes.
   - The ADRs, the threat model, ARCHITECTURE, `golden_53.jsonl`, the prompt files and `make check`:
     T10's and T15's boxes, and the boxes below.
-- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/` — run on
-  2026-12-23, exit 0. Its record is `dev/reviews/2026-12-23-code.md`
-- [ ] `make check` green locally — command and result beside this box — and in CI — run URL
+- [x] `make review-scan` run before the tag, and its record committed in `dev/reviews/` — run on
+  2026-12-23, exit 0. Its record is `dev/reviews/2026-12-23-code.md`, committed in `fdefa5c`
+- [x] `make check` green locally — command and result beside this box — and in CI — run URL
   beside this box — locally on 2026-12-23, on `4b0443b` plus the close's files, in clean worktrees.
   Its parts ran at the same time, and each exited 0: 99.23% of statements covered, 99/99 diagrams,
   and the browser checks in 591.8 s, with `Live — Runs that the stack's gateway started: 19, the
-  number that live.mjs counts.`
+  number that live.mjs counts.` CI passed on `fdefa5c`:
+  https://github.com/lejsmont/deploydesk/actions/runs/51325418769
 - [x] `golden_53.jsonl` unchanged since `m12-ring10`, asserted by its SHA-256 test —
   `git diff m12-ring10 -- evals/datasets/golden_53.jsonl` prints nothing, and
   `test_golden_questions_sha256_is_fixed` passed in that `make check`
@@ -1539,12 +1541,14 @@ builds, Claude Code reviews and writes the docs, and you commit.
   unchanged — `git diff m12-ring10 -- data/corpus data/fixtures` prints nothing.
   `DEFAULT_RETRIEVE_K` is still 8. `dev/reviews/2026-12-23-code.md`, "Search code", names what
   changed in the search's files
-- [ ] The hosting check, with the live checks, passes on the open site, on the tagged commit's
-  upload
+- [x] The hosting check, with the live checks, passes on the open site, on the tagged commit's
+  upload — on 2026-12-23, run after the tag, `make demo-hosting-check OPEN=1` printed `Live mode:
+  on.` and `Checks failed: 0.` The upload is `98b5b65`'s. No file under `site/` and no part of the
+  Worker has changed since, so the tagged commit needed no upload of its own
 - [x] Every ADR of this ring committed and linked from `docs/adr/README.md` — ADR-0067 to ADR-0070,
   each with its row in that file; ADR-0070 in `4b0443b`
 - [x] Durable lessons in `LEARNINGS.md` — the six entries dated 2026-12-23
 - [x] Process retro: classify this ring's reviewer misses, false positives and implementer
   misses; apply the cheapest durable prevention for each recurring one; prune any dead check —
   `LEARNINGS.md`, "2026-12-23 — Process retro for this ring". No check was removed
-- [ ] Tagged `m13-ring11`
+- [x] Tagged `m13-ring11` — the annotated tag on `fdefa5c`
