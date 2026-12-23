@@ -1369,13 +1369,13 @@ failed.
 
 ### Keep or reject the prompt edit
 
-The retest's rules give a verdict, but you decide what happens to the prompt edit, even against
-the verdict. `make loop-result` opens page 3 for the retest waiting for your decision. First it checks
-each file in the retest's folder against the SHA-256 that the retest saved, so the page shows
-only evidence that hasn't changed since. It shows
-what the prompt edit changed, and you accept it, reject it, or keep it for a later run. Accept keeps the prompt
-edit in the prompt file. "Keep it for a later run" puts the old text back until a later retest.
-The command calls no model and costs nothing.
+The retest's rules give a verdict, but you decide what happens to the prompt edit, even against the
+verdict. `make loop-result` opens page 3 for the retest waiting for your decision. First it checks
+each file that the retest recorded against its SHA-256 in the history file. So the page shows only
+evidence that hasn't changed since. It shows what the prompt edit changed, and you accept it, reject
+it, or keep it for a later run. Accept keeps the prompt edit in the prompt file. "Keep it for a
+later run" puts the old text back until a later retest. The command calls no model and costs
+nothing.
 
 ```bash
 # Start page 3 for the retest waiting for a decision, and open it; calls no model
@@ -1453,11 +1453,10 @@ make loop-result
   - `No retest is waiting for a decision. Run make loop-next to see the next step.`
   - A line naming a row number of the history file: see
     [The history of prompt changes](#the-history-of-prompt-changes).
-  - `Retest file changed:`, `Retest file is missing or unreadable:` or
-    `Retest file has no saved hash: summary.json`, then `Page 3 shows only evidence it has
-    checked, so it can't open.`: a file in the retest's folder changed or went missing after the
-    retest. Git doesn't keep that folder, so nothing can bring the file back. Reject the prompt
-    edit without the page:
+  - `Retest file changed:`, `Retest file is missing or unreadable:` or `Retest file has no saved
+    hash: summary.json`: the command couldn't check that file. The next line starts with `Page 3
+    shows only evidence it has checked, so it can't open.` Git doesn't keep the retest's folder. So
+    unless you can put the file back yourself, reject the prompt edit without the page:
 
     ```bash
     # Reject the waiting prompt edit when page 3 can't check its files; calls no model
@@ -1558,7 +1557,7 @@ the git commands that commit it.
   `gcloud run services describe deploydesk --project deploydesk --region europe-central2 --format='value(status.latestReadyRevisionName)'`.
   - The command refuses while a prompt file has uncommitted changes.
   - It also refuses while the history file has uncommitted changes, with one exception: deploy
-    rows for `HEAD`, after the committed rows. So when two services are deployed from one commit,
+    rows for `HEAD`, after the committed rows. So when you deploy two services from one commit,
     each gets its row before you commit the history file.
   - It records your local commit at `HEAD`, and can't check that Cloud Run runs that commit. So
     run it from the commit you deployed.

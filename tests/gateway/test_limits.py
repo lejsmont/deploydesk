@@ -248,6 +248,24 @@ def test_run_rate_counts_each_code_for_its_window(gateway_env, overrides):
     asyncio.run(run())
 
 
+def test_run_rate_drops_a_run_older_than_its_window(gateway_env):
+    """An expired run frees one place without dropping the newer run from the count."""
+
+    async def run():
+        env = gateway_env | {"GATEWAY_RUNS_PER_CODE": "2"}
+        window = int(env["GATEWAY_RUN_WINDOW_SECONDS"])
+        async with live(env) as rig:
+            assert (await rig.request()).status_code == 200
+            rig.clock.advance(window - 1)
+            assert (await rig.request()).status_code == 200
+            rig.clock.advance(1)
+            assert (await rig.request()).status_code == 200
+            reply = await rig.request()
+            assert (reply.status_code, reply.json()) == (429, {"reason": "too_many_runs"})
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("read", ["read_switch", "list_blocks", "read_counts_cleared", "list_codes"])
 def test_concurrent_requests_share_one_in_flight_read(gateway_env, monkeypatch, read):
     """Requests that need the same copy at once share one read of the store."""

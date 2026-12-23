@@ -539,16 +539,16 @@ Controls:
   If an answer-review call doesn't fit, the checked draft goes out without review:
   [`test_reviewer_deadline_skip_is_counted_separately_from_reviewer_failure`](../tests/test_answer_review.py).
 - **A reservation before each live run.** Before live mode's gateway calls the live service, it
-  reserves enough for every model call that the limits on one question allow, in one Firestore
-  transaction. It counts each call's input at `GATEWAY_RESERVED_INPUT_TOKENS_PER_CALL` tokens. The
-  reservation comes from the access code's allowance and from the month's total, which may not pass
-  `GATEWAY_MONTHLY_CEILING_USD`. When 20 runs start together
-  with room for 3, exactly 3 run:
-  [`test_twenty_overlapping_runs_admit_three`](../tests/gateway/test_app.py). A run whose cost
-  the gateway can't measure keeps its whole reservation:
+  makes a reservation in one Firestore transaction. The reservation is enough for every model call
+  that the limits on one question allow. The gateway counts each call's input at
+  `GATEWAY_RESERVED_INPUT_TOKENS_PER_CALL` tokens. The reservation comes from the access code's
+  allowance and from the month's total, which may not pass `GATEWAY_MONTHLY_CEILING_USD`. When 20
+  runs start together with room for 3, exactly 3 run:
+  [`test_twenty_overlapping_runs_admit_three`](../tests/gateway/test_app.py). A run whose cost the
+  gateway can't measure keeps its whole reservation:
   [`test_unmeasurable_stream_keeps_the_whole_reservation`](../tests/gateway/test_relay.py). So does
-  a run with a model call that took more than one attempt, because an earlier attempt may have
-  cost tokens that the last reply doesn't report:
+  a run with a model call that took more than one attempt. An earlier attempt may have cost tokens
+  that the last reply doesn't report:
   [`test_retried_call_reports_unknown_tokens`](../tests/test_request_calls.py).
 - **Wrong access codes block an address.** After `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS` failed
   attempts in its window, the gateway refuses that address for `GATEWAY_BLOCK_SECONDS`, before it
@@ -577,8 +577,8 @@ What stays open:
   instance.
 - On the domain, Cloudflare sets `CF-Connecting-IP` itself, so a visitor shouldn't be able to
   choose the address that the gateway counts. Nobody has sent a forged one to the domain to check
-  it, as [the inventory](../dev/live-mode/inventory.md) asked. If it can be forged, a visitor can
-  spread guesses at access codes over made-up addresses.
+  it, as [the inventory](../dev/live-mode/inventory.md) asked. If a visitor can forge it, they
+  can spread guesses at access codes over made-up addresses.
 
 ## The prompt loop's review server
 
@@ -625,8 +625,8 @@ below in [`test_review.py`](../prompt_loop/tests/test_review.py) and
     `test_accept_against_verdict_refuses_missing_reason_or_confirmation`,
     `test_accepted_against_verdict_checks_field_and_reason`,
     `test_reason_refusals_write_nothing`, `test_changed_summary_cannot_authorize_choice`.
-  - Before page 3 opens, every file in the retest's folder must match the SHA-256 that the retest
-    saved, and the page shows the bytes it checked. If a file doesn't match, the page doesn't
+  - Before page 3 opens, every file that the retest recorded must match its SHA-256 in the history
+    file. The page shows the bytes it checked. If a file doesn't match, the page doesn't
     open. Then only `make loop-result REJECT=1` decides, and it can only reject. With files that
     match, it refuses and sends the person to page 3. Tests:
     `test_summary_changed_before_start_refuses`, `test_evidence_changed_before_start_refuses`,
@@ -698,18 +698,20 @@ a question. Their scripts send what a visitor types to `/live/` on the site's ow
 
 - The scripts set no cookie, and use neither the browser's local storage nor its session storage.
   They fetch only the site's own files and `/live/`. Live mode keeps the code, the question and the
-  answer in the page's memory only. The live checks `The test code, then a new tab and a reload`
-  and `The visitor's own question, run on the stack`, in
-  [`live.mjs`](../dev/demo-site/checks/live.mjs), look for them in the address, the history's
-  state, the cookies, both storages and IndexedDB. The first also looks in the page's markup.
+  answer in the page's memory only. Two live checks in
+  [`live.mjs`](../dev/demo-site/checks/live.mjs) look for them: `The test code, then a new tab and a
+  reload`, and `The visitor's own question, run on the stack`. They look in the address, the
+  history's state, the cookies and both storages, and check that the page made no IndexedDB database.
+  The first also looks in the page's markup.
 - The home page keeps the question and the step on screen in its address. It accepts only a question
   from its own list, so an address can't make it fetch another file.
 - The content security policy, described below, stops a page from submitting a form to any address.
   Live mode's forms send with a script instead, to the site's own address.
 
 No test checks the first point for recorded mode. On 2026-12-16 a search of every file in `site/`
-found only live mode's three forms, and no script that sets a cookie or uses the browser's storage.
-Only the fonts' licence files name another website.
+found only live mode's three forms. It found no script that sets a cookie or uses the browser's
+storage. That day, only the fonts' licence files named another website. Since 2026-12-22 the pages
+also link to DeployDesk's repository and its reports on GitHub.
 
 **How a page treats hostile text.** The two made-up sources that carry instructions are on the site
 too. The Policies page shows the policy document `customer-escalation-note.md`, and the Account records
@@ -799,20 +801,21 @@ on the deployment", below, counts the deployment's own controls, each with what 
 - In the body: the code and, for a run, the question and the answer review switch. The gateway
   keeps at most 16 KiB of a body, and refuses a larger one as soon as it passes that size:
   [`test_body_limit_uses_chunk_bytes_and_stops_before_reading_more`](../tests/gateway/test_app.py).
-- The gateway checks a run in this order, and stops at the first refusal: the Worker's secret, the
-  switch, the page's origin, a block on the address, a query in the address, the code, the
-  question's length, the code's rate of runs, and last the reservation. A refused request never reaches the live
-  service: [`test_refusals_stop_before_deploydesk`](../tests/gateway/test_app.py). A request
-  without the Worker's secret is refused before the gateway reads Firestore or the address:
+- The gateway checks a run in this order, and stops at the first refusal. First come the Worker's
+  secret, the switch, the page's origin, a block on the address, and a query in the address. Then
+  come the code, the question's length, the code's rate of runs, and last the reservation. A refused
+  request never reaches the live service:
+  [`test_refusals_stop_before_deploydesk`](../tests/gateway/test_app.py). The gateway refuses a
+  request without the Worker's secret before it reads Firestore or the address:
   [`test_gateway_secret_precedes_any_store_read_or_address_use`](../tests/gateway/test_app.py).
 - The question's text can't change the headers or the address of the gateway's call to the live
   service: [`test_question_text_cannot_change_gateway_headers_or_request_path`](../tests/gateway/test_app.py).
 
 **What it keeps.** In Firestore, the gateway keeps:
 
-- each code's SHA-256 hash, never the code itself. Beside it are the code's id, a label that the
-  operator chose to say whose code it is, its allowance, what it has spent, whether it is revoked,
-  and when it was made:
+- each code's SHA-256 hash, never the code itself. Beside it are the code's id, its allowance,
+  what it has spent, whether it is revoked, and when it was made. A label, which the operator
+  chose, says whose code it is:
   [`test_create_code_dry_run_and_confirmation`](../tests/gateway/test_commands.py);
 - each month's spending, and the switch that turns live mode on or off;
 - each block on an address, under a hash of the address keyed with a secret of the gateway's. A
@@ -826,10 +829,10 @@ keeps no question, no answer and no address.
 
 **What it logs.** One line for each request, without a code, a question, an answer or an address.
 [`LLM02`](#llm022025-sensitive-information-disclosure) describes it, with the test. The gateway
-also writes a line with no text from a request when Firestore can't be read or written, when many
-addresses send wrong codes, and when a run costs more than its reservation. For a path that it doesn't
-know, it logs `unmatched` instead of the path, because a path may hold a code. No test checks that
-line.
+writes other lines too, also with no text from a request. They record a new block, a failed read or
+write of Firestore, wrong codes from many addresses, and a run costing more than its reservation.
+For a path that it doesn't know, it logs `unmatched` instead of the path, because a path may hold a
+code. No test checks that line.
 
 **What a visitor's question reaches:**
 
@@ -849,9 +852,9 @@ line.
 - **The page that asked.** It gets the answer, and no other page does. It keeps the code, the
   question and the answer in its memory only, as [The demo site](#the-demo-site) describes.
 
-Above the box for a question of the visitor's own, a notice says three things: live mode logs each
-question and its answer, the logs keep them for 30 days, and the visitor shouldn't type personal
-data.
+Above the box for a question of the visitor's own, a notice says that live mode logs each
+question and its answer. It says that the logs keep them for 30 days, and that the visitor
+shouldn't type personal data.
 
 **What a question can make DeployDesk do.** A visitor's own question is outside text that reaches
 the answer model, as [`LLM01`](#llm012025-prompt-injection) describes. In live mode it can do less
@@ -900,8 +903,8 @@ Nobody can expect to guess 128 random bits. The block limits the load that guess
 **How a flood is stopped.** Cloudflare's rate-limit rule stops a flood before the gateway, as the
 list "Checked on the deployment" shows. In the code:
 
-- A request without the Worker's secret is refused before any read of Firestore. So a flood sent
-  straight to the gateway's Cloud Run address reads nothing and starts no run:
+- The gateway refuses a request without the Worker's secret before any read of Firestore. So a flood
+  sent straight to the gateway's Cloud Run address reads nothing and starts no run:
   [`test_gateway_secret_precedes_any_store_read_or_address_use`](../tests/gateway/test_app.py).
 - Requests that arrive together share one refresh of the gateway's copies. Each run still reserves
   in its own transaction:
@@ -930,9 +933,9 @@ that:
   [`test_gateway_reservation_failure_stops_the_run`](../tests/gateway/test_app.py). A malformed
   amount in Firestore allows no spending:
   [`test_firestore_malformed_values_do_not_enable_spending`](../tests/gateway/test_store.py).
-- The prices and the gateway's limits are settings with no default in the code, apart from the
-  body's size and the reservation's counts of calls and output tokens. A missing or invalid setting
-  stops the gateway at start:
+- The prices and the gateway's limits are settings with no default in the code. The exceptions are
+  the body's size, and the reservation's counts of calls and output tokens. A missing or invalid
+  setting stops the gateway at start:
   [`test_each_bad_setting_stops_gateway_startup`](../tests/gateway/test_settings.py).
 - The monthly ceiling, `GATEWAY_MONTHLY_CEILING_USD`, is $8 in `.env.example`. The gateway counts it
   to the millionth of a dollar:
@@ -947,18 +950,18 @@ that:
 - **A request straight to the gateway's Cloud Run address,** without the Worker's secret, gets 403
   with `forbidden`: the live checks of `make demo-hosting-check OPEN=1`.
 - **A private live service.** Only the gateway's identity holds `roles/run.invoker` on
-  `deploydesk-live`. The project's owners hold that right through their role, so DeployDesk's API
-  key is what refuses them, with 401, as [the live service's deploy
+  `deploydesk-live`. The project's owners hold that right through their role. An owner's request
+  without DeployDesk's API key got 401, as [the live service's deploy
   record](../dev/reviews/2026-12-18-live-deploy.md) shows.
 - **Secrets in Secret Manager:** the Worker's secret, the key for hashing addresses, and the live
-  service's API key. Only the gateway's identity may read the first two. The API key may also be
-  read by the live service's identity. The Worker keeps the gateway's address and its secret as
+  service's API key. Only the gateway's identity may read the first two. The live service's
+  identity may read the API key too. The Worker keeps the gateway's address and its secret as
   its own secret settings.
 - **At most one instance** of the gateway and of the live service, and none kept running while
   idle.
-- **The ceiling under load.** A revision's ceiling held 2 reservations, and 10 runs were sent at
-  once. 2 ran, 8 were refused with `monthly_limit_reached`, and the month's total stayed under the
-  ceiling.
+- **The ceiling under load.** A revision's ceiling held 2 reservations, and the operator sent 10
+  runs at once. The gateway ran 2 and refused 8 with `monthly_limit_reached`, and the month's total
+  stayed under the ceiling.
 - **The switch, a revoked code and the block.** With live mode off, a run was refused with
   `switched_off`. A revoked code was refused with `code_not_accepted`. Five failed attempts blocked
   the address for an hour. A right code was then refused with `too_many_attempts`, until

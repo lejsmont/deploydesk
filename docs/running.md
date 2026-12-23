@@ -346,8 +346,8 @@ runs. It costs nothing, because a request for a change reaches no model.
 only.
 
 - To turn it on, set `LOG_ANSWER_TEXT=true` in `.env`, then start the server again.
-- Each completed `/query` or `/query/stream` request then logs its full question and answer, and
-  the chunks that DeployDesk gave the answer model for its last draft.
+- Each completed `/query` or `/query/stream` request then logs its full question and answer. It
+  also logs the chunks that DeployDesk gave the answer model for its last draft.
 - The line also logs each look-up's customer or invoice id, and the matching account record.
   DeployDesk reads that record again when the request ends. If that second read fails, the line
   holds only the error's type, in `tool_evidence_error`.
@@ -1651,40 +1651,38 @@ It runs these steps in order, and stops at the first that fails:
 4. It checks the diagrams.
 5. It runs `make demo-site-check`, which opens the demo site's pages in Chrome. First, it starts
    [the local live stack](#run-live-mode-on-your-computer). The stack's home page must read live
-   mode's status from its own origin and find it on, and a status made to say "off" must fail.
-   Each check of live mode's switch and code form must then fail on a page made to fail it.
-   The stack stops at the end, and its address must then refuse a connection. Next, each check
-   must fail on a page made to fail it. Then every page in `site/` must pass every check, at 320,
-   768 and 1440 pixels wide, in light and dark mode. Next, it opens every page in Chrome's phone
-   view, 320 and 375 pixels wide. There the menu must take at most two rows. Next, it plays each
-   recorded question on the home page, as [test option 19](#test-option-19--play-the-demo-sites-home-page-and-measure-it)
-   describes. Next, it checks live mode's switch and code form on the stack's home page, as
-   [live mode's browser checks](#live-modes-browser-checks) describes. Next, it follows each link from the home
-   page to a chunk or an account record, as
-   [test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
-   describes. Next, it steps through the board of the deep dive "Search the policies", as
-   [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording)
-   describes. Next, it reads the worked examples of nine more deep dives, as
-   [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings),
-   [test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)
-   and
-   [test option 24](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings)
-   describe. Next, it opens every table on the prompt loop's deep dive, and presses the controls
-   of its loop. It loads that page with JavaScript off, and follows its links, as
-   [test option 25](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file)
-   describes. Next, it opens every table on the page "How DeployDesk is tested", and follows that
-   page's links, as
+   mode's status from its own origin and find it on. The same check must fail when a planted status
+   says "off". Each check of live mode's switch and code form must then fail on a page made to fail
+   it. Next, each check must fail on a page made to fail it. Then every page in `site/` must pass
+   every check, at 320, 768 and 1440 pixels wide, in light and dark mode. Next, it opens every page
+   in Chrome's phone view, 320 and 375 pixels wide. There the menu must take at most two rows. Next,
+   it plays each recorded question on the home page, as [test option
+   19](#test-option-19--play-the-demo-sites-home-page-and-measure-it) describes. Next, it checks
+   live mode's switch and code form on the stack's home page, as [live mode's browser
+   checks](#live-modes-browser-checks) describes. Next, it follows each link from the home page to a
+   chunk or an account record, as [test option
+   20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
+   describes. Next, it steps through the board of the deep dive "Search the policies", as [test
+   option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) describes.
+   Next, it reads the worked examples of nine more deep dives, as [test option
+   22](#test-option-22--check-three-more-deep-dives-against-their-recordings), [test option
+   23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings) and [test
+   option 24](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings)
+   describe. Next, it opens every table on the prompt loop's deep dive, and presses the controls of
+   its loop. It loads that page with JavaScript off, and follows its links, as [test option
+   25](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file) describes. Next,
+   it opens every table on the page "How DeployDesk is tested", and follows that page's links, as
    [test option 26](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports)
-   describes. Next, it checks the two pictures on the page "How DeployDesk is built", of the web
-   service's parts and of live mode's, each at three widths. They are the width where both pictures
-   change form, and half a pixel either side of it. At each, a picture must show as many heads as
-   it has arrows, and each sign must have a width. That width may be at most 40 px less than the sign's
-   width 10 px further into the same form. Last, it compares the page "Limits and cost" with
-   `site/data/limits.json`, with the list of recordings in `site/data/manifest.json` and with every
-   recording. It also measures the line in that page's first picture, and the loops in its second.
-   Then it follows the page's links, as
-   [test option 27](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings)
-   describes.
+   describes. Next, it checks the two pictures on the page "How DeployDesk is built": the web
+   service's parts, and live mode's. It checks each at three widths. They are the width where both
+   pictures change form, and half a pixel either side of it. At each, a picture must show as many
+   heads as it has arrows, and each sign must have a width. That width may be at most 40 px less
+   than the sign's width 10 px further into the same form. Last, it compares the page "Limits and
+   cost" with `site/data/limits.json`, with the list of recordings in `site/data/manifest.json` and
+   with every recording. It also measures the line in that page's first picture, and the loops in
+   its second. Then it follows the page's links, as [test option
+   27](#test-option-27--check-the-page-limits-and-cost-against-the-limits-and-the-recordings)
+   describes. At the end the stack stops, and its address must then refuse a connection.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 local live stack's two lines come first:
@@ -3402,8 +3400,8 @@ and differs in three ways:
   1. It asks `https://deploydesk.dev/live/status` whether live mode is on, and prints how long
      the reply took.
   2. It asks the same route from another site's origin, which the gateway must refuse.
-  3. It sends three runs, which the gateway must refuse: one without a code, one with a wrong code,
-     and one with a code in the address. With live mode off, each must be refused as switched off.
+  3. It sends three runs, which the gateway must refuse: without a code, with a wrong code, and
+     with a code in the address. With live mode off, it must refuse each as switched off.
   4. It calls the gateway's own Cloud Run address without the Worker's secret, which the gateway
      must refuse.
 
@@ -3700,8 +3698,8 @@ The checks in steps 10 and 11 report their results the same way:
   value the check doesn't print. A `.woff2` font arrives uncompressed: Cloudflare doesn't compress
   that type, whose files are compressed already.
 - **A failed check** shows `FAILED` on its line. The command runs every check, then fails. One
-  exception: when the status route fails, the three runs depend on it, so the command skips them
-  and prints `Run checks: skipped, because the status route failed.`
+  exception: the three runs depend on the status route. When that route fails, the command skips
+  them and prints `Run checks: skipped, because the status route failed.`
   - `Redirect to https://<site>/: FAILED.`, under `Check: http://<site>/.`: the plain HTTP request
     got no redirect to the same address over HTTPS. Cloudflare's setting for this is **Always Use
     HTTPS**, in step 11.3.
@@ -5569,8 +5567,8 @@ Keep the id. The other commands name an access code by its id, never by the code
 
 ## Revoke an access code
 
-The next run with a revoked access code is refused at once, because each run's reservation reads
-the code from Firestore. The site's check of the code may still accept it for up to
+The gateway refuses the next run with a revoked access code at once, because each run's reservation
+reads the code from Firestore. The site's check of the code may still accept it for up to
 `GATEWAY_REFRESH_SECONDS`, until the gateway reads its copy again. `make live-spend` lists each
 code's id.
 
@@ -5642,8 +5640,8 @@ Code id: <code id>. Label: Reviewer A. Allowance: $<amount>. Spent: $<amount>. L
 ## See and lift blocks
 
 Wrong access codes from one address block it for a while. `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS`
-sets how many, and `GATEWAY_BLOCK_SECONDS` how long. Lift a block when a person with a right access
-code is blocked, such as after typos, or behind an office's shared address. Firestore keeps only a
+sets how many, and `GATEWAY_BLOCK_SECONDS` how long. Lift a block when it stops a person with a right
+access code, such as after typos, or behind an office's shared address. Firestore keeps only a
 hash of each blocked address, made with the gateway's secret. So no command can show an address.
 
 1. List the blocks in force:
@@ -5814,9 +5812,9 @@ npm ci --prefix dev/demo-design/hosting
 gcloud auth application-default print-access-token >/dev/null && echo "Application sign-in: ready."
 ```
 
-**Success:** `Pushed commit:` and the commit, `Checkout is clean.`, the install's list, npm's
-summary, then `Application sign-in: ready.` If the last line is missing, run
-`gcloud auth application-default login`, then that line again.
+**Success:** you see `Pushed commit:` with the commit, `Checkout is clean.`, the install's list and
+npm's summary. The last line is `Application sign-in: ready.` If it's missing, run
+`gcloud auth application-default login`, then the last command again.
 
 **Step 2.** Check the gateway's image on your computer. This builds it, and starts it with no
 settings:
@@ -5994,10 +5992,10 @@ gcloud run services describe deploydesk-gateway --project=deploydesk --region=eu
 echo "$GATEWAY_SERVICE_URL"
 ```
 
-**Success:** `Service [deploydesk-gateway] revision [deploydesk-gateway-…] has been deployed and is
-serving 100 percent of traffic.`, then `{"reason":"forbidden"} 403` and
-`Settings match the file.` Add the address it prints to your repository's `.env`, as
-`DEMO_GATEWAY_URL`, with nothing after `.run.app`.
+**Success:** the deploy ends with `Service [deploydesk-gateway] revision [deploydesk-gateway-…] has
+been deployed and is serving 100 percent of traffic.` Then come `{"reason":"forbidden"} 403` and
+`Settings match the file.` The last line is the gateway's address. Add it to your repository's
+`.env`, as `DEMO_GATEWAY_URL`, with nothing after `.run.app`.
 
 **Step 6.** Upload the site with the Worker's script, then give the Worker its two settings. The
 upload takes the committed `site/` and `worker.mjs` from the copy. Until the Worker has its
@@ -6050,8 +6048,8 @@ make demo-hosting-check OPEN=1
 ```
 
 **Success:** each check ends with `Checks failed: 0.` The second prints `Live mode: on.`, and
-`Failed attempts this check added for your address: 2.` An address is blocked after
-`GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS` failed attempts within
+`Failed attempts this check added for your address: 2.` The gateway blocks an address
+after `GATEWAY_FAILED_ATTEMPTS_PER_ADDRESS` failed attempts within
 `GATEWAY_FAILED_ATTEMPT_WINDOW_SECONDS`. With the suggested settings, a third check with live mode
 on within a quarter of an hour blocks yours.
 [Test option 14](#test-option-14--upload-the-demo-site-and-check-its-hosting) lists what the
@@ -6212,9 +6210,9 @@ Its answers come from stand-ins, not from the real models:
 
    - Choose **Live**. The page asks the gateway whether live mode is on, then shows a box for the
      access code.
-   - Type the test code, and press **Use code**. The page shows the allowance left, the answer
-     review switch, which is off, the list of predefined questions, and a box for a question of
-     your own.
+   - Type the test code, and press **Use code**. The page shows the allowance left, the list of
+     predefined questions, and a box for a question of your own. It also shows the answer review
+     switch, which is off.
    - Choose a question and press **Run this question**, or type one and press **Ask DeployDesk**.
      The loop lights each step as its line arrives. When the run ends, each step's panel shows what
      it found, and **This run** shows the run's time, its cost and the allowance left. The cost is
@@ -6261,10 +6259,10 @@ Its answers come from stand-ins, not from the real models:
 - The gateway's limits and prices are the values in `.env.example`. A value in your shell wins.
   For example, `GATEWAY_RUNS_PER_CODE=20 make live-serve` allows 20 runs of the test code in
   `GATEWAY_RUN_WINDOW_SECONDS`.
-- The stack sets the rest of the gateway's settings itself: the store in memory, no identity token,
-  the allowed origin, and the address of its own DeployDesk. It makes three new secrets each time
-  it starts: the Worker's secret, the key for the hash of a visitor's address, and DeployDesk's API
-  key. None of them appears on a command line or in its output.
+- The stack sets the rest of the gateway's settings itself. They are the store in memory, no
+  identity token, the allowed origin, and the address of its own DeployDesk. It makes three new
+  secrets each time it starts: the Worker's secret, the key for the hash of a visitor's address, and
+  DeployDesk's API key. None of them appears on a command line or in its output.
 - DeployDesk's settings for search, storage, answer review and logging are the stack's own, so
   `.env` can't change them.
 - Every request reaches the gateway from the address `127.0.0.1`. So 5 wrong access codes, the
@@ -6309,22 +6307,24 @@ missed its fault. Later, after the home page's lines, each check prints one line
   never said "switched off". It ends with `The status took: <n> s.`
 - `Too many attempts`: the refusal `too_many_attempts` replaced the form with "Try again later",
   and the button for the recorded questions.
-- `Every other refusal and failure`: each other refusal of a code, a reply that the page can't
-  read and a failed request put their own message beside the box, and the form stayed. Markup in a
+- `Every other refusal and failure`: each other refusal of a code put its own message
+  beside the box, and the form stayed. A reply that the page can't read did the same, and so did a
+  failed request. Markup in a
   reply made no element. It ends with `Replies planted: <n>.`
 - `Each state, 320 px, light` and `Each state, 1440 px, dark`: each of 7 states fit the screen and
-  passed the accessibility check. The states are the form with a message, "Try again later", the
-  questions, a planted run partway, the same run at its end, a planted run that stopped, and
-  "switched off". Each line also checks the focus rings of every keyboard stop, in one state.
+  passed the accessibility check. Four states show no run: the form with a message, "Try again
+  later", the questions, and "switched off". The other three show a planted run partway, the same
+  run at its end, and one that stopped. Each line also checks the focus rings of every keyboard
+  stop, in one state.
 - `A run whose lines come <n> ms apart, 320 px, light` and `…, 1440 px, dark`: a planted run
   played. While its lines arrived, nothing on the page moved, the loop lit no step before its
   start arrived, and the answer took no room. At the run's end the answer took its room, and the
   question and the loop stayed where they were. It ends with
   `Times the loop changed while lines arrived: <n>. Layout shifts before the run's end showed: 0.`
 - `A run with reduced motion`: the same run, with reduced motion on, and no animation ran.
-- `Markup in a run's values`: markup planted in the answer, the draft, an account record, the
-  answer model's name, both versions, the prices' date, a cited chunk's id and a customer's id
-  showed as text. Each link under "The answer" still led to a page of this site.
+- `Markup in a run's values`: markup showed as text when planted in the answer, the draft, an
+  account record or the answer model's name. So did markup in both versions, the prices' date, a
+  cited chunk's id and a customer's id. Each link under "The answer" still led to a page of this site.
 - `Each refusal of a run`: each refusal of a question put its own message beside the button, and
   no run showed. A question that was too long stayed in its box. The two refusals that end a code
   made the page forget it. After a question with answer review on, `allowance_used_up` kept the
@@ -6333,7 +6333,7 @@ missed its fault. Later, after the home page's lines, each check prints one line
   words, and keep the steps that arrived. The run's cost showed only when the gateway's last line
   came. It ends with `Runs planted: <n>.`
 - `The cost, the allowance and the time of a planted run`: after each of two planted runs, the cost
-  and the allowance on the page were the gateway's, and the time was the sum of the steps' times.
+  and the allowance on the page were the gateway's. The time was the sum of the steps' times.
   For the run whose tokens couldn't all be measured, the page said so.
 - `A second question while a run's reply arrives`: both buttons that send a question were marked
   as unable to, and pressing them sent nothing. It ends with
@@ -6346,11 +6346,11 @@ missed its fault. Later, after the home page's lines, each check prints one line
   lines. It ends with `Requests to /live/run: 0. Gateway log lines read: <n>.`
 - `The test code, then a new tab and a reload`: the test code showed the allowance and the
   questions in `live.json`. A new tab and a reload each asked for the code again. It ends with
-  `Allowance shown: $<amount>. Questions shown: <n>.`, then names each place where the code
+  `Allowance shown: $<amount>. Questions shown: <n>.` Then it names each place where the code
   wasn't found: the address, the history's state, the cookies, both storages and the page's
   markup.
 - `Each predefined question, run on the stack`: each predefined question in `live.json` ran on the
-  stack. The arrows lit were those of the reply's `arrow_taken` lines, in order, and the page
+  stack. The arrows lit were those of the reply's `arrow_taken` lines, in order. The page
   reached the run's last step, with its answer and its facts. The request for a change showed its
   ticket request with no id, and said that it was kept nowhere. It ends with
   `Runs: <n>. Arrows lit, each as the reply's events say: <n>.`, the count of requests for a
@@ -6363,7 +6363,7 @@ missed its fault. Later, after the home page's lines, each check prints one line
   what was measured, and off again after leaving live mode and coming back. With it on, the
   request carried `"answer_review": true`, and the loop lit the review step.
 - `A deep dive's back link after a run on the stack`: after a run and a few presses of **Back**,
-  the step's deep dive opened, and its back link showed the same run again, at the same step.
+  the step's deep dive opened. Its back link showed the same run again, at the same step.
   Nothing had stored the run. It ends with `The browser showed the same run again, at step: <n>.`
 - `A deep dive's back link with a delayed recording on the stack`: the same check, but one of the
   deep dive's recordings stays unfinished until the home page is back. A slow computer can leave

@@ -1266,7 +1266,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
 
 ### Records
 
-- [ ] **T15 — The repository's ADR, and the documents that describe live mode**
+- [x] **T15 — The repository's ADR, and the documents that describe live mode**
   - Tool: Claude Code writes; Codex reviews the wording.
   - Why: a skeptical engineer will ask why a site about the code now runs the code, and how a
     burst of requests is stopped.
@@ -1287,7 +1287,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       worktrees. Its parts ran at the same time, and each exited 0: statement coverage at 99.19%,
       99/99 diagrams, and the browser checks in 516.0 s, with `Live — Runs that the stack's gateway
       started: 19, the number that live.mjs counts.`
-    - [ ] committed
+    - [x] committed — `4b0443b`, with CI run 51316241397 green
 
 - [ ] **T16 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
@@ -1477,7 +1477,9 @@ builds, Claude Code reviews and writes the docs, and you commit.
 - 2026-12-20: **a startup probe's interval is part of the cold start.** The live service sat idle
   for up to 15 seconds, waiting for the probe's next attempt. Doing the first-time work before
   listening, and probing each second, cut a cold run's first event from 31.1 to 22.3 seconds (F5).
-- 2026-__-__: …
+- 2026-12-23: **a stand-in can be kinder than the real thing.** The store in memory never waits, the
+  checks called the stack without a browser, and a browser check had run only on the Mac. Each hid a
+  fault (`LEARNINGS.md`, "Process retro for this ring").
 
 ## Carried to later rings
 
@@ -1485,25 +1487,64 @@ builds, Claude Code reviews and writes the docs, and you commit.
   2026-12-12).
 - **The prompt version covers only the 4 prompt files.** Before the prompt loop's next pass, it
   covers the reply's fields and its schema too (ADR-0063, ADR-0064).
+- **A review scan of the new lines only.** `make review-scan SINCE=<tag>` would list only the wording
+  lines changed since that tag. This close sorted them with `git blame` (approved 2026-12-23).
 - **Choosing the answer model in live runs,** and **question categories,** in later rings.
 - **A draft shown word by word.** ADR-0055 says to revisit the events if live mode has to show
   one.
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason
-- [ ] Exit criteria met, each with its evidence beside it
-- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/`
+- [ ] Exit criteria met, each with its evidence beside it — in the order of the exit criteria:
+  - Live mode on the domain: T12's six measured runs went through `https://deploydesk.dev/live/`. On
+    2026-12-23 you ran a predefined question and one of your own in a browser, with answer review off
+    and on. T12's and T14's boxes.
+  - No valid code: the browser check `No code, then a wrong code` ends with `Requests to /live/run:
+    0.` T8's boxes.
+  - Guessing: `test_block_starts_once_and_refuses_without_reading`,
+    `test_unblock_id_lets_address_through_within_reading_interval`, and
+    `dev/reviews/2026-12-19-live-runs.md`, "Guessing, the block and its lifting", "The flood" and
+    "The live hosting check".
+  - Spending: `test_twenty_overlapping_runs_admit_three`, and the same record's "The burst": 2 of 10
+    runs ran, and the month's total stayed under the ceiling.
+  - The switch: the same record's "The switch, and a revoked code", and your check on 2026-12-23.
+    T12's and T14's boxes.
+  - The streaming route: `test_query_stream_matches_buffered_query_and_listener`, for each of the
+    frozen 53 eval questions. T2's boxes.
+  - A ticket request: `test_query_stream_ticket_request_kept_nowhere`. T4's boxes.
+  - No code or question in an address, and no code in a log line:
+    `test_gateway_logs_keep_request_contents_out`, and the browser checks `The test code, then a new
+    tab and a reload` and `The visitor's own question, run on the stack`. T5's, T8's and T9's boxes.
+  - The repository: open since 2026-12-22, after a review with no open blocker or should-fix. The
+    site links to it. ADR-0070, and T13's and T14's boxes.
+  - Your read of the site: finished on 2026-12-21, before the repository opened. T1's boxes.
+  - The claims: all 17 pages, in `dev/reviews/2026-12-22-repository.md`, "Every page against the
+    claim rule". T13's boxes.
+  - The ADRs, the threat model, ARCHITECTURE, `golden_53.jsonl`, the prompt files and `make check`:
+    T10's and T15's boxes, and the boxes below.
+- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/` — run on
+  2026-12-23, exit 0. Its record is `dev/reviews/2026-12-23-code.md`
 - [ ] `make check` green locally — command and result beside this box — and in CI — run URL
-  beside this box
-- [ ] `golden_53.jsonl` unchanged since `m12-ring10`, asserted by its SHA-256 test
-- [ ] DeployDesk's prompt files unchanged since `m12-ring10`, or changed only by the prompt edit
-  the kickoff agreed, recorded in the history file
-- [ ] No search setting changed since `m12-ring10`, and `data/corpus/` and `data/fixtures/`
-  unchanged
+  beside this box — locally on 2026-12-23, on `4b0443b` plus the close's files, in clean worktrees.
+  Its parts ran at the same time, and each exited 0: 99.23% of statements covered, 99/99 diagrams,
+  and the browser checks in 591.8 s, with `Live — Runs that the stack's gateway started: 19, the
+  number that live.mjs counts.`
+- [x] `golden_53.jsonl` unchanged since `m12-ring10`, asserted by its SHA-256 test —
+  `git diff m12-ring10 -- evals/datasets/golden_53.jsonl` prints nothing, and
+  `test_golden_questions_sha256_is_fixed` passed in that `make check`
+- [x] DeployDesk's prompt files unchanged since `m12-ring10`, or changed only by the prompt edit
+  the kickoff agreed, recorded in the history file — only `answer_revision.txt` changed, by one
+  sentence, in `7833f8a`. `change-0008` in the history file records it
+- [x] No search setting changed since `m12-ring10`, and `data/corpus/` and `data/fixtures/`
+  unchanged — `git diff m12-ring10 -- data/corpus data/fixtures` prints nothing.
+  `DEFAULT_RETRIEVE_K` is still 8. `dev/reviews/2026-12-23-code.md`, "Search code", names what
+  changed in the search's files
 - [ ] The hosting check, with the live checks, passes on the open site, on the tagged commit's
   upload
-- [ ] Every ADR of this ring committed and linked from `docs/adr/README.md`
-- [ ] Durable lessons in `LEARNINGS.md`
-- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer
-  misses; apply the cheapest durable prevention for each recurring one; prune any dead check
+- [x] Every ADR of this ring committed and linked from `docs/adr/README.md` — ADR-0067 to ADR-0070,
+  each with its row in that file; ADR-0070 in `4b0443b`
+- [x] Durable lessons in `LEARNINGS.md` — the six entries dated 2026-12-23
+- [x] Process retro: classify this ring's reviewer misses, false positives and implementer
+  misses; apply the cheapest durable prevention for each recurring one; prune any dead check —
+  `LEARNINGS.md`, "2026-12-23 — Process retro for this ring". No check was removed
 - [ ] Tagged `m13-ring11`

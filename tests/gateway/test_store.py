@@ -347,6 +347,29 @@ def test_firestore_malformed_values_do_not_enable_spending():
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("missing_label", [True, False], ids=["missing-field", "unknown-field"])
+def test_firestore_code_with_a_missing_or_unknown_field_is_unavailable(missing_label):
+    """A malformed code record stops both reads and reservations without changing the month's charges."""
+
+    async def run():
+        client = FirestoreClient()
+        store = FirestoreStore(client)
+        _, code_id = await create_code(store, allowance=Decimal("1.00"), label="Test", now=TestClock().now())
+        record = client.documents[("gateway_codes", code_id)]
+        if missing_label:
+            del record["label"]
+        else:
+            record["unknown"] = "extra"
+        before = await store.read_month(MONTH)
+        with pytest.raises(StoreUnavailable):
+            await store.list_codes()
+        with pytest.raises(StoreUnavailable):
+            await store.reserve(code_id, MONTH, 1, 100)
+        assert await store.read_month(MONTH) == before
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("mode", [None, "memory"])
 def test_store_setting_selects_firestore_or_memory(gateway_env, mode, monkeypatch):
     """The sample setting constructs the default Firestore client, and memory avoids it entirely."""

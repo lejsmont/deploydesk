@@ -4812,3 +4812,159 @@ This fixes the fault the T2 entry above found in the service's log.
 - **A store read must stop at what is still in force.** Every gateway refresh read every address
   block ever saved, and nothing deletes one. So the Firestore bill grew outside the monthly limit.
   It now reads only blocks whose end is still ahead.
+
+## 2026-12-23 — What streaming the events showed
+
+Live mode sends each step event to the page while the question runs, as one line of JSON (ADR-0067).
+The entries from 2026-12-14 on give each finding. Together:
+
+- **Streaming changed no answer.** Each of the frozen 53 eval questions gave the same answer and trace
+  as `POST /query`, with the stand-in answer model. The test leaves out only the event times, the
+  request ids and each request's latency.
+- **The first event comes almost at once, and the answer later.** In run 3 of
+  [the first live runs](dev/reviews/2026-12-19-live-runs.md), `make live-ask` got its first event
+  after 0.4 seconds. The stream ended after 2.7.
+- **The events were enough for the loop, but not for its panels.** Several panels need the answer
+  and the trace, which only the live service's last line brings, `run_finished`. So while a run goes
+  on, each panel shows only the step's name, what it does and its time.
+- **Drawing the path found a wrong arrow.** A request for a change took the arrow that hostile
+  wording takes (F2). The tests had checked what the events held, not the path they made.
+- **A test can hide whether anything streams.** The usual test clients wait for the whole reply. The
+  test that matters holds the answer model back, and sees the first event arrive.
+
+Lesson: a test of the step events checks the path that they draw, not only what each one holds.
+
+## 2026-12-23 — What the burst and the reservation showed
+
+Before each live run, the gateway reserves the run's cost from the access code's allowance and from
+the month's total (ADR-0069).
+
+- **The ceiling held when the runs came together.** On the deployed gateway, 10 runs started at once
+  under a ceiling with room for 2 reservations. The gateway ran 2 and refused
+  8. Its 8 refusals are within 7 milliseconds of each other in the log. In the test, 20 runs start
+     with room for 3, and exactly 3 run.
+- **Cloudflare's rule didn't stop that burst.** It lets 15 requests through in 10 seconds, so all 10
+  reached the gateway. The reservation alone kept the spending under its ceiling.
+- **A reservation is much larger than a run's cost.** The six measured runs cost 7% to 12% of what the
+  gateway reserved. At T12's settings, an access code with less than $0.364 left can't start a run
+  with answer review. Yet the dearest of those runs cost $0.039.
+- **A reservation isn't a guarantee.** The gateway counts each call's input at a set number of
+  tokens, so a run with longer input can cost more. T10's statement check found the page calling
+  the reservation the most that a run can cost.
+- **A run with an unknown cost keeps its whole reservation.** That covers a stream that breaks and,
+  since T13's review, a model call that took more than one attempt.
+
+Lesson: test a spending limit with runs that start together. Runs sent one at a time can't show
+two of them taking the same money.
+
+## 2026-12-23 — What the first live runs cost, with answer review off and on
+
+Three questions each ran twice on 2026-12-19, through the site's domain. The answer
+model was `claude-sonnet-5-5`, and the answer-review model `claude-opus-5-5`.
+
+| Question | Answer review off | Answer review on | How many times as much |
+| --- | --- | --- | --- |
+| `ans_renewal_refund` | $0.011688 | $0.039098 | 3.35 |
+| `tool_invoice_status` | $0.00895 | $0.029728 | 3.32 |
+| A question of the owner's own | $0.008366 | $0.026358 | 3.15 |
+
+- **These are three questions, each run once each way.** They give no rate over a question set, and
+  nobody compared the answers' quality.
+- **One question compares the time.** Only `tool_invoice_status` ran both ways with the services
+  already running: 2.7 seconds without answer review, and 5.3 with it.
+- **All of T12's paid runs cost $0.158532 together.** There were 9: these six, two in the burst and
+  one after `make live-unblock` lifted a block.
+- **A run after idle time costs a wait.** With both services idle, the first event took 31.1 seconds.
+  F5 cut that to 22.3. At startup, the live service now loads the search model, runs a first search
+  and imports the answer model's library. Its probe asks every second.
+- **The site doesn't show these costs.** The owner took them off "Limits and cost" on 2026-12-20, so
+  the record and this entry hold them.
+
+## 2026-12-23 — What the repository's review found
+
+Two models reviewed everything new since `m8-ring6` before the repository opened.
+[The record](dev/reviews/2026-12-22-repository.md) has 356 rows, the reader test's included.
+
+| After checking | Rows | What happened |
+| --- | --- | --- |
+| Blocker | 0 | |
+| Should-fix | 62 | All fixed |
+| Nit | 238 | The owner declined nearly all |
+| Doesn't hold, or already decided | 56 | |
+
+- **The two models raised 10 blockers, and none held.** A second look at the code made each a
+  should-fix, a nit, or no finding.
+- **The secrets scan found no leak.** `make secrets-scan` read 546 commits.
+- **Three of the faults that mattered most:**
+  - a retried model call gave back money that its first attempt may have cost;
+  - each refresh of the gateway read every address block ever saved;
+  - page 3 of the prompt loop trusted the retest's files without checking them.
+- **The clean clone found what no reader did.** All six prototypes failed to draw, while `make check`
+  passed.
+- **Documents fall behind the code one sentence at a time.** ARCHITECTURE said the database holds
+  three tables, and it holds four. Sections still spoke of the demo site as a plan.
+
+Lesson: read the code with narrow questions, and also run the documents from a clean clone. Each way
+found faults that the other missed.
+
+## 2026-12-23 — What the owner's read of the whole site found
+
+The owner read every page under `site/` and edited 12 of them directly. Claude Code then checked
+each edit against the code and the data. [The record](dev/reviews/2026-12-21-t1-site-reading.md)
+lists them.
+
+- **The edits cut what no visitor needs.** A picture, a list of terms and a sentence are gone.
+- **Ten of the edits would have misled a visitor.** For example, one said that a retest runs before
+  anyone approves the prompt edit. The owner approved a new wording for each.
+- **A simpler sentence can name the wrong step.** One edit put "(Hand off)" after the words on a draft
+  that hands off. Such a draft never reaches the step "Hand off", which is for hostile wording.
+
+Lesson: check an edit for style against the code too, as a new sentence would be.
+
+## 2026-12-23 — Process retro for this ring
+
+Context: the close sorted this ring's misses by who missed them, as step 5 of `AGENTS.md`'s loop asks.
+
+Implementer misses, which a review, a check or the owner caught:
+
+- **Four prompts were wrong about the code (T2 to T5).** One left out a file that its own suggestion
+  needed. One counted the wrong snapshots, and one took a field's value from a log line. One left two
+  tests out of its change list. Each time Codex or the review noticed. No later entry names a fifth.
+- **A settlement that could never finish (T5).** The store in memory never waits, so its tests passed.
+  A test store that waits once now covers it.
+- **A rule's sentence left behind (T5a).** T5 brought the gateway under the coverage floor. The
+  search for sentences to update missed one in `docs/running.md`, which states the floor in words.
+- **New figures without a source (T15).** `test_repository_figures_have_sources_or_decisions` failed
+  before the commit, until each new figure had its row in `dev/review_tools/figures.tsv`.
+
+Reviewer misses:
+
+- **The local live stack refused every access code that a browser sent (T7).** Every check had called
+  it without a browser. T8's browser checks found it, and still check it.
+- **The wrong arrow (F2).** T4's review and T9's brief both passed it.
+- **A browser check that depended on timing (F3).** It passed on the Mac and failed its first CI run,
+  two tasks later. The commits from T0 to T11 step 1 had reached CI in one push.
+- **Older faults that earlier reviews had passed.** The service's log left out each line's
+  fields, and some failed requests altogether (F1). T13's review found the rest.
+
+False alarms, and findings too small to fix:
+
+- In T13's review, 56 of 356 rows didn't hold or were already decided. The owner declined nearly all
+  238 nits, which held but were minor. The rule on recording nits stays as it is.
+- The wording scan lists the older lines again at every close. This time 229 of its 362 lines were
+  older than the ring. A later ring may add `make review-scan SINCE=<tag>`, to list only newer ones.
+
+Added during the ring:
+
+- `tests/test_no_test_module_imports.py` and `tests/test_numeric_constants.py`, for two classes that
+  came back many times (T13);
+- a test that the storyboard's arrows equal the paths that the prototypes can draw (T13);
+- the gateway in `make check`'s coverage floor (T5) and in the review scan (T13);
+- three tests for gateway lines that refuse something and that no test ran (T16).
+
+Last ring's new rule worked. In T10's statement check, each finding says what a visitor or reader
+would get wrong, so the owner could decide it from its row.
+
+Lesson: this ring's misses hid where a stand-in was kinder than the real thing. The store never
+waited, the caller had no browser, and the browser check had run only on the Mac. When a stand-in
+passes, ask what the real one does that it doesn't.

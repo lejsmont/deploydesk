@@ -315,11 +315,12 @@ def test_ask_reports_unreadable_events_and_a_missing_final_line():
             b"bad\nnull\n", _event("step_started", step="draft", **{"pass": False}),
             _event("run_finished", answer={}), _event("gateway_finished", cost_usd=True),
             _event("gateway_finished", cost_usd=0, cost_measured="yes"),
+            _event("run_failed", reason=1),
             _event("run_failed", reason="stopped").rstrip(b"\n"),
         ))
         assert await ask_command.ask(QUESTION, False, CODE, URL, transport=httpx.MockTransport(lambda _: response), out=out) == 1
         assert out.getvalue() == (
-            "Unreadable line from the gateway.\n" * 6 + "Run failed: stopped.\nThe stream ended before the gateway's last line.\n" + TIMES
+            "Unreadable line from the gateway.\n" * 7 + "Run failed: stopped.\nThe stream ended before the gateway's last line.\n" + TIMES
         )
 
     asyncio.run(run())
