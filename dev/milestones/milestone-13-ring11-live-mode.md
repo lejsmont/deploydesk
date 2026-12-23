@@ -167,7 +167,7 @@ T5, T8, T9, T12 and T14 check the first question. T13 checks the second.
   the events and finds nothing written.
 - **No code and no visitor's question appear in an address, and no code appears in a log line.**
 - **The repository is open,** after a review with no open blocker or should-fix. The site links to
-  it, and each figure on the site links to its report.
+  it.
 - **Your read of the whole site is finished,** before the repository opened.
 - **Nothing on the site claims more than was measured.** No page says the prompt loop improved
   DeployDesk beyond what the kept prompt edit's retest measured, or that a person new to DeployDesk
@@ -1279,9 +1279,14 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       parts, from the tasks that added them (decision 22).
     - The README says how live mode is reached, and that it needs a code.
   - Done when (each asserted):
-    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with every ADR of this ring in place
-    - [ ] each ADR of this ring linked from `docs/adr/README.md` and from ARCHITECTURE
-    - [ ] `make check` green
+    - [x] `make diagrams` and `tests/test_adr_structure.py` pass with every ADR of this ring in place
+      — on 2026-12-23, with ADR-0067 to ADR-0070: 99/99 diagrams, and every test in the file passed
+    - [x] each ADR of this ring linked from `docs/adr/README.md` and from ARCHITECTURE — ADR-0067 to
+      ADR-0070 are in both
+    - [x] `make check` green — on 2026-12-23, run on `7ec1041` plus this task's files only, in clean
+      worktrees. Its parts ran at the same time, and each exited 0: statement coverage at 99.19%,
+      99/99 diagrams, and the browser checks in 516.0 s, with `Live — Runs that the stack's gateway
+      started: 19, the number that live.mjs counts.`
     - [ ] committed
 
 - [ ] **T16 — Close**

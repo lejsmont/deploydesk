@@ -120,10 +120,16 @@ The company, its policies and its customers are all made up. No real customer da
 repository.
 
 **See it work:** [deploydesk.dev](https://deploydesk.dev) is DeployDesk's demo site, and needs no login.
-It shows recorded questions: real runs of DeployDesk, saved earlier and played back one step at a
-time. For each step, it shows what DeployDesk found, how long the step took and what it cost. Other
-pages explain each step, how DeployDesk is tested, and the policies and accounts it reads. You can't
-ask it a question of your own yet.
+Its home page has a switch with two modes:
+
+- **Recorded** is the default. It plays recorded questions: real runs of DeployDesk, saved
+  earlier and played back one step at a time. For each step, it shows what DeployDesk found, how long
+  the step took and what it cost.
+- **Live** lets you ask a question, from a list or in your own words, and watch DeployDesk answer it.
+  Each question costs money, so Live needs an access code. I hand out the codes, and each one has a
+  spending allowance. A question runs only when its expected cost fits what remains.
+
+Other pages explain each step, how DeployDesk is tested, and the policies and accounts it reads.
 
 To see how the parts fit together, start with the
 [system diagram](docs/ARCHITECTURE.md#system-context--c4-level-1). If you don't write code,
@@ -585,8 +591,8 @@ model and the answer-review model. A person decides at three points.
 
 ## Read more
 
-- [The demo site](https://deploydesk.dev): recorded questions, played one step at a time, and pages
-  that explain each step.
+- [The demo site](https://deploydesk.dev): recorded questions, played one step at a time, live
+  questions with an access code, and pages that explain each step.
 - [DeployDesk in brief](docs/discovery-brief.md): the same story as this page, without the
   commands, for readers who don't write code.
 - [How the parts fit together](docs/ARCHITECTURE.md): diagrams of the system at three levels of

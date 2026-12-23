@@ -64,8 +64,8 @@ Read from the outside in. Then go to the kind of work you are changing:
    other programs. An MCP client is an AI tool that uses DeployDesk this way.
 5. [Inside the web service](#inside-the-web-service--c4-level-3): the main parts of the code.
 6. [Answering a question](#answering-a-question): the answer graph, what each step decides, what
-   a request returns and logs, and four worked requests. It also covers how a recorded question
-   reaches the demo site.
+   a request returns and logs, four worked requests and a worked live run. It also covers the demo
+   site: how a recorded question reaches it, and how live mode works.
 7. [Ticket requests and approval](#ticket-requests-and-approval): how a request for a change
    waits for a billing specialist, with a worked request.
 8. [Running evaluations](#running-evaluations): scoring DeployDesk on a question set with code
@@ -1079,7 +1079,9 @@ run it and read the exit code.
 
 The demo site, at [deploydesk.dev](https://deploydesk.dev), shows anyone how DeployDesk works, without
 its code. Its home page plays recorded questions, one step at a time, and other pages explain each
-step. Nobody needs a login ([ADR-0066](adr/0066-the-demo-site-is-open-on-its-own-domain.md)).
+step. Nobody needs a login ([ADR-0066](adr/0066-the-demo-site-is-open-on-its-own-domain.md)). Each
+page links to this repository, and five pictures on the testing page link to the reports behind them
+([ADR-0070](adr/0070-the-repository-is-open-with-its-whole-history.md)).
 
 The site is the folder `site/`, as it stands in the repository. No build step changes it. A recording
 needs no code behind it; only live mode, under `/live/`, reaches DeployDesk. Its files come from three places:
@@ -1161,7 +1163,9 @@ the reservation before its last line.
 The gateway keeps the access codes' hashes, the switch and the blocks in memory. It reads one again
 from Firestore only when a request needs it and its copy is older than `GATEWAY_REFRESH_SECONDS`. It
 counts failed attempts and each code's runs in memory too, so it runs as one instance. Its settings
-are in [the reference](reference.md). A worked live run comes here once live mode has run for real.
+are in [the reference](reference.md).
+[The worked live run](#worked-live-run-an-invoice-question-from-the-home-page) follows one question
+through all of this.
 
 The home page's own part of live mode is [`live.js`](../site/js/live.js). `home.js` fetches
 `live.json` with the page's other data files, and loads `live.js` only on a host that the file
@@ -1558,6 +1562,68 @@ sequenceDiagram
   decline, and a trace with two reviews, two drafts and the answer-review model's reason. The
   decline's text doesn't repeat that reason.
 - **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → review → generate → validate → review → abstain → END`.
+
+### Worked live run: an invoice question from the home page
+
+This example follows one question through live mode, from the visitor's page to DeployDesk and back.
+Its question, times and costs come from a real run on 2026-12-19: run 3 in
+[the record of the first live runs](../dev/reviews/2026-12-19-live-runs.md). `make live-ask` sent
+that run to `/live/run`, as the page does. The page's part comes from its code.
+
+The visitor has opened live mode and typed an access code. The gateway accepted it, and the page
+shows the allowance left: $0.949214.
+
+```mermaid
+---
+title: One live run, from the page and back to the player
+---
+sequenceDiagram
+  accDescr: The home page posts the access code, the question and answer review off to its own origin. The site's Worker adds its secret and the visitor's address, and passes the request to the gateway. The gateway reserves 0.102 dollars in Firestore, then sends the question to the live service. The live service sends a line for each event, which the gateway and the Worker pass on to the page as it arrives. After the live service's last line, the gateway replaces the reservation with the run's cost, and sends its own last line.
+  participant Page as Home page
+  participant Worker as Site's Worker
+  participant Gateway
+  participant Store as Firestore
+  participant Live as Live service
+  participant Model as Answer model
+
+  Page->>Worker: POST /live/run with code, question, answer review off
+  Worker->>Gateway: the body, the Worker's secret, the visitor's address
+  Gateway->>Store: reserve $0.102 from the code and the month
+  Store-->>Gateway: reserved, the code has $0.847214 left
+  Gateway->>Live: POST /query/stream with the API key
+  Live-->>Gateway: a line for each event, as it happens
+  Gateway-->>Worker: each line, unchanged
+  Worker-->>Page: each line, as it arrives
+  Live->>Model: the draft prompt, with the invoice and the chunks
+  Model-->>Live: a draft
+  Live-->>Gateway: run_finished, the answer that cites 1 chunk, the trace
+  Gateway-->>Page: run_finished, through the Worker
+  Gateway->>Store: replace $0.102 with the cost, $0.00895
+  Store-->>Gateway: the code has $0.940264 left
+  Gateway-->>Page: gateway_finished, through the Worker
+```
+
+- **Question:** “What is the payment status for invoice inv_acme_2026_07?” It is one of the 10
+  predefined questions, and answer review is off.
+- **Before the run:** the gateway makes [its nine checks](#live-modes-gateway) in order. The last
+  one sets aside $0.102, the reservation. It covers every model call that the limits on one question
+  allow. A call whose input is longer than the gateway expects can still cost more.
+- **Inside DeployDesk:** a look-up comes first, then the policy search, as in
+  [Worked request 2](#worked-request-2-account-facts-followed-by-policy-search). Here the record is an
+  invoice, and it says `paid`. The answer cites 1 chunk, and doesn't hand off.
+- **On the page:** `stream.js` reads the lines, and `live.js` hands each event to the player. In this
+  run the first event came after 0.4 seconds, and the last line after 2.7. The player takes longer,
+  because it keeps each step on screen for at least 1.5 seconds at normal speed. After the last step,
+  it shows the answer, what each step found, the cost and the allowance left.
+- **Cost:** each `step_finished` line gives its model calls' tokens, and the gateway multiplies them by
+  the prices in its settings. This run cost $0.00895, so the rest of the $0.102 went back to the code
+  and to the month.
+- **If the visitor leaves early:** when the page closes during the run, the gateway stops reading. It
+  can't know the whole cost then, so the full $0.102 stays spent. DeployDesk still finishes the run
+  and logs it.
+- **If many runs start at once:** each needs a reservation first. On the same day, 10 requests
+  arrived together when the month's total had room for 2. Two ran, and the gateway refused the other
+  8 with `monthly_limit_reached`.
 
 ## Ticket requests and approval
 
@@ -2621,6 +2687,8 @@ design.
   - [step events streamed over HTTP, one line of JSON each](adr/0067-deploydesk-streams-step-events-as-lines-of-json.md);
   - [the live service, with its own index and no ticket requests kept](adr/0068-the-live-service-searches-its-own-index-and-keeps-no-ticket-requests.md);
   - [a gateway that checks each access code and reserves the run's cost first](adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md),
-    which replaced part of the first.
+    which replaced part of the first;
+  - [the repository open with its whole history, and the site's links to it](adr/0070-the-repository-is-open-with-its-whole-history.md),
+    which replaced part of the third.
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).

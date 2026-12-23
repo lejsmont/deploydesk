@@ -199,14 +199,14 @@ def test_architecture_doc_pins_diagrams_per_workflow() -> None:
     text = _doc_text()
     for heading, expected in (
         ("System context", 1), ("Running programs", 1), ("Inside the web service", 1),
-        ("Answering a question", 9), ("Ticket requests and approval", 1),
+        ("Answering a question", 10), ("Ticket requests and approval", 1),
         # why: Keep the parity sequence beside the saved rank check and the scoring workflow.
         ("Running evaluations", 4), ("Improving the prompt files", 3),
         ("Preparing data and starting the service", 3),
     ):
         assert len(_mermaid_blocks(_section(text, heading))) == expected, heading
     # why: Catch diagrams added outside the named workflows as well.
-    assert len(_mermaid_blocks(text)) == 23
+    assert len(_mermaid_blocks(text)) == 24
 
 
 def _check_retest_question_groups(text: str) -> None:
@@ -289,7 +289,7 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = [_mermaid_blocks(section)[0] for section in _scenario_sections(text)]
 
-    assert len(scenario_blocks) == 10
+    assert len(scenario_blocks) == 11
     for block in scenario_blocks:
         assert "\nsequenceDiagram\n" in block
         assert "alt " not in block
@@ -395,6 +395,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
         "### Worked request 2: account facts followed by policy search",
         "### Worked request 3: a search finds no evidence",
         "### Worked request 4: answer review rejects the draft twice",
+        "### Worked live run: an invoice question from the home page",
         "### Worked request 5: a ticket request and its approval",
         "### Worked evaluation: score the already loaded index",
         "### Worked pass: the proof run",
@@ -407,6 +408,8 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
         ("Question", "First look-up", "Second look-up", "Result"),
         ("Question", "Evidence", "Result", "Why the test matters"),
         ("Question", "Evidence", "Result"),
+        ("Question", "Before the run", "Inside DeployDesk", "On the page", "Cost",
+         "If the visitor leaves early", "If many runs start at once"),
         ("Question", "First response", "Later request", "What actually changes"),
         ("Starting point", "Chosen path", "One case shown", "What it saves"),
         ("Starting point", "The failure", "The retest", "Outcome"),

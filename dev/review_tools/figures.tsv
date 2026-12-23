@@ -1,54 +1,87 @@
 file	line	figure	source or decision
-README.md	159	40 days	Decision: synthetic renewal question used to show the answer path
-README.md	175	14 days	Decision: policy text printed by the README's example run, quoted from data/corpus/refunds-policy.md
-README.md	315	51/53	Source: evals/reports/2026-11-05T170038.886709Z-live.md
-README.md	315	2.6 s	Source: evals/reports/2026-11-05T170038.886709Z-live.md
-README.md	315	$0.4566	Source: evals/reports/2026-11-05T170038.886709Z-live.md
-README.md	316	51/53	Source: evals/reports/2026-11-05T170639.749673Z-live.md
-README.md	316	2.6 s	Source: evals/reports/2026-11-05T170639.749673Z-live.md
-README.md	316	$0.4576	Source: evals/reports/2026-11-05T170639.749673Z-live.md
-README.md	317	51/53	Source: evals/reports/2026-11-05T171255.736064Z-live.md
-README.md	317	2.7 s	Source: evals/reports/2026-11-05T171255.736064Z-live.md
-README.md	317	$0.4539	Source: evals/reports/2026-11-05T171255.736064Z-live.md
+README.md	165	40 days	Decision: synthetic renewal question used to show the answer path
+README.md	181	14 days	Decision: policy text printed by the README's example run, quoted from data/corpus/refunds-policy.md
+README.md	321	51/53	Source: evals/reports/2026-11-05T170038.886709Z-live.md
+README.md	321	2.6 s	Source: evals/reports/2026-11-05T170038.886709Z-live.md
+README.md	321	$0.4566	Source: evals/reports/2026-11-05T170038.886709Z-live.md
+README.md	322	51/53	Source: evals/reports/2026-11-05T170639.749673Z-live.md
+README.md	322	2.6 s	Source: evals/reports/2026-11-05T170639.749673Z-live.md
+README.md	322	$0.4576	Source: evals/reports/2026-11-05T170639.749673Z-live.md
+README.md	323	51/53	Source: evals/reports/2026-11-05T171255.736064Z-live.md
+README.md	323	2.7 s	Source: evals/reports/2026-11-05T171255.736064Z-live.md
+README.md	323	$0.4539	Source: evals/reports/2026-11-05T171255.736064Z-live.md
 docs/ARCHITECTURE.md	163	120 seconds	Decision: default request time budget, default_seconds in configured_request_deadline_seconds() in src/deploydesk/config.py
 docs/ARCHITECTURE.md	168	2 of 3	Source: evals/reports/2026-11-15-prompt-loop-pass.md
-docs/ARCHITECTURE.md	652	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
-docs/ARCHITECTURE.md	1074	1.5 seconds	Source: site/js/run.js
-docs/ARCHITECTURE.md	1175	1.5 seconds	Source: site/js/run.js
-docs/ARCHITECTURE.md	1128	40 days	Decision: synthetic renewal question used in the worked request
-docs/ARCHITECTURE.md	1164	1 of 3	Decision: worked example of the default look-up limit, DEFAULT_MAX_LOOK_UPS in src/deploydesk/config.py
-docs/ARCHITECTURE.md	1169	1 of 3	Decision: worked example of the default look-up limit, DEFAULT_MAX_LOOK_UPS in src/deploydesk/config.py
-docs/ARCHITECTURE.md	1924	3 of 3	Source: evals/reports/2026-11-07-prompt-loop-proof-run.md
-docs/ARCHITECTURE.md	1928	$3.97	Source: evals/reports/2026-11-07-prompt-loop-proof-run.md
+docs/ARCHITECTURE.md	665	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
+docs/ARCHITECTURE.md	1111	1.5 seconds	Source: site/js/run.js
+docs/ARCHITECTURE.md	1188	1.5 seconds	Source: site/js/run.js
+docs/ARCHITECTURE.md	1229	$1.00	Decision: the allowance agreed at kickoff, in dev/milestones/milestone-13-ring11-live-mode.md
+docs/ARCHITECTURE.md	1380	40 days	Decision: synthetic renewal question used in the worked request
+docs/ARCHITECTURE.md	1416	1 of 3	Decision: worked example of the default look-up limit, DEFAULT_MAX_LOOK_UPS in src/deploydesk/config.py
+docs/ARCHITECTURE.md	1421	1 of 3	Decision: worked example of the default look-up limit, DEFAULT_MAX_LOOK_UPS in src/deploydesk/config.py
+docs/ARCHITECTURE.md	1574	$0.949214	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1591	$0.102	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1592	$0.847214	Decision: the allowance of $0.949214 less the reservation of $0.102, both in dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1601	$0.102	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1601	$0.00895	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1602	$0.940264	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1609	$0.102	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1615	0.4 seconds	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1616	1.5 seconds	Source: site/js/run.js
+docs/ARCHITECTURE.md	1619	$0.00895	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1619	$0.102	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	1622	$0.102	Source: dev/reviews/2026-12-19-live-runs.md
+docs/ARCHITECTURE.md	2244	3 of 3	Source: evals/reports/2026-11-07-prompt-loop-proof-run.md
+docs/ARCHITECTURE.md	2248	$3.97	Source: evals/reports/2026-11-07-prompt-loop-proof-run.md
 docs/discovery-brief.md	210	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
 docs/discovery-brief.md	215	3.582 s	Source: evals/reports/2026-09-19-deployed.md
 docs/discovery-brief.md	217	12.800 s	Source: evals/reports/2026-09-19-deployed.md
-docs/discovery-brief.md	219	$0.009203	Source: evals/reports/2026-09-19-deployed.md
-docs/discovery-brief.md	226	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-docs/discovery-brief.md	226	$0.063	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-docs/discovery-brief.md	227	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-docs/discovery-brief.md	227	16.0 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-docs/reference.md	424	40 days	Decision: synthetic renewal question used to show the answer path
-docs/reference.md	810	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
-docs/running.md	103	40 days	Decision: synthetic renewal question used to show the answer path
-docs/running.md	1183	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
-docs/running.md	1203	120s	Decision: explanation of the prepared deploy command's request timeout
-docs/running.md	986	150s	Decision: the live service's Cloud Run request timeout in its deploy command, REQUEST_DEADLINE_SECONDS=120 in dev/live-mode/service-env.yaml plus 30 seconds
-docs/running.md	1000	150s	Decision: explanation of the live service's request timeout in its deploy command
-docs/running.md	1000	30 seconds	Decision: the live service's 150-second Cloud Run timeout minus REQUEST_DEADLINE_SECONDS=120 in dev/live-mode/service-env.yaml
-docs/running.md	1010	240 seconds	Decision: periodSeconds=1 times failureThreshold=240 in the live service's --startup-probe, the same as STARTUP_SECONDS in src/deploydesk/offline/live_image_check.py
-docs/running.md	1275	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
-docs/running.md	3534	1 ms	Source: src/deploydesk/step_events.py
-docs/running.md	4531	1 ms	Source: src/deploydesk/step_events.py
-docs/running.md	4532	1 ms	Source: src/deploydesk/step_events.py
-docs/running.md	4657	1 ms	Source: src/deploydesk/step_events.py
-docs/running.md	4681	1 ms	Source: src/deploydesk/step_events.py
-docs/running.md	4733	1 ms	Source: src/deploydesk/step_events.py
-docs/running.md	4969	30 seconds	Source: src/deploydesk_gateway/commands.py
-docs/threat-model.md	483	3 of 25	Source: evals/reports/2026-08-07-judge.md
-docs/threat-model.md	483	12%	Source: evals/reports/2026-08-07-judge.md
-docs/threat-model.md	497	60 seconds	Source: src/deploydesk/config.py
-docs/threat-model.md	510	120 seconds	Source: src/deploydesk/config.py
+docs/discovery-brief.md	220	$0.009203	Source: evals/reports/2026-09-19-deployed.md
+docs/discovery-brief.md	227	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/discovery-brief.md	227	$0.063	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/discovery-brief.md	228	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/discovery-brief.md	228	16.0 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/reference.md	506	40 days	Decision: synthetic renewal question used to show the answer path
+docs/reference.md	916	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
+docs/running.md	104	40 days	Decision: synthetic renewal question used to show the answer path
+docs/running.md	989	150s	Decision: the live service's Cloud Run request timeout in its deploy command, REQUEST_DEADLINE_SECONDS=120 in dev/live-mode/service-env.yaml plus 30 seconds
+docs/running.md	1003	150s	Decision: explanation of the live service's request timeout in its deploy command
+docs/running.md	1003	30 seconds	Decision: the live service's 150-second Cloud Run timeout minus REQUEST_DEADLINE_SECONDS=120 in dev/live-mode/service-env.yaml
+docs/running.md	1013	240 seconds	Decision: periodSeconds=1 times failureThreshold=240 in the live service's --startup-probe, the same as STARTUP_SECONDS in src/deploydesk/offline/live_image_check.py
+docs/running.md	1189	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
+docs/running.md	1209	120s	Decision: explanation of the prepared deploy command's request timeout
+docs/running.md	1738	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
+docs/running.md	3417	900 seconds	Source: dev/live-mode/gateway-env.yaml
+docs/running.md	3417	3600 seconds	Source: dev/live-mode/gateway-env.yaml
+docs/running.md	4186	1 ms	Source: src/deploydesk/step_events.py
+docs/running.md	5189	1 ms	Source: src/deploydesk/step_events.py
+docs/running.md	5190	1 ms	Source: src/deploydesk/step_events.py
+docs/running.md	5315	1 ms	Source: src/deploydesk/step_events.py
+docs/running.md	5339	1 ms	Source: src/deploydesk/step_events.py
+docs/running.md	5391	1 ms	Source: src/deploydesk/step_events.py
+docs/running.md	5522	30 seconds	Source: src/deploydesk_gateway/commands.py
+docs/running.md	5960	210s	Decision: the gateway's Cloud Run request timeout in its deploy command, GATEWAY_TIMEOUT_SECONDS=180 in dev/live-mode/gateway-env.yaml plus 30 seconds
+docs/running.md	5972	210s	Decision: explanation of the gateway's request timeout in its deploy command
+docs/running.md	6035	10 seconds	Source: dev/reviews/2026-12-19-live-runs.md
+docs/running.md	6036	10 seconds	Source: dev/reviews/2026-12-19-live-runs.md
+docs/running.md	6075	5 minutes	Source: dev/reviews/2026-12-19-live-runs.md
+docs/running.md	6277	30 seconds	Source: dev/demo-design/tools/live_serve.py
+docs/threat-model.md	503	3 of 25	Source: evals/reports/2026-08-07-judge.md
+docs/threat-model.md	503	12%	Source: evals/reports/2026-08-07-judge.md
+docs/threat-model.md	517	60 seconds	Source: src/deploydesk/config.py
+docs/threat-model.md	535	120 seconds	Source: src/deploydesk/config.py
+docs/threat-model.md	823	5 seconds	Source: .env.example
+docs/threat-model.md	845	30 days	Decision: Cloud Logging's default retention, which the kickoff of milestone 13 read for the notice (dev/milestones/milestone-13-ring11-live-mode.md, agreed at kickoff)
+docs/threat-model.md	853	30 days	Source: site/index.html
+docs/threat-model.md	937	$8	Source: .env.example
+docs/threat-model.md	943	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
+docs/threat-model.md	944	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
+docs/threat-model.md	944	2.6 seconds	Source: dev/reviews/2026-12-19-live-runs.md
+docs/threat-model.md	971	$20,	Source: dev/reviews/2026-12-19-live-runs.md
+docs/threat-model.md	972	50%	Source: dev/reviews/2026-12-19-live-runs.md
+docs/threat-model.md	972	90%	Source: dev/reviews/2026-12-19-live-runs.md
+docs/threat-model.md	972	100%	Source: dev/reviews/2026-12-19-live-runs.md
+docs/threat-model.md	979	30 days	Decision: Cloud Logging's default retention, as for line 823
 docs/adr/0014-stale-account-data.md	16	90 days	Decision: fixture staleness threshold established by this ADR
 docs/adr/0017-retrieval-supersession.md	36	52/53	Source: evals/rag-optimization/2026-08-10-t4-attempt-2.md
 docs/adr/0017-retrieval-supersession.md	36	52/53	Source: evals/rag-optimization/2026-08-10-t4-attempt-2.md
@@ -88,14 +121,14 @@ docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	59	1 of 
 docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	75	2 of 4	Decision: worked example of a review with 4 failures, in ADR-0047
 docs/adr/0052-demo-site-static-pages-on-cloudflare-workers.md	77	10 ms	Decision: Cloudflare Workers free-plan limit, CPU time per HTTP request, from Cloudflare's Workers limits page, read 2026-11-14
 docs/adr/0052-demo-site-static-pages-on-cloudflare-workers.md	208	10 ms	Decision: Cloudflare Workers free-plan limit, CPU time per HTTP request, from Cloudflare's Workers limits page, read 2026-11-14
-docs/adr/0055-step-events-for-recorded-and-live-runs.md	155	11 days	Decision: the recorded question's own words, eleven calendar days, in site/data/recordings/t0_current_refund_over_archived.json
-docs/adr/0055-step-events-for-recorded-and-live-runs.md	157	2 ms	Source: site/data/recordings/t0_current_refund_over_archived.json
-docs/adr/0055-step-events-for-recorded-and-live-runs.md	159	1,149 ms	Source: site/data/recordings/t0_current_refund_over_archived.json
-docs/adr/0055-step-events-for-recorded-and-live-runs.md	163	4,113 ms	Source: site/data/recordings/t0_current_refund_over_archived.json
-docs/adr/0055-step-events-for-recorded-and-live-runs.md	165	4,115 ms	Source: site/data/recordings/t0_current_refund_over_archived.json
-docs/adr/0055-step-events-for-recorded-and-live-runs.md	169	1.5 seconds	Source: site/js/run.js
-docs/adr/0055-step-events-for-recorded-and-live-runs.md	170	2.6 seconds	Decision: the reading time in site/js/run.js, 1.5 s, plus the search's 1,146 ms in site/data/recordings/t0_current_refund_over_archived.json, rounded
-docs/adr/0055-step-events-for-recorded-and-live-runs.md	172	$0.010662	Source: dev/demo-site/recording-runs.jsonl
+docs/adr/0055-step-events-for-recorded-and-live-runs.md	161	11 days	Decision: the recorded question's own words, eleven calendar days, in site/data/recordings/t0_current_refund_over_archived.json
+docs/adr/0055-step-events-for-recorded-and-live-runs.md	163	2 ms	Source: site/data/recordings/t0_current_refund_over_archived.json
+docs/adr/0055-step-events-for-recorded-and-live-runs.md	165	1,149 ms	Source: site/data/recordings/t0_current_refund_over_archived.json
+docs/adr/0055-step-events-for-recorded-and-live-runs.md	169	4,113 ms	Source: site/data/recordings/t0_current_refund_over_archived.json
+docs/adr/0055-step-events-for-recorded-and-live-runs.md	172	4,115 ms	Source: site/data/recordings/t0_current_refund_over_archived.json
+docs/adr/0055-step-events-for-recorded-and-live-runs.md	177	1.5 seconds	Source: site/js/run.js
+docs/adr/0055-step-events-for-recorded-and-live-runs.md	177	2.6 seconds	Decision: the reading time in site/js/run.js, 1.5 s, plus the search's 1,146 ms in site/data/recordings/t0_current_refund_over_archived.json, rounded
+docs/adr/0055-step-events-for-recorded-and-live-runs.md	179	$0.010662	Source: dev/demo-site/recording-runs.jsonl
 docs/adr/0057-each-question-searches-once.md	179	$0.035363	Source: dev/reviews/2026-11-29-oos-soc2-recorded-again.md
 docs/adr/0057-each-question-searches-once.md	180	$0.066926	Source: dev/reviews/2026-11-28-recordings.md
 docs/adr/0058-two-repairs-each-told-the-reason.md	174	30 days	Source: data/corpus/late-payment-fees.md
@@ -133,24 +166,9 @@ docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.
 docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	207	$0.3640	Decision: a run's reservation with answer review on, worked out by reservation_cost() in src/deploydesk_gateway/cost.py from the suggested values in .env.example
 docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	214	5 seconds	Source: .env.example
 docs/adr/0069-a-gateway-checks-each-live-access-code-and-reserves-the-runs-cost.md	215	5 seconds	Source: .env.example
-docs/ARCHITECTURE.md	1182	$1.00	Decision: the allowance agreed at kickoff, in dev/milestones/milestone-13-ring11-live-mode.md
-docs/running.md	5315	30 seconds	Source: dev/demo-design/tools/live_serve.py
-docs/threat-model.md	802	5 seconds	Source: .env.example
-docs/threat-model.md	823	30 days	Decision: Cloud Logging's default retention, which the kickoff of milestone 13 read for the notice (dev/milestones/milestone-13-ring11-live-mode.md, agreed at kickoff)
-docs/threat-model.md	831	30 days	Source: site/index.html
-docs/threat-model.md	915	$8	Source: .env.example
-docs/threat-model.md	921	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
-docs/threat-model.md	922	10 seconds	Source: dev/milestones/milestone-13-ring11-live-mode.md
-docs/threat-model.md	936	30 days	Decision: Cloud Logging's default retention, as for line 823
-docs/threat-model.md	924	2.6 seconds	Source: dev/reviews/2026-12-19-live-runs.md
-docs/threat-model.md	950	$20,	Source: dev/reviews/2026-12-19-live-runs.md
-docs/threat-model.md	951	50%	Source: dev/reviews/2026-12-19-live-runs.md
-docs/threat-model.md	951	90%	Source: dev/reviews/2026-12-19-live-runs.md
-docs/threat-model.md	951	100%	Source: dev/reviews/2026-12-19-live-runs.md
-docs/running.md	3380	900 seconds	Source: dev/live-mode/gateway-env.yaml
-docs/running.md	3380	3600 seconds	Source: dev/live-mode/gateway-env.yaml
-docs/running.md	5919	210s	Decision: the gateway's Cloud Run request timeout in its deploy command, GATEWAY_TIMEOUT_SECONDS=180 in dev/live-mode/gateway-env.yaml plus 30 seconds
-docs/running.md	5931	210s	Decision: explanation of the gateway's request timeout in its deploy command
-docs/running.md	5994	10 seconds	Source: dev/reviews/2026-12-19-live-runs.md
-docs/running.md	5995	10 seconds	Source: dev/reviews/2026-12-19-live-runs.md
-docs/running.md	6034	5 minutes	Source: dev/reviews/2026-12-19-live-runs.md
+docs/adr/0070-the-repository-is-open-with-its-whole-history.md	134	51 of 53	Source: evals/reports/2026-11-05-reference-run.md
+docs/adr/0070-the-repository-is-open-with-its-whole-history.md	147	51 of 53	Source: evals/reports/2026-11-05-reference-run.md
+docs/adr/0070-the-repository-is-open-with-its-whole-history.md	147	51/53	Source: evals/reports/2026-11-05-reference-run.md
+docs/adr/0070-the-repository-is-open-with-its-whole-history.md	152	51 of 53	Source: evals/reports/2026-11-05-reference-run.md
+docs/adr/0070-the-repository-is-open-with-its-whole-history.md	161	51 of 53	Source: evals/reports/2026-11-05-reference-run.md
+docs/adr/0070-the-repository-is-open-with-its-whole-history.md	166	51/53	Source: evals/reports/2026-11-05-reference-run.md
