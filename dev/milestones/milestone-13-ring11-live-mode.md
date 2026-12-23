@@ -1226,7 +1226,7 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
       worktree of `e264d3d` with every change of this commit: exit 0; statement coverage 99.19%
     - [x] committed — `f1fcfc5`, with CI run 51068123468 green
 
-- [ ] **T14 — Live mode and the repository open**
+- [x] **T14 — Live mode and the repository open**
   - Tool: you upload, switch and open the repository · Codex adds the links and their checks;
     Claude Code reviews.
   - Why: decision 20.
@@ -1247,17 +1247,22 @@ before the kickoff. Where one differs from "Agreed at kickoff" above, the agreed
     - [x] the repository opens on GitHub without a login — on 2026-12-22, after
       `gh repo edit --visibility public`: `gh repo view --json visibility` gave `PUBLIC`, and a
       `curl` of the repository's page with no login gave 200
-    - [ ] the hosting check, with the live checks, exits 0 on the open site
-    - [ ] you opened the site in a browser where you aren't logged in to anything, entered a code,
+    - [x] the hosting check, with the live checks, exits 0 on the open site — on 2026-12-22,
+      after the upload of `98b5b65` printed `Deploy: passed.`, `make demo-hosting-check OPEN=1`
+      printed `Live mode: on.` and `Checks failed: 0.`, so it exited 0
+    - [x] you opened the site in a browser where you aren't logged in to anything, entered a code,
       and watched a predefined question and a question of your own go through the loop, with answer
-      review off and on
-    - [ ] you switched live mode off, saw the site say so and offer the recorded questions, and
-      switched it on again
+      review off and on — reported on 2026-12-23. The code was made for this check with
+      `make live-code-create`, and revoked afterwards with `make live-code-revoke`
+    - [x] you switched live mode off, saw the site say so and offer the recorded questions, and
+      switched it on again — reported on 2026-12-23, with `make live-switch STATE=off CONFIRM=1`
+      and then `make live-switch STATE=on CONFIRM=1`
     - [x] the test of the figures' links passes — on 2026-12-22, `make check` exited 0 in a clean
       worktree of `6133b34` with step 5's files. The 7 tests in
       `tests/test_demo_repository_links.py` passed, the planted missing report, short hash and
       unknown commit among them
-    - [ ] committed
+    - [x] committed — `6133b34` (the switch on deploydesk.dev; CI run 51087944944 green) and
+      `98b5b65` (the links and their test; CI run 51154170867 green)
 
 ### Records
 
