@@ -1,5 +1,22 @@
 # DeployDesk
 
+DeployDesk is an AI agent that answers billing questions for a made-up company.
+
+**See it work:** on the demo site, [deploydesk.dev](https://deploydesk.dev), you can play a recorded
+question with no login, and see every step DeployDesk took.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/loop-dark.png">
+  <img width="400" src="docs/images/loop-light.png" alt="DeployDesk's loop, as boxes joined by arrows. DeployDesk reads the question. It can hand the question off at once, which means that a billing specialist must answer. When it recognizes a request for a change, it also writes a ticket request, for the specialist to approve or reject. Otherwise it plans the next step. It can look up the account, and it searches the policies before it writes a draft. After each look-up and search, it returns to planning. Planning can also end in a decline: DeployDesk says that it can't answer, and why. Code checks the draft. If answer review is switched on, a second language model reads the checked draft. The check and answer review can each end in a decline too. Otherwise the draft goes out, as an answer or a handoff.">
+</picture>
+</p>
+
+This is the loop, as on the demo site.
+
+[Results](#how-well-it-works) · [Architecture](docs/ARCHITECTURE.md) ·
+[Try it in three commands](#try-it-in-three-commands)
+
 A company that sells software by subscription gets the same billing questions every day.
 *Can I get a refund?* *What happens to my bill if I remove five users?* *Why was I charged
 twice?* The company's support agents answer these questions. For each one, a support agent finds
@@ -119,8 +136,7 @@ DeployDesk never changes anything without a person:
 The company, its policies and its customers are all made up. No real customer data is in this
 repository.
 
-**See it work:** [deploydesk.dev](https://deploydesk.dev) is DeployDesk's demo site, and needs no login.
-Its home page has a switch with two modes:
+The demo site's home page has a switch with two modes:
 
 - **Recorded** is the default. It plays recorded questions: real runs of DeployDesk, saved
   earlier and played back one step at a time. For each step, it shows what DeployDesk found, how long

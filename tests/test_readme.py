@@ -1,5 +1,5 @@
 """Check the README and the running guide: the facts and commands they must keep, where results
-may appear, and that their links and command comments hold."""
+may appear, that their links and command comments hold, and that the README's pictures exist."""
 
 from __future__ import annotations
 
@@ -7,10 +7,12 @@ import json
 import os
 import re
 import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import pytest
+from dev.review_tools.markdown import INLINE_CODE
 
 from deploydesk.answer import (
     CODE_HANDOFF_REPLY,
@@ -45,6 +47,9 @@ _MEASURED_DURATION_PATTERN = re.compile(r"\b\d+\.\d+\s*(?:ms|s)\b")
 _COUNTED_RATE_PATTERN = re.compile(r"\b\d+\s+of\s+\d+\b")
 _FIXED_CASE_COUNT_PATTERN = re.compile(r"\b\d+\s+(?:test\s+)?cases\b")
 _MARKDOWN_LINK_PATTERN = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+# why: In `srcset`, a comma ends an address only before a space or after a size such as `2x`.
+# Any other comma is part of the file's name.
+_SRCSET_ADDRESS_PATTERN = re.compile(r"([^\s,](?:\S*[^\s,])?)(?:,|\s[^,]*|$)")
 
 
 def _eval_case_ids() -> tuple[str, ...]:
@@ -230,6 +235,54 @@ def _assert_heading_links_resolve(
 
     findings = _broken_heading_links(sources, destinations)
     assert not findings, "Broken heading links:\n" + "\n".join(findings)
+
+
+class _PictureAddresses(HTMLParser):
+    """Collect the line and address of each picture that a document names in HTML.
+
+    An address comes from `src` on an `<img>`, or from `srcset` on an `<img>` or a `<source>`.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: list[tuple[int, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Keep the addresses on one tag, in the order the tag names them."""
+
+        if tag not in {"img", "source"}:
+            return
+        fields = dict(attrs)
+        addresses = [fields["src"] or ""] if tag == "img" and "src" in fields else []
+        if "srcset" in fields:
+            addresses += _SRCSET_ADDRESS_PATTERN.findall(fields["srcset"] or "") or [""]
+        self.found += [(self.getpos()[0], address) for address in addresses]
+
+
+def _picture_files(text: str) -> list[tuple[int, str]]:
+    """Return the line and path of each picture in the text's HTML.
+
+    Leaves out pictures on other sites, and tags shown as code between backticks.
+    """
+
+    reader = _PictureAddresses()
+    # why: Blank out the code but keep its line breaks, so that each picture keeps its line number.
+    reader.feed(INLINE_CODE.sub(lambda code: re.sub(r"[^\n]", " ", code.group()), text))
+    reader.close()
+    parsed = [(line, urlsplit(address)) for line, address in reader.found]
+    return [(line, unquote(address.path)) for line, address in parsed if not address.scheme and not address.netloc]
+
+
+def _missing_picture_files(text: str, folder: Path) -> list[str]:
+    """Return the line and path of each picture file that the text names and the folder lacks.
+
+    `folder` is the repository's root, where a path that starts with `/` starts too.
+    """
+
+    return [
+        f"line {line}: {path}" for line, path in _picture_files(text)
+        if not (folder / path.lstrip("/")).is_file()
+    ]
 
 
 def _uncommented_bash_commands(text: str) -> list[str]:
@@ -906,6 +959,45 @@ def test_heading_link_check_loads_target_outside_source_inventory(tmp_path: Path
     assert _broken_heading_links({README: f"[missing]({relative}#missing)"}, {}) == [
         f"README.md: {relative}#missing"
     ]
+
+
+def test_every_picture_file_the_readme_names_exists() -> None:
+    """Check the README's `<picture>`, which the link tests skip because they read only Markdown links."""
+
+    text = README.read_text(encoding="utf-8")
+    assert _picture_files(text), "The README names no picture file."
+    missing = _missing_picture_files(text, README.parent)
+    assert not missing, "The README names picture files that don't exist:\n" + "\n".join(missing)
+
+
+def test_picture_check_names_each_missing_file(tmp_path: Path) -> None:
+    """Report a missing light or dark file, and pass a file that exists or a picture on another site."""
+
+    for name in ("loop light.png", "one.png", "two.png"):
+        (tmp_path / name).write_bytes(b"")
+    text = (
+        "# A title\n<picture>\n"
+        '  <source media="(prefers-color-scheme: dark)" srcset="gone-dark.png 2x, https://example.com/a,b.png">\n'
+        '  <img alt="The loop." src="loop%20light.png">\n</picture>\n'
+        '<img alt="Another." src="gone-light.png">\n<img alt="No address." src="">\n'
+        '<img alt="From the repository\'s root." src="/loop%20light.png">\n'
+        '<img alt="One name with a comma." srcset="one.png,two.png 2x">\n'
+        '<img alt="Two names." srcset="one.png 2x,gone.png">\n<img alt="No address." srcset="">\n'
+    )
+    assert _missing_picture_files(text, tmp_path) == [
+        "line 3: gone-dark.png", "line 6: gone-light.png", "line 7: ",
+        "line 9: one.png,two.png", "line 10: gone.png", "line 11: ",
+    ]
+
+
+def test_picture_check_skips_code_examples() -> None:
+    """A picture tag shown as code is no picture, and the lines after it keep their numbers."""
+
+    text = (
+        'Write `<img src="inline.png">`.\n```html\n<img src="fenced.png">\n```\n'
+        '<img alt="The loop." src="loop.png">\n'
+    )
+    assert _picture_files(text) == [(5, "loop.png")]
 
 
 def test_bash_blocks_label_each_command() -> None:

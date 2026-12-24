@@ -19,20 +19,24 @@ result.
   them.
 
 ## README.md, in this order
-1. **The problem** — who has it and what it costs them, in plain words, before any command.
-2. **What the system does** — its steps in a diagram, then one bullet per step — and what it
+1. **The first screen** — one line on what DeployDesk is. Link the demo site and say that recorded
+   questions need no login. Show one picture of the loop, with a light and a dark version. Then link
+   the results, the architecture and the three commands. Keep measured numbers in Results, each
+   beside its report.
+2. **The problem** — who has it and what it costs them, in plain words, before any command.
+3. **What the system does** — its steps in a diagram, then one bullet per step — and what it
    never does without a person. Link the system diagram in `docs/ARCHITECTURE.md`.
-3. **One run path** — the fewest commands from a clean checkout to a visible answer, followed by
+4. **One run path** — the fewest commands from a clean checkout to a visible answer, followed by
    the output they print and what each part of it means.
-4. **Results** — first why and how it is measured, with a diagram; then the numbers. Every
+5. **Results** — first why and how it is measured, with a diagram; then the numbers. Every
    figure names the vendor and model that produced it and links the committed report it came
    from. The report carries the date, so the text says "earlier" or "later" instead. A figure
    tied to its report stays true when the question set later changes, because it describes
    that run. The author's own reading of answers sits beside the scores, never folded into
    them. Say what each number does *not* prove.
-5. **What to improve next** — changes to how the system works, written as improvements, not as
+6. **What to improve next** — changes to how the system works, written as improvements, not as
    shortcomings. A setting someone could change today is not an improvement.
-6. **Links** — to `docs/running.md` and the other documents.
+7. **Links** — to `docs/running.md` and the other documents.
 
 No case ids, no dates, no module names beyond the commands themselves, and no internal
 milestone or task numbers. Every diagram uses the names and routing that `docs/ARCHITECTURE.md`
