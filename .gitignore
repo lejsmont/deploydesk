@@ -32,3 +32,6 @@ dev/demo-design/research/screenshots/
 
 # why: Waiting prompt-history writers must keep using the same lock file.
 prompt_loop/data/*.jsonl.lock
+
+# why: Claude Code keeps one computer's own settings here, and this repository is public.
+.claude/settings.local.json

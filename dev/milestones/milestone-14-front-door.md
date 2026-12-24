@@ -57,7 +57,7 @@ on the site, and the repository's first release. It changes nothing that answers
 
 ## Tasks
 
-- [ ] **T0 — List what this milestone touches**
+- [x] **T0 — List what this milestone touches**
   - Tool: Claude Code reads and writes; Codex reviews the wording.
   - Why: read what exists before agreeing on a change.
   - Locked. A short list, each fact with its file:
@@ -67,8 +67,8 @@ on the site, and the repository's first release. It changes nothing that answers
       `site/_headers` gives it the right type and caching;
     - each fact under "Why, from evidence" above, confirmed or corrected.
   - Done when (each asserted):
-    - [ ] the list is in this file, under "What T0 found"
-    - [ ] committed
+    - [x] the list is in this file, under "What T0 found"
+    - [x] committed — `0d940f4`
 
 - [ ] **T1 — The README's first screen**
   - Tool: Claude Code writes; Codex reviews the wording and checks each statement; you accept it by
