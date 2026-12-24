@@ -194,8 +194,8 @@ def _deep_dive_code_problems(file: str, text: str) -> list[str]:
 class _PageText(HTMLParser):
     """Collect the words a visitor can meet on a web page, each on its line of the source.
 
-    That is the text between tags, and the attributes in `TEXT_ATTRIBUTES`. The contents of
-    `script` and `style` elements are left out: a visitor never reads them.
+    This includes the text between tags, the page description and the attributes in
+    `TEXT_ATTRIBUTES`. A visitor never reads the contents of `script` or `style` elements.
     """
 
     def __init__(self, line_count: int) -> None:
@@ -213,8 +213,11 @@ class _PageText(HTMLParser):
         line = self.getpos()[0]
         # why: an attribute may run over several lines. Its words go on the tag's first line,
         # so every later line keeps its number.
+        text_attributes = TEXT_ATTRIBUTES
+        if tag == "meta" and (dict(attrs).get("name") or "").lower() == "description":
+            text_attributes += ("content",)
         self.lines[line - 1] += [" ".join(value.split()) for name, value in attrs
-                                 if name in TEXT_ATTRIBUTES and value]
+                                 if name in text_attributes and value]
 
     def handle_endtag(self, tag: str) -> None:
         """Note when a script or style element closes."""

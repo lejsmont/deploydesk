@@ -30,7 +30,7 @@ from deploydesk.config import load_local_env
 CONTENT_TYPES = {
     ".html": "text/html", ".css": "text/css", ".js": "text/javascript",
     ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml",
-    ".woff2": "font/woff2", "": "text/plain",
+    ".png": "image/png", ".woff2": "font/woff2", "": "text/plain",
 }
 # why: Re-measure how often lost connections recover and how long a full check takes before changing this.
 MAX_TRIES = 3

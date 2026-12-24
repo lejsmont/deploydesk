@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>DeployDesk's preview image, 1200 × 630</title>
+<!--
+  The drawing of the site's preview image, site/preview.png: the picture that another site shows
+  beside a link to deploydesk.dev. render.mjs, beside this file, saves this page as that PNG.
+
+  The picture is DeployDesk's name, a simplified loop and one sentence. The loop leaves out four
+  of the site's steps: "Review, if switched on", "Decline", "Hand off" and "Hand off, with a
+  ticket request". Its last sign shortens "Answer, or a handoff that the draft wrote".
+
+  When a step of the loop changes its name, its step colour or its arrows, change the lists in
+  the script below and make the image again. The sentence is the README's first line, without
+  "DeployDesk is".
+
+  why: the colours and the font come from the site's own token file, in light mode, so the
+  image can't drift from the site.
+-->
+<link rel="stylesheet" href="../../../site/css/tokens.css">
+<style>
+  html, body { margin: 0; background: var(--bg); }
+  svg { display: block; font-family: var(--font-body); }
+  .name { font-weight: 700; fill: var(--text); }
+  .line-text { font-weight: 400; fill: var(--text); }
+  .sign-name { font-weight: 700; fill: var(--text); text-anchor: middle; }
+  .outline, .rule, .edge-head { fill: var(--line); }
+  .face { fill: var(--node-fill); }
+  .edge { fill: none; stroke: var(--line); stroke-linejoin: round; }
+  [data-kind="plan"] .band { fill: var(--plan); }
+  [data-kind="work"] .band { fill: var(--work); }
+  [data-kind="check"] .band { fill: var(--check); }
+  [data-kind="end"] .band { fill: var(--end); }
+</style>
+</head>
+<body>
+<svg id="picture" xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"></svg>
+<script>
+// Every size below is in pixels of the 1200 × 630 image. The image is also shown 400 pixels
+// wide, where each size is a third: a 34 px name is then about 11 px.
+const W = 1200, H = 630, MARGIN = 46;
+const NAME_SIZE = 112, SIGN_SIZE = 34;
+const LEADING = 1.25;
+const STROKE = 5, CUT = 15, BAND = 17, RULE = 3;
+const PAD_X = 14, PAD_TOP = 11, PAD_BOTTOM = 12;
+const EDGE = 9, HEAD_LENGTH = 22, HEAD_HALF = 13;
+
+const mainRow = [
+  {id: "read", kind: "check", lines: ["Read the", "question"]},
+  {id: "plan", kind: "plan", lines: ["Plan the", "next step"]},
+  {id: "draft", kind: "work", lines: ["Write a", "draft"]},
+  {id: "check", kind: "check", lines: ["Check the", "result"]},
+  {id: "answer", kind: "end", lines: ["Answer, or", "a handoff"]},
+];
+const loopRow = [
+  {id: "account", kind: "work", lines: ["Look up", "the account"]},
+  {id: "search", kind: "work", lines: ["Search the", "policies"]},
+];
+const sentence = ["An AI agent that answers", "billing questions for", "a made-up company."];
+
+const NS = "http://www.w3.org/2000/svg";
+const picture = document.getElementById("picture");
+function add(parent, tag, attrs, text) {
+  const node = document.createElementNS(NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (text !== undefined) node.textContent = text;
+  parent.append(node);
+  return node;
+}
+// A rectangle with its four corners cut at 45°.
+function cutBox(x, y, w, h, c) {
+  return [[x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + h - c],
+    [x + w - c, y + h], [x + c, y + h], [x, y + h - c], [x, y + c]].map(p => p.join(",")).join(" ");
+}
+const ruler = document.createElement("canvas").getContext("2d");
+function widthOf(text, size, weight) {
+  ruler.font = `${weight} ${size}px Overpass`;
+  return ruler.measureText(text).width;
+}
+
+document.fonts.load(`700 ${SIGN_SIZE}px Overpass`).then(() => document.fonts.load(`400 ${SIGN_SIZE}px Overpass`)).then(() => {
+  const signHeight = STROKE * 2 + BAND + RULE + PAD_TOP + PAD_BOTTOM + 2 * SIGN_SIZE * LEADING;
+  for (const sign of [...mainRow, ...loopRow]) {
+    sign.w = Math.ceil(Math.max(...sign.lines.map(line => widthOf(line, SIGN_SIZE, 700))) + 2 * (PAD_X + STROKE));
+    sign.h = signHeight;
+  }
+
+  // The main row fills the width between the margins, with the same space between signs.
+  const mainY = 222, loopY = 436;
+  const gap = (W - 2 * MARGIN - mainRow.reduce((sum, sign) => sum + sign.w, 0)) / (mainRow.length - 1);
+  let x = MARGIN;
+  for (const sign of mainRow) {
+    sign.x = x; sign.y = mainY;
+    x += sign.w + gap;
+  }
+  // The two look-ups sit under "Plan the next step": one under its left half, one under its right.
+  const plan = mainRow[1], [account, search] = loopRow;
+  const between = 24;
+  const middle = plan.x + plan.w / 2;
+  account.x = middle - between / 2 - account.w; account.y = loopY;
+  search.x = middle + between / 2; search.y = loopY;
+
+  const edges = add(picture, "g", {});
+  function arrow(points) {
+    const [[ax, ay], [bx, by]] = points.slice(-2);
+    const length = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / length, dy = (by - ay) / length;
+    const base = [bx - dx * HEAD_LENGTH, by - dy * HEAD_LENGTH];
+    const line = [...points.slice(0, -1), [base[0] + dx * 2, base[1] + dy * 2]];
+    add(edges, "polyline", {class: "edge", "stroke-width": EDGE, points: line.map(p => p.join(",")).join(" ")});
+    add(edges, "polygon", {class: "edge-head", points: [[bx, by],
+      [base[0] - dy * HEAD_HALF, base[1] + dx * HEAD_HALF],
+      [base[0] + dy * HEAD_HALF, base[1] - dx * HEAD_HALF]].map(p => p.join(",")).join(" ")});
+  }
+  for (let i = 0; i < mainRow.length - 1; i += 1) {
+    const from = mainRow[i], to = mainRow[i + 1], y = from.y + from.h / 2 + (BAND + RULE) / 2;
+    arrow([[from.x + from.w - 1, y], [to.x, y]]);
+  }
+  // Each look-up is a small circuit: one arrow down from the plan, one arrow back up.
+  // why: each arrow keeps clear of the cut corner of the sign it meets, so the nearer one
+  // is 26 px in from the look-up's edge, and the two are 30 px apart.
+  for (const [inner, side] of [[account.x + account.w - 26, -1], [search.x + 26, 1]]) {
+    const [down, up] = side < 0 ? [inner - 30, inner] : [inner, inner + 30];
+    arrow([[down, plan.y + plan.h - 1], [down, loopY]]);
+    arrow([[up, loopY + 1], [up, plan.y + plan.h]]);
+  }
+
+  for (const sign of [...mainRow, ...loopRow]) {
+    const group = add(picture, "g", {"data-kind": sign.kind});
+    const {x: sx, y: sy, w, h} = sign;
+    const faceCut = CUT - STROKE * 0.586;
+    add(group, "polygon", {class: "outline", points: cutBox(sx, sy, w, h, CUT)});
+    add(group, "polygon", {class: "face", points: cutBox(sx + STROKE, sy + STROKE, w - 2 * STROKE, h - 2 * STROKE, faceCut)});
+    const bx = sx + STROKE, by = sy + STROKE, bw = w - 2 * STROKE;
+    add(group, "polygon", {class: "band", points: [[bx + faceCut, by], [bx + bw - faceCut, by],
+      [bx + bw, by + faceCut], [bx + bw, by + BAND], [bx, by + BAND], [bx, by + faceCut]].map(p => p.join(",")).join(" ")});
+    add(group, "rect", {class: "rule", x: bx, y: by + BAND, width: bw, height: RULE});
+    const top = by + BAND + RULE + PAD_TOP;
+    sign.lines.forEach((line, i) => add(group, "text", {class: "sign-name", "font-size": SIGN_SIZE,
+      x: sx + w / 2, y: top + SIGN_SIZE * LEADING * (i + 0.5) + SIGN_SIZE * 0.36}, line));
+  }
+
+  // why: some sites show only a square cut from the middle of the image, 630 px wide. The name
+  // is centred so that the cut keeps all of it. At 112 px the name leaves little room on either
+  // side of that square, so measure it again before making it larger.
+  // why: the letters' ink is centred, not the room the font gives them. The "D" has more empty
+  // room on its left than the "k" has on its right, so centring that room would leave the
+  // name off-centre.
+  ruler.font = `700 ${NAME_SIZE}px Overpass`;
+  const ink = ruler.measureText("DeployDesk");
+  const nameX = W / 2 - (ink.actualBoundingBoxRight - ink.actualBoundingBoxLeft) / 2;
+  add(picture, "text", {class: "name", "font-size": NAME_SIZE, x: nameX, y: 146}, "DeployDesk");
+
+  // The sentence starts under the left edge of "Check the result", and is as large as fits
+  // between there and the right margin.
+  const textX = mainRow[3].x + STROKE;
+  const widest = Math.max(...sentence.map(line => widthOf(line, 100, 400)));
+  const LINE_SIZE = Math.min(42, Math.floor((W - MARGIN - textX) / widest * 100));
+  const textTop = loopY + (signHeight - sentence.length * LINE_SIZE * 1.3) / 2;
+  sentence.forEach((line, i) => add(picture, "text", {class: "line-text", "font-size": LINE_SIZE,
+    x: textX, y: textTop + LINE_SIZE * 1.3 * (i + 0.5) + LINE_SIZE * 0.36}, line));
+
+  document.documentElement.dataset.ready = "yes";
+});
+</script>
+</body>
+</html>

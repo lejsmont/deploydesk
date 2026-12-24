@@ -4968,3 +4968,13 @@ would get wrong, so the owner could decide it from its row.
 Lesson: this ring's misses hid where a stand-in was kinder than the real thing. The store never
 waited, the caller had no browser, and the browser check had run only on the Mac. When a stand-in
 passes, ask what the real one does that it doesn't.
+
+## 2026-12-24 — What the site checks when a link is shared
+
+A browser can show a page with no errors even when the link preview is missing. The wording
+check read the title but skipped the description in the page's head. It now reads both.
+
+The preview test reads each HTML file under `site/` and compares its tags with the page's
+address, title and description. It reads the picture's size from the PNG itself. Two pages
+can each have matching descriptions in their own tags and still share the same words. The
+test checks for that across pages and names both files when it finds a repeat.

@@ -1085,11 +1085,12 @@ page links to this repository, and five pictures on the testing page link to the
 ([ADR-0070](adr/0070-the-repository-is-open-with-its-whole-history.md)).
 
 The site is the folder `site/`, as it stands in the repository. No build step changes it. A recording
-needs no code behind it; only live mode, under `/live/`, reaches DeployDesk. Its files come from three places:
+needs no code behind it; only live mode, under `/live/`, reaches DeployDesk. Its files come from four places:
 
 | Files in `site/` | Where they come from |
 | --- | --- |
 | The pages, `css/`, `js/`, `icon.svg` and `_headers` | Written by hand, in `site/` itself. `_headers` tells Cloudflare which headers to send with each file, and isn't served itself |
+| `preview.png` | `dev/demo-design/preview-image/render.mjs` draws it with the site's own colours and font. It is the picture that another site can show beside a link to a page. Each page's preview tags name it, but no page loads it |
 | `data/recordings/` | `make demo-record` writes one file for each question. Nobody edits one |
 | The other files in `data/` | `make demo-data` writes them from the policy documents, `data/fixtures/`, the answer keys and the code's limits |
 

@@ -1321,12 +1321,23 @@ def test_deep_dive_names_no_code() -> None:
 
 
 def test_site_pages_use_the_readers_words() -> None:
-    """Check every page's text, including labels and text alternatives."""
+    """Check every page's text, including its description, labels and text alternatives."""
     problems = [
         problem for page in sorted(SITE.rglob("*.html"))
         for problem in _site_word_problems(page.relative_to(SITE).as_posix(), page.read_text())
     ]
     assert not problems, "\n".join(problems)
+
+
+def test_site_word_check_reads_the_page_description() -> None:
+    """A search result can show the description, so the same wording rules apply there."""
+    html = ('<title>Search the policies</title>\n'
+            '<meta name="description" content="Fail closed in search.py. See ADR-0018.">')
+    assert _site_word_problems("page.html", html) == [
+        "page.html:2: file name 'search.py'",
+        "page.html:2: decision-record number 'ADR-0018'",
+        "page.html:2: listed word 'Fail closed'",
+    ]
 
 
 def test_site_word_check_reads_labels_and_phrases_across_lines() -> None:

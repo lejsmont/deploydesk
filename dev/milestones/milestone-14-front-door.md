@@ -70,7 +70,7 @@ on the site, and the repository's first release. It changes nothing that answers
     - [x] the list is in this file, under "What T0 found"
     - [x] committed — `0d940f4`
 
-- [ ] **T1 — The README's first screen**
+- [x] **T1 — The README's first screen**
   - Tool: Claude Code writes; Codex reviews the wording and checks each statement; you accept it by
     eye.
   - Locked:
@@ -81,16 +81,18 @@ on the site, and the repository's first release. It changes nothing that answers
     - No figure, no date and no badge that isn't true on every commit.
     - The sentence on line 122 stays, or moves. It isn't said twice.
   - Done when (each asserted):
-    - [ ] you accept the README on GitHub at phone and desktop width, in light and dark mode
-    - [ ] each new statement has its check in `dev/reviews/`
-    - [ ] `make check` green
-    - [ ] committed
+    - [x] you accept the README on GitHub at phone and desktop width, in light and dark mode —
+      accepted on 2026-12-24
+    - [x] each new statement has its check in `dev/reviews/` —
+      `dev/reviews/2026-12-24-t1-readme-statements.md`, 17 rows
+    - [x] `make check` green — CI run 51586671075 on `4df026f`, success on its first attempt
+    - [x] committed — `4df026f`
 
 - [ ] **T2 — A description and a preview for each page**
   - Tool: Claude Code writes the descriptions; Fable makes the image; Codex builds the tags and the
     test.
   - Locked:
-    - Each page has a `description` of its own, at most 160 characters, in the page's own terms.
+    - Each page has a `description` of its own, at most 160 characters, in plain words.
     - Each page has `og:title`, `og:description`, `og:url`, `og:image`, `og:image:alt` and
       `twitter:card`. The addresses are complete, starting with `https://deploydesk.dev`.
     - The image uses the site's colours and font, and its words can be read when it is 400 pixels
@@ -98,19 +100,28 @@ on the site, and the repository's first release. It changes nothing that answers
     - A test reads every page under `site/`: it fails on a missing tag, a repeated description, an
       address that doesn't match the page, or an image that isn't there or has another size.
   - Done when (each asserted):
-    - [ ] the test is seen failing on a planted missing tag and a planted repeated description
-    - [ ] each description has its check in `dev/reviews/`
-    - [ ] you accept the image by eye, at full size and 400 pixels wide
-    - [ ] the home page's size is within its limit, and `make check` is green
+    - [x] the test is seen failing on a planted missing tag and a planted repeated description —
+      `make test` ran `test_every_page_has_its_own_link_preview` on 2026-12-24. Without the home
+      page's card it reported `expected one name=twitter:card, found 0`. With both description tags
+      copied from the home page to Policies it reported
+      `policies/index.html: repeated description from index.html`.
+    - [x] each description has its check in `dev/reviews/` —
+      `dev/reviews/2026-12-24-t2-description-statements.md` covers all 17 pages. The wording
+      test passed on all 17 descriptions. The longest has 124 characters.
+    - [x] you accept the image by eye, at full size and 400 pixels wide — accepted on 2026-12-24
+    - [x] the home page's size is within its limit, and `make check` is green — on 2026-12-24,
+      `make demo-site-measure` measured 116.355 kB across 23 files at 1440 px. Limit: 150 kB.
+      `make check` passed locally with 99.23% coverage. Site pages checked: 17. Browser visits: 204.
     - [ ] committed
 
-- [ ] **T3 — Keep the local settings file out of Git**
+- [x] **T3 — Keep the local settings file out of Git**
   - Tool: Codex.
   - Locked: `.gitignore` names `.claude/settings.local.json`. Nothing else under `.claude/`
     changes.
   - Done when (each asserted):
-    - [ ] `git status --short` no longer lists the file, and `git check-ignore` names it
-    - [ ] committed
+    - [x] `git status --short` no longer lists the file, and `git check-ignore` names it — checked on
+      2026-12-24 with the global ignore file switched off: `git check-ignore -v` names `.gitignore:37`
+    - [x] committed — `7dc6380`, with CI run 51565741018 green
 
 - [ ] **T4 — The site links to its author's page**
   - Tool: Codex builds; Claude Code reviews.
