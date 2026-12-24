@@ -160,7 +160,128 @@ on the site, and the repository's first release. It changes nothing that answers
 
 ## What T0 found
 
-To be written in T0.
+T0 read the repository on 2026-12-24, at commit `1ec9c95`. To see which checks would fail, it also
+tried three changes, each in a temporary copy of the repository:
+- **T1's trial:** a new opening for the README, with a `<picture>` that names two missing files.
+- **T2's trial:** preview tags on every page, and a PNG in `site/`.
+- **T4's trial:** a short second link in every footer.
+
+**What the later tasks must do because of this:**
+- **T1: check that the README's picture files exist.** A picture with a light and a dark version
+  needs HTML. The link tests read only Markdown links. In T1's trial, no test noticed that both
+  files were missing.
+- **T2: add `".png": "image/png"` to `CONTENT_TYPES`** in `dev/demo-design/tools/hosting_check.py`.
+  Without it, a PNG in `site/` stops the hosting check before its first request.
+- **T2: add the PNG to the table of the site's files** in `docs/ARCHITECTURE.md`. It belongs in the
+  row that names `icon.svg`, on line 1092.
+- **T2: copy no text from the policies or the account records into two descriptions.** These are the
+  descriptions of the Policies and Account records pages. `tests/test_demo_sources.py` fails if
+  either page's HTML holds one of these, with the same capital letters:
+  - a policy document's title of two words or more, such as "Free trials" or "Price changes";
+  - a line of a policy document, or a chunk's summary, of 20 characters or more;
+  - the id of a policy document, a chunk or an account record;
+  - any other text of 10 characters or more from an account record.
+- **T3: test the rule with this computer's global ignore file switched off.** That file already
+  names the settings file, so T3's first box would pass before any change. Run
+  `git -c core.excludesFile=/dev/null check-ignore -v .claude/settings.local.json`. It prints
+  nothing today. After T3, it must name `.gitignore`.
+- **T4: change the test that allows one footer link.** It is
+  `test_every_page_has_the_repository_link_in_its_footer`, in `tests/test_demo_repository_links.py`.
+  Keep its name, because ADR-0070, the decision to open the repository, cites it.
+
+**The facts under "Why, from evidence":**
+- **The README's link: confirmed.** `README.md` first links the site on line 122, and again on line
+  594. It has no image, in Markdown or HTML. Its first diagram starts on line 25.
+- **The pages' heads: confirmed.** Each of the 17 pages under `site/` has a `<title>`. None has a
+  description, or a tag that starts with `og:` or `twitter:`.
+- **The release: confirmed.** `gh release list` prints none.
+- **The local settings file: corrected.** The repository's `.gitignore` doesn't name
+  `.claude/settings.local.json`, but this computer's global ignore file, `~/.config/git/ignore`,
+  does. So `git add -A` skips the settings file here. On a computer where no rule names it,
+  `git add -A` would stage it.
+- **`.claude/settings.json` is similar.** `.gitignore` doesn't name it. Only this clone's own ignore
+  file, `.git/info/exclude`, does.
+
+**What reads the README's opening:**
+- The README tests, `tests/test_readme.py`:
+  - no bash block may come before "Try it in three commands";
+  - percentages, dollar amounts, times such as "2.6 s" and "N of M" counts stay out of the opening;
+  - a visible date such as 2026-12-24 fails anywhere in the README, and so does the id of one of the
+    frozen 53 eval questions;
+  - a link to a heading in one of the repository's Markdown files must lead to that heading.
+- The link test in `tests/test_threat_model.py`: the target of each relative Markdown link must
+  exist. T1's trial passed it, with both picture files missing.
+- The wording test, `tests/test_plain_language.py`: the word list and the terms table in
+  `AGENTS.md`.
+- The figure test, `tests/test_review_figures.py`: each amount of money, time, percentage and ratio
+  needs a row in `dev/review_tools/figures.tsv` that gives its source or decision.
+- The old-path test, `tests/test_retired_paths.py`: three paths that the repository no longer uses
+  may not appear.
+- `make diagrams` draws each Mermaid diagram in the README, and fails on one that it can't draw.
+- `make review-scan` lists long sentences and likely passives. Neither list makes the command fail.
+
+No sentence in the README contradicts T1's Locked lines. Two counts need telling apart. Line 23
+gives six steps, for the README's own diagram. The loop in `site/index.html`, which T1's picture
+will show, has 11: seven steps and four endings.
+
+**What reads a page's `<head>`:**
+- The tests of every page, in `tests/test_demo_deep_dive.py`: `tokens.css`, `base.css` and
+  `layout.css` come in that order, and inline scripts and styles fail. "A person" and "piece of a
+  word" may not appear anywhere in a page, so not in a description either.
+- The wording test in `tests/test_demo_design.py`: it reads the `<title>`, but not a description. A
+  planted description passed with a word banned by `AGENTS.md`, a file name and an ADR number.
+- The test of the Policies and Account records pages, `tests/test_demo_sources.py`: it looks for the
+  text that T2's item above lists. It reads each page, and the stylesheets and scripts that the page
+  loads.
+- The tests of the Testing and Prompt loop pages, `tests/test_demo_testing.py` and
+  `tests/test_demo_prompt_loop.py`: each page loads one script, the right one.
+- The old-path test, `tests/test_retired_paths.py`, reads each page too.
+- The browser checks, in `dev/demo-site/checks/browser.mjs`: axe-core checks each page for
+  accessibility.
+
+In T2's trial, all 17 pages passed the Python tests above with the tags in place. The trial left out
+the browser checks.
+
+**What reads a page's footer:**
+- The footer test, in `tests/test_demo_repository_links.py`: each footer holds one link, to the
+  repository, with the words "DeployDesk's code on GitHub". T4's trial failed it. Another test in
+  the file checks each `/blob/` link to DeployDesk's repository on GitHub, wherever it is on the
+  page.
+- The page-frame test, in `tests/test_demo_deep_dive.py`: each footer matches the home page's. So
+  all 17 pages change together.
+- The browser checks, in `dev/demo-site/checks/check.mjs`: sideways scrolling, accessibility and
+  keyboard focus on every page. T4's trial passed all three at 320 px, in light mode.
+- The old-path test reads the footers too.
+
+**What counts the files in `site/`:** no test holds a fixed number. On 2026-12-24 there are 88
+files, with `_headers`.
+- `tests/test_demo_upload.py` counts every file as it runs.
+- `tests/test_demo_hosting_check.py` counts every file except `_headers`, which isn't served.
+
+**What reads the home page's size:**
+- `make demo-site-check` fails when the page is over 150 kB, at 320, 768 or 1440 px. The limit is in
+  `dev/demo-site/checks/browser.mjs`.
+- `make demo-site-measure` prints the size at 1440 px, from `dev/demo-site/checks/measure.mjs`.
+- Both count each file that the browser loads once: a font at its own size, and any other file
+  compressed with Brotli.
+- Size at 320 px on 2026-12-24: 116.5 kB. In T2's trial: 116.6 kB. The browser didn't load the PNG.
+
+**What happens to an image file:**
+- **Upload:** `make demo-upload`, in `dev/demo-design/tools/upload.py`, accepts a PNG that Git
+  tracks, from a checkout with no uncommitted change. Its plan counted the PNG in T2's trial, which
+  stopped at the plan.
+- **Hosting check:** `make demo-hosting-check` needs each served file's type in `CONTENT_TYPES`. The
+  list has `.svg`, but not `.png`. In T2's trial, one of the check's own tests failed:
+  `test_hosting_checks_every_file_in_real_folder` in `tests/test_demo_hosting_check.py`. It looks up
+  each served file's type in the same list to prepare its replies.
+- **Local site:** `make demo-serve`, in `dev/demo-design/tools/serve.py`, also reads that list.
+  Until `.png` is in it, the image comes back as `application/octet-stream`.
+- **Type on `deploydesk.dev`:** `site/_headers` needs no rule for a PNG. Wrangler 4.176.0, the tool
+  that uploads the site, gives `.png` files the type `image/png`. The list is in its own code,
+  `dev/demo-design/hosting/node_modules/wrangler/wrangler-dist/cli.js`.
+- **Caching:** the `/*` rule in `site/_headers` gives the PNG `public, max-age=0, must-revalidate`,
+  as it does `icon.svg`. So a browser asks the site before it uses its copy again. A site that shows
+  previews may keep an older image.
 
 ## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
 
