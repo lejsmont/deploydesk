@@ -88,7 +88,7 @@ on the site, and the repository's first release. It changes nothing that answers
     - [x] `make check` green — CI run 51586671075 on `4df026f`, success on its first attempt
     - [x] committed — `4df026f`
 
-- [ ] **T2 — A description and a preview for each page**
+- [x] **T2 — A description and a preview for each page**
   - Tool: Claude Code writes the descriptions; Fable makes the image; Codex builds the tags and the
     test.
   - Locked:
@@ -112,7 +112,7 @@ on the site, and the repository's first release. It changes nothing that answers
     - [x] the home page's size is within its limit, and `make check` is green — on 2026-12-24,
       `make demo-site-measure` measured 116.355 kB across 23 files at 1440 px. Limit: 150 kB.
       `make check` passed locally with 99.23% coverage. Site pages checked: 17. Browser visits: 204.
-    - [ ] committed
+    - [x] committed — `5a29c2f`, with CI run 51610914236 green on its first attempt
 
 - [x] **T3 — Keep the local settings file out of Git**
   - Tool: Codex.
