@@ -30,8 +30,8 @@ on the site, and the repository's first release. It changes nothing that answers
 - Each of the 17 pages has its own description and the tags for a link preview, and a test fails
   when one is missing.
 - The preview image and the descriptions are on `deploydesk.dev`, and the hosting check passes.
-- The repository has a release that says what DeployDesk is, what was measured and what it can't
-  do.
+- The repository has a release that says what DeployDesk is, what it can do, its limits and what was
+  measured.
 - `make check` is green locally and in CI on the tagged commit.
 
 **Decisions made in advance (override at kickoff):**
@@ -141,23 +141,30 @@ on the site, and the repository's first release. It changes nothing that answers
   - Steps: look with `make demo-serve`, then `make demo-upload CONFIRM=1` from a clean commit, then
     `make demo-hosting-check OPEN=1`.
   - Done when (each asserted):
-    - [ ] the hosting check prints `Checks failed: 0.`
-    - [ ] the image opens at its own address in a browser with no login
-    - [ ] a link-preview checker shows the picture, the title and the description for the home page
-      and for one deep dive
-    - [ ] the uploaded commit is written here
+    - [x] the hosting check prints `Checks failed: 0.` — first upload, 2026-12-24:
+      `make demo-hosting-check OPEN=1` printed `Requests sent again: 0.` and `Checks failed: 0.`
+    - [x] the image opens at its own address in a browser with no login — first upload, seen on
+      2026-12-24
+    - [x] a link-preview checker shows the picture, the title and the description for the home page
+      and for one deep dive — first upload, seen on 2026-12-24 for the home page and
+      `/steps/search/`
+    - [x] the uploaded commit is written here — first upload, 2026-12-24: `45eff69`. Files: 89
 
-- [ ] **T6 — The first release**
-  - Tool: Claude Code writes the notes; Codex reviews the wording; you tag and publish.
+- [x] **T6 — The first release**
+  - Tool: Claude Code writes the notes; you tag and publish. On 2026-12-26 you decided that the notes
+    need no wording review.
   - Locked. The notes say, in this order:
     - what DeployDesk is, with the demo link;
+    - what it can do (you decided this on 2026-12-24);
     - what was measured, each figure with its date, its model and a link to its report;
-    - what it can't do: the company and its data are made up, no customer uses it, and no reader
-      new to DeployDesk has tested the site;
+    - one sentence on its limits: the company and its data are made up, no customer uses it, and an
+      answer can be wrong (you decided this on 2026-12-24);
     - how to run it in three commands.
   - Done when (each asserted):
-    - [ ] each figure in the notes matches its report
-    - [ ] the release is public, on a tag whose CI run is green
+    - [x] each figure in the notes matches its report — the published notes, checked on 2026-12-26
+      against the three run reports of 2026-12-12
+    - [x] the release is public, on a tag whose CI run is green — `v0.1.0`, published on 2026-12-26,
+      on commit `45eff69`; the tag's CI run 51656763644 is green
 
 - [ ] **T7 — Close**
   - Tool: Claude Code writes; Codex reviews the wording; you tag.
