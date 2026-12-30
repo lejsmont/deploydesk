@@ -123,7 +123,7 @@ on the site, and the repository's first release. It changes nothing that answers
       2026-12-24 with the global ignore file switched off: `git check-ignore -v` names `.gitignore:37`
     - [x] committed — `7dc6380`, with CI run 51565741018 green
 
-- [ ] **T4 — The site links to its author's page**
+- [x] **T4 — The site links to its author's page**
   - Tool: Codex builds; Claude Code reviews.
   - Waits for: the page, open on its own address.
   - Locked:
@@ -139,21 +139,24 @@ on the site, and the repository's first release. It changes nothing that answers
       `make demo-site-check` passed. Site pages checked: 17. Browser visits: 204.
     - [x] `make check` green — passed locally on 2026-12-30 with 99.23% coverage.
       `99/99 diagrams pass.` Site pages checked: 17. Browser visits: 204.
-    - [ ] committed
+    - [x] committed — `00d9c7f`, with CI run 52770295647 green on its first attempt
 
-- [ ] **T5 — Upload, and check it from outside**
+- [x] **T5 — Upload, and check it from outside**
   - Tool: you run it.
   - Steps: look with `make demo-serve`, then `make demo-upload CONFIRM=1` from a clean commit, then
     `make demo-hosting-check OPEN=1`.
   - Done when (each asserted):
     - [x] the hosting check prints `Checks failed: 0.` — first upload, 2026-12-24:
       `make demo-hosting-check OPEN=1` printed `Requests sent again: 0.` and `Checks failed: 0.`
+      Second upload, 2026-12-30: the same command printed `Requests sent again: 0.` and
+      `Checks failed: 0.`
     - [x] the image opens at its own address in a browser with no login — first upload, seen on
-      2026-12-24
+      2026-12-24; second upload, seen on 2026-12-30
     - [x] a link-preview checker shows the picture, the title and the description for the home page
       and for one deep dive — first upload, seen on 2026-12-24 for the home page and
-      `/steps/search/`
-    - [x] the uploaded commit is written here — first upload, 2026-12-24: `45eff69`. Files: 89
+      `/steps/search/`; second upload, both link previews seen on 2026-12-30
+    - [x] the uploaded commit is written here — first upload, 2026-12-24: `45eff69`. Files: 89.
+      Second upload, 2026-12-30: `00d9c7f`. Files: 89
 
 - [x] **T6 — The first release**
   - Tool: Claude Code writes the notes; you tag and publish. On 2026-12-26 you decided that the notes
