@@ -624,4 +624,6 @@ model and the answer-review model. A person decides at three points.
 
 ## Licence
 
+[Ludwik Ejsmont](https://ludwik.ejsmont.dev/) built DeployDesk.
+
 DeployDesk is released under the [MIT licence](LICENSE).

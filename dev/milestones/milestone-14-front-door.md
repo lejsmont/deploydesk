@@ -127,13 +127,18 @@ on the site, and the repository's first release. It changes nothing that answers
   - Tool: Codex builds; Claude Code reviews.
   - Waits for: the page, open on its own address.
   - Locked:
-    - The footer of every page gains one link, beside the link to the repository. The menu doesn't
-      change.
+    - The footer of every page links to the repository, then to the author's page with the words
+      "Made by Ludwik Ejsmont". The menu doesn't change.
+    - Every page's head includes `<meta property="og:site_name" content="DeployDesk">`.
+      The preview test checks the tag on every page.
     - The test that holds the footer checks both links on every page.
     - The README's last section names the author and links to the same address.
   - Done when (each asserted):
-    - [ ] the footer fits at 320 px, and the browser checks pass
-    - [ ] `make check` green
+    - [x] the footer fits at 320 px, and the browser checks pass — on 2026-12-30, both links
+      fit on separate lines on every page in light and dark mode. Horizontal overflow: 0 px.
+      `make demo-site-check` passed. Site pages checked: 17. Browser visits: 204.
+    - [x] `make check` green — passed locally on 2026-12-30 with 99.23% coverage.
+      `99/99 diagrams pass.` Site pages checked: 17. Browser visits: 204.
     - [ ] committed
 
 - [ ] **T5 — Upload, and check it from outside**

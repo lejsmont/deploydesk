@@ -64,7 +64,7 @@ class _Head(HTMLParser):
 
 
 def test_every_page_has_its_own_link_preview() -> None:
-    """Each page names its own address and describes the PNG that the site serves."""
+    """Each page names DeployDesk, gives its own address and describes the shared PNG."""
     pages = sorted(SITE.rglob("*.html"))
     assert pages, "No HTML pages under site/"
     image = SITE / "preview.png"
@@ -90,6 +90,7 @@ def test_every_page_has_its_own_link_preview() -> None:
         address = f"{ORIGIN}/" if path == Path(".") else f"{ORIGIN}/{path.as_posix()}/"
         expected = {
             "property=og:type": "website",
+            "property=og:site_name": "DeployDesk",
             "property=og:title": head.one("title"),
             "property=og:description": description,
             "property=og:url": address,

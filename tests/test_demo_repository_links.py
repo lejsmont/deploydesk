@@ -1,4 +1,4 @@
-"""Check the demo site's repository links using only the Git objects on this computer."""
+"""Check the demo site's footer links and verify repository files against local Git objects."""
 
 from __future__ import annotations
 
@@ -19,7 +19,10 @@ REPOSITORY = "https://github.com/lejsmont/deploydesk"
 BLOB_PREFIX = f"{REPOSITORY}/blob/"
 # why: A commit cannot name its own hash. The links name the commit uploaded before they were added.
 UPLOADED_COMMIT = "6133b34ab57235de8dd27391f879e921041d487b"
-FOOTER_TEXT = "DeployDesk's code on GitHub"
+FOOTER_LINKS = [
+    (REPOSITORY, "DeployDesk's code on GitHub"),
+    ("https://ludwik.ejsmont.dev/", "Made by Ludwik Ejsmont"),
+]
 BUILT_LINK_TEXT = "DeployDesk's repository"
 
 
@@ -147,11 +150,11 @@ def test_each_picture_tag_links_to_the_report_it_names() -> None:
 
 
 def test_every_page_has_the_repository_link_in_its_footer() -> None:
-    """Each footer holds the agreed link to DeployDesk's code."""
+    """Each footer links to DeployDesk's code first and its author's page second."""
     for page in _site_pages():
         reader = _read_links(page.read_text(encoding="utf-8"))
         assert len(reader.footers) == 1, f"{page}: footers: {len(reader.footers)}"
-        assert _link_pairs(reader.footers[0]) == [(REPOSITORY, FOOTER_TEXT)], page
+        assert _link_pairs(reader.footers[0]) == FOOTER_LINKS, page
 
 
 def test_built_pages_hero_links_to_the_repository() -> None:
