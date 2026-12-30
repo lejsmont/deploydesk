@@ -181,7 +181,8 @@ on the site, and the repository's first release. It changes nothing that answers
     - add the durable lessons to `LEARNINGS.md`;
     - tag the close `m14-front-door`.
   - Done when (each asserted):
-    - [ ] the record and the lessons are committed
+    - [ ] the record and the lessons are committed — both written on 2026-12-30, not committed yet:
+      `dev/reviews/2026-12-30-code.md`, and the two entries of that date in `LEARNINGS.md`
     - [ ] tagged
 
 ## What T0 found
@@ -319,10 +320,27 @@ files, with `_headers`.
 
 ## Close checklist
 
-- [ ] All tasks checked, or marked carried with a reason
-- [ ] Exit criteria met, each with its evidence beside it
-- [ ] `make check` green locally and in CI, with the run's address beside this box
-- [ ] No file changed under `src/`, `prompt_loop/`, `data/`, `evals/` or `site/data/`
-- [ ] The hosting check passes on the uploaded commit
-- [ ] Durable lessons in `LEARNINGS.md`
+- [ ] All tasks checked, or marked carried with a reason — T0 to T6 are ticked, none carried. T7 waits
+  for its commit and its tag
+- [ ] Exit criteria met, each with its evidence beside it — in the order of the exit criteria. The last
+  one is still open:
+  - The README's first screen: you accepted it on GitHub on 2026-12-24, at phone and desktop width, in
+    light and dark mode. `test_every_picture_file_the_readme_names_exists` checks its picture's files.
+    Since then, only the README's last section has changed. T1's boxes.
+  - The descriptions and the tags: `test_every_page_has_its_own_link_preview` reads every HTML file
+    under `site/`. It was seen failing on a missing tag and on a repeated description. T2's boxes.
+  - On `deploydesk.dev`: on 2026-12-30, all 17 live pages and `preview.png` matched `00d9c7f`, byte for
+    byte. The hosting check printed `Checks failed: 0.` T5's boxes.
+  - The release: `v0.1.0`, public since 2026-12-26. Its notes say what DeployDesk is, what it can do,
+    what was measured and its limits. T6's boxes.
+  - `make check` on the tagged commit: open. It waits for the close's commit, its CI run and the tag.
+- [ ] `make check` green locally and in CI, with the run's address beside this box. It passed locally on
+  2026-12-30, on `cfb9aff` plus the close's three files. Coverage: 99.23%. `99/99 diagrams pass.` Site
+  pages checked: 17. Browser visits: 204. CI waits for the close's commit
+- [x] No file changed under `src/`, `prompt_loop/`, `data/`, `evals/` or `site/data/` — on 2026-12-30,
+  `git diff d92edec -- src prompt_loop data evals site/data` printed nothing. `d92edec` is the last
+  commit before this milestone's first
+- [x] The hosting check passes on the uploaded commit — `Checks failed: 0.` on 2026-12-30, for
+  `00d9c7f`. T5's boxes. The site hasn't changed since: `git diff 00d9c7f -- site` prints nothing
+- [x] Durable lessons in `LEARNINGS.md` — the entry dated 2026-12-24, and the two dated 2026-12-30
 - [ ] Tagged `m14-front-door`

@@ -4978,3 +4978,44 @@ The preview test reads each HTML file under `site/` and compares its tags with t
 address, title and description. It reads the picture's size from the PNG itself. Two pages
 can each have matching descriptions in their own tags and still share the same words. The
 test checks for that across pages and names both files when it finds a repeat.
+
+## 2026-12-30 — Two link checkers disagreed about one image
+
+LinkedIn's inspector previews the picture, title and description that LinkedIn may show for a shared
+link. After the second upload, it showed a blurry picture for `/steps/search/` and a sharp one for the
+home page.
+
+- **Both pages name the same file.** The `og:image` tag on every page is
+  `https://deploydesk.dev/preview.png`.
+- **The picture looked sharp in a second checker.**
+- **The site served the right files.** All 17 live pages and the PNG matched the uploaded commit,
+  `00d9c7f`, byte for byte.
+
+So the fault wasn't in the site. Why LinkedIn's inspector blurred the picture isn't known.
+
+Lesson: when one link checker shows a fault, try a second one before changing the site. Then compare
+the live files with the uploaded commit.
+
+## 2026-12-30 — What milestone 14 showed about its own checks
+
+Milestone 14 gave the README a first screen, and each page of the site a link preview.
+
+- **Trying a change first found three things to fix.** T0 tried three of the planned changes, each in a
+  temporary copy of the repository. It didn't run every check on each one. It found that:
+  - no test noticed that both files of the README's picture were missing;
+  - the hosting check didn't know the PNG type, so it would have stopped before its first request;
+  - the wording test didn't read a page's description, so a banned word passed.
+
+  A README test now checks that both picture files exist. The hosting check now expects `image/png` for
+  PNG files. The wording test now reads page descriptions.
+- **This computer's own ignore file hid a missing rule.** `.gitignore` didn't name
+  `.claude/settings.local.json`, but the global ignore file here did. So `git status` looked right here,
+  while `git add -A` on another computer could have staged the file. T3 tested its rule with the global
+  file switched off: `git -c core.excludesFile=/dev/null check-ignore -v <path>`.
+- **A changed requirement didn't say who had decided it.** Each task in a milestone file lists its agreed
+  requirements under "Locked". T4's build also changed T4's list. The author had asked for that in the
+  prompt to Codex, but the file didn't say so. So the review had to ask whether it was scope creep. T6's
+  list shows the fix: two of its items say "you decided this on 2026-12-24".
+
+Lesson: before building a change, try it in a temporary copy. Run the checks that should catch a fault
+in it. If one passes on a broken copy, find out whether it reads the broken part.
